@@ -43,7 +43,7 @@ export const VET_TREND = 0.5;
 export const YOUNG_TREND = [0.8, 0.8, 0.65, 0.35, 0.25, 0.25, 0.3];
 export const AGE = {
   //         19    20    21    22    23    24    25    26    27    28    29    30    31    32    33    34    35    36    37    38    39
-  grow:   [0.12, 0.11, 0.095, 0.15, 0.11, 0.04, 0.03, 0.02, 0.01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  grow:   [0.06, 0.055, 0.05, 0.12, 0.11, 0.04, 0.03, 0.02, 0.01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   minDrop:[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.15, 0.13, 0.17, 0.21, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.86],
   neg:    [0, 0, 0, 0, 0.20, 0.55, 0.75, 0.85, 0.90, 1.05, 1.05, 1.00, 1.05, 1.10, 1.10, 1.10, 1.10, 1.10, 1.10, 1.10, 1.10],
   pos:    [1.20, 1.20, 1.20, 1.25, 1.30, 1.45, 1.45, 1.40, 1.15, 0.95, 0.90, 0.85, 0.75, 0.65, 0.60, 0.55, 0.55, 0.55, 0.55, 0.55, 0.55],
@@ -675,7 +675,7 @@ export function develop(lg: League, rng: Rng) {
 }
 
 // ------------------------------------------------------------------ league profile
-export interface Profile { mean: number[]; bpmMean: number; bpmSd: number; top10: number; rotOvr: number; n80: number; n90?: number }
+export interface Profile { mean: number[]; bpmMean: number; bpmSd: number; top10: number; rotOvr: number; n80: number; n90?: number; usgSd?: number }
 const W = [36, 34, 32, 30, 28, 24, 20, 16, 12, 8];
 
 function profileOf(teams: number[][][]): Profile {
@@ -697,9 +697,12 @@ function profileOf(teams: number[][][]): Profile {
   for (let k = 0; k < NK; k++) mean[k] /= sw;
   const bm = bp.reduce((a, [b, w]) => a + b * w, 0) / sw;
   const bsd = Math.sqrt(bp.reduce((a, [b, w]) => a + w * (b - bm) ** 2, 0) / sw);
+  let us = 0;
+  for (const roster of teams) roster.map(z => ({ z, b: bpmOf(z) })).sort((a, b) => b.b - a.b).slice(0, 10).forEach((x, i) => { us += W[i] * (x.z[K.usg] - mean[K.usg]) ** 2; });
+  const usgSd = Math.sqrt(us / sw);
   all.sort((a, b) => b - a);
   const top10 = all.slice(0, 10).reduce((a, b) => a + ovrOf0(b), 0) / Math.min(10, all.length);
-  return { mean, bpmMean: bm, bpmSd: bsd, top10, rotOvr: ovrOf0(bm), n80: shown.filter(o => o >= 80).length, n90: shown.filter(o => o >= 90).length }; // counts on the displayed OVR scale
+  return { mean, bpmMean: bm, bpmSd: bsd, top10, rotOvr: ovrOf0(bm), n80: shown.filter(o => o >= 80).length, n90: shown.filter(o => o >= 90).length, usgSd }; // counts on the displayed OVR scale
 }
 const ovrOf0 = (b: number) => Math.max(25, Math.min(99, 48 + 5.5 * b));
 
@@ -801,12 +804,31 @@ export function normalizeLeague(lg: League, S = lg.season, maxStep = Infinity) {
       for (let k = 0; k < NK; k++) p.z[k] = mid.mean[k] + (p.z[k] - mid.mean[k]) * spread;
     }
   }
+  if (str > 0) {
+    // who carries the offence: usage is handed out by the engine, not earned in the box score, so nothing in the
+    // development moves it – and over the decades the league's go-to scorers faded into a league of equals (top
+    // usage ~1.4 sd against ~2.1 in the real league, scoring leaders at 23 a game). The spread of usage among the
+    // rotation players is held to the real league's
+    const now = simProfile(lg), ru = real.usgSd && now.usgSd ? real.usgSd / now.usgSd : 1;
+    if (Math.abs(ru - 1) > 0.03) { const k = 1 + str * (ru - 1), m = now.mean[K.usg]; for (const p of players) p.z[K.usg] = m + (p.z[K.usg] - m) * k; }
+    // the very top: more 90+ players than the real league ever had (CAL.top times its count) pulls the 87+ down a
+    // little each summer, the higher the more – the league's best stay the best, there are just not 35 of them
+    const tgt = Math.max(8, (real.n90 ?? 12) * CAL.top), n90 = now.n90 ?? 0;
+    if (n90 > tgt) {
+      const cut = Math.min(2, 2 * (n90 - tgt) / tgt);   // shown OVR points at the very top
+      for (const p of players) {
+        const o = shownOvr(p.z); if (o < 87) continue;
+        const want = cut * Math.min(1, (o - 86) / 6) * RAWK / 5.5;   // in BPM (the raw scale runs ~RAWK times the shown one)
+        for (let k = 0; k < NK; k++) p.z[k] -= want * OVR_DIR[k];
+      }
+    }
+  }
   for (const p of players) {
     zClamp(p.z);
     // the recalibration drifts the whole league a little; it never moves one player more than maxStep in a summer
     // (the rest of the correction comes in later years) – a star at his peak does not drop because of it
     // (a veteran past his peak, who carries more of the correction, may move proportionally more)
-    const a = z0.get(p.id)!, o0 = ovrOf(a), lim = maxStep * Math.max(1, wRel.get(p.id) ?? 1);   // (uncapped: at 99 shown the limit never bit)
+    const a = z0.get(p.id)!, o0 = ovrOf(a), lim = RAWK * maxStep * Math.max(1, wRel.get(p.id) ?? 1);   // maxStep in shown points (raw runs ~RAWK times wider)   // (uncapped: at 99 shown the limit never bit)
     if (Math.abs(ovrOf(p.z) - o0) > lim) {
       const b = p.z.slice();
       let lo = 0, hi = 1;
