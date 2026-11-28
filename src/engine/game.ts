@@ -48,9 +48,10 @@ export const C = {
  * a shot inside against his man (logit per unit of mismatch); fb: a shot on the break against the chasers; fbFreq:
  * how often a team gets out on the break against a slower one (per unit of the lineups' average gap); drw: shooting
  * fouls drawn; blk: the rim protector's leap against the shooter's; tov: a quick defender on a slow ball-handler;
- * orb: the offensive glass (lineups' gap); fat: athleticism lost per unit of fatigue.
+ * orb: the offensive glass (lineups' gap); fat: athleticism lost per unit of fatigue past the free level (fatigue runs
+ * 0–25: ~5 for a typical regular, 12+ for a tired veteran – at 0.5 it had cost a 36-year-old 6–9 sd of burst).
  */
-export const ATHX = { rim: 0.12, mid: 0.05, fb: 0.15, fbFreq: 0.3, drw: 0.12, blk: 0.18, tov: 0.06, orb: 0.12, fat: 0.5,
+export const ATHX = { rim: 0.12, mid: 0.05, fb: 0.15, fbFreq: 0.3, drw: 0.12, blk: 0.18, tov: 0.06, orb: 0.12, fat: 0.04,
   // the mismatches' net effect on the league's totals (a bigger gap counts more than a smaller one): taken back
   drwN: -0.075, blkN: -0.076, tovN: -0.041, p2N: 0.013 };
 /**
@@ -117,7 +118,9 @@ function tired(z: number[], f: number): number[] {
  */
 /** the league's average athleticism on the floor (minutes-weighted; players are a little past their peak) */
 export const ATH0 = -0.09;
-export const ATHB = { p2: 0.061, drw: 0.086, tov: -0.072, blk: 0.013, orb: 0.021, drb: 0.009, stl: 0.019, pf: -0.032 };
+// (refit after the fatigue fix: with athleticism no longer swamped by tiredness the engine's own bias by athleticism is
+// almost gone – test/statfit.ts 1990 + 2024, residual slope on ath)
+export const ATHB = { p2: 0.001, drw: 0.002, tov: -0.002, blk: -0.027, orb: 0.029, drb: 0.006, stl: 0.002, pf: -0.012 };
 export function prep(p: Player, season: number): GP {
   const g = prep0(p, season), a = (p.ath ?? 0) - ATH0;
   if (a) {
