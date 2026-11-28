@@ -1816,3 +1816,5 @@ export function fillSalary(lg: League, p: Player, tid: string, N: number) {
   const room = hardCap(lg) - payroll(lg, tid);
   return Math.max(MIN_SAL, Math.min(askingSalary(p, N) * 0.7, room));
 }
+
+export { softCapLeague } from './health';

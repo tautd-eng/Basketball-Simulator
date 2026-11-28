@@ -114,6 +114,35 @@ const ovrOf = (z: number[]) => 48 + 5.5 * bpmOf(z);
  *  2.5 times wider than the shown one (shown 97 → 99 can hide 30 raw points): the larger of the two counts. */
 const RAWK = 2.5;
 const gainOf = (z: number[], z0: number[], id?: string) => Math.max(shownOvr(z, id) - shownOvr(z0, id), (ovrOf(z) - ovrOf(z0)) / RAWK);
+/**
+ * Soft ceiling at the very top. The best seasons in the real history sit at ~105–117 on the raw scale (LeBron 2013,
+ * Jordan 1988); without a ceiling one superstar could climb to 125+ under the 99 he shows and stay there for a
+ * decade. Gains above SOFT.from count half, above SOFT.hard a quarter. Applied to a summer's change (z0 → z).
+ */
+export const SOFT = { from: 105, hard: 115, k1: 0.5, k2: 0.25, migrate: 117 };
+const softRaw = (r0: number, r1: number) => {
+  if (r1 <= r0 || r1 <= SOFT.from) return r1;
+  const seg = (a: number, b: number, k: number) => Math.max(0, Math.min(b, r1) - Math.max(a, r0)) * k;
+  return r0 + seg(-1e9, SOFT.from, 1) + seg(SOFT.from, SOFT.hard, SOFT.k1) + seg(SOFT.hard, 1e9, SOFT.k2);
+};
+export function softCap(z0: number[], z: number[]) {
+  const r0 = ovrOf(z0), r1 = ovrOf(z), t = softRaw(r0, r1);
+  if (t >= r1 - 1e-6) return;
+  let lo = 0, hi = 1;
+  for (let it = 0; it < 20; it++) { const m = (lo + hi) / 2; if (ovrOf(z0.map((v, i) => v + m * (z[i] - v))) <= t) lo = m; else hi = m; }
+  for (let i = 0; i < NK; i++) z[i] = z0[i] + lo * (z[i] - z0[i]);
+}
+/** Older leagues: a superstar who already ran away above the real history's best is drawn back toward it, once. */
+export function softCapLeague(lg: League) {
+  if ((lg as any).softV) return;
+  if (!OVR_DIR.length) initDev();
+  for (const p of Object.values(lg.players)) {
+    const r = ovrOf(p.z); if (r <= SOFT.migrate) continue;
+    const want = SOFT.migrate + (r - SOFT.migrate) * 0.25, d = (r - want) / 5.5;
+    for (let k = 0; k < NK; k++) p.z[k] -= d * OVR_DIR[k];
+  }
+  (lg as any).softV = 1;
+}
 const lgt = (p: number) => Math.log(Math.min(0.995, Math.max(0.005, p)) / (1 - Math.min(0.995, Math.max(0.005, p))));
 
 /** Season line (regular season + playoffs) the player produced in season Y. */
@@ -668,6 +697,7 @@ export function develop(lg: League, rng: Rng) {
     }
     zClamp(p.z);
     why.cap += sh() - s5;   // the soft ceiling on single skills counts as a limit too
+    softCap(z0, p.z);
     why.total = sh() - s0 + why.inj;
     p.devWhy = why;
     snapRatings(p, Y + 1);
@@ -675,7 +705,7 @@ export function develop(lg: League, rng: Rng) {
 }
 
 // ------------------------------------------------------------------ league profile
-export interface Profile { mean: number[]; bpmMean: number; bpmSd: number; top10: number; rotOvr: number; n80: number; n90?: number; usgSd?: number }
+export interface Profile { mean: number[]; bpmMean: number; bpmSd: number; top10: number; rotOvr: number; n80: number; n90?: number; n85?: number; usgSd?: number }
 const W = [36, 34, 32, 30, 28, 24, 20, 16, 12, 8];
 
 function profileOf(teams: number[][][]): Profile {
@@ -702,7 +732,7 @@ function profileOf(teams: number[][][]): Profile {
   const usgSd = Math.sqrt(us / sw);
   all.sort((a, b) => b - a);
   const top10 = all.slice(0, 10).reduce((a, b) => a + ovrOf0(b), 0) / Math.min(10, all.length);
-  return { mean, bpmMean: bm, bpmSd: bsd, top10, rotOvr: ovrOf0(bm), n80: shown.filter(o => o >= 80).length, n90: shown.filter(o => o >= 90).length, usgSd }; // counts on the displayed OVR scale
+  return { mean, bpmMean: bm, bpmSd: bsd, top10, rotOvr: ovrOf0(bm), n80: shown.filter(o => o >= 80).length, n90: shown.filter(o => o >= 90).length, n85: shown.filter(o => o >= 85).length, usgSd }; // counts on the displayed OVR scale
 }
 const ovrOf0 = (b: number) => Math.max(25, Math.min(99, 48 + 5.5 * b));
 
@@ -774,6 +804,8 @@ export function normalizeLeague(lg: League, S = lg.season, maxStep = Infinity) {
     });
     // pulling down only once the room is used up – and then gently at first
     if (bpmOf(shift) - bpmOf(new Array(NK).fill(0)) < 0) { const g = mayCut ? Math.min(1, excess / 25) : 0; shift = shift.map(x => x * g); }
+    // ...and no lift while the league already has too many 85+ players (it would undo the step down below)
+    if (bpmOf(shift) - bpmOf(new Array(NK).fill(0)) > 0 && (before.n85 ?? 0) > Math.max(15, (real.n85 ?? 30) * CAL.top)) shift = shift.map(() => 0);
     shiftSize = Math.sqrt(shift.reduce((a, x) => a + x * x, 0));
     // who carries the correction: when the league has drifted too strong, mostly the veterans past their peak
     // (careers still peak around 27); when it has drifted too weak, mostly the young and players in their prime
@@ -805,6 +837,15 @@ export function normalizeLeague(lg: League, S = lg.season, maxStep = Infinity) {
     }
   }
   if (str > 0) {
+    // too many 85+ players (CAL.top times the real league's count): the whole league steps down a little – everybody
+    // the same, so the order stays and only the scale comes back (up to 1 shown point a summer)
+    const p85 = simProfile(lg), t85 = Math.max(15, (real.n85 ?? 30) * CAL.top), n85 = p85.n85 ?? 0;
+    if (n85 > t85) {
+      const cut = Math.min(1, 1.5 * (n85 - t85) / t85) * RAWK / 5.5;
+      for (const p of players) for (let k = 0; k < NK; k++) p.z[k] -= cut * OVR_DIR[k];
+    }
+  }
+  if (str > 0) {
     // who carries the offence: usage is handed out by the engine, not earned in the box score, so nothing in the
     // development moves it – and over the decades the league's go-to scorers faded into a league of equals (top
     // usage ~1.4 sd against ~2.1 in the real league, scoring leaders at 23 a game). The spread of usage among the
@@ -824,6 +865,7 @@ export function normalizeLeague(lg: League, S = lg.season, maxStep = Infinity) {
     }
   }
   for (const p of players) {
+    softCap(z0.get(p.id)!, p.z);
     zClamp(p.z);
     // the recalibration drifts the whole league a little; it never moves one player more than maxStep in a summer
     // (the rest of the correction comes in later years) – a star at his peak does not drop because of it

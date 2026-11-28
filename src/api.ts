@@ -6,7 +6,7 @@ import { bioOf } from './players';
 import { expireAiOffers } from './league/proposals';
 import { H } from './data';
 import { simDay, awaitingPlayoffs, currentRound, checkRosters } from './league/league';
-import { initDraft, draftAdvance, enterFreeAgency, faStage, startSeason, offStep, offRetire, offDevelop, rosterProblems } from './league/offseason';
+import { initDraft, draftAdvance, enterFreeAgency, faStage, startSeason, offStep, offRetire, offDevelop, rosterProblems, softCapLeague } from './league/offseason';
 import { fantasyAdvance } from './league/fantasy';
 import { registerClones } from './league/classes';
 import { registerNew2027 } from './rosters2027';
@@ -198,6 +198,8 @@ function migrate(lg: League) {
   for (const p of Object.values(lg.players)) athOf(p, lg.season);
   // older saves: stamina from the real data (it used to be a random draw)
   if (!(lg as any).staV) { for (const p of Object.values(lg.players)) p.endur = staOf(p.id); (lg as any).staV = 1; }
+  // older saves: superstars who ran away above the real history's best are drawn back toward it (once)
+  softCapLeague(lg);
   for (const p of Object.values(lg.players) as any[]) {
     if (!p.awards?.length) continue;
     p.awards = p.awards.map((a: string) => { const m = /^(\d{4}) (.*)$/.exec(a); if (!m) return a; if (AWARD_EN[m[2]]) return `${m[1]} ${AWARD_EN[m[2]]}`; return /[ąčęėįšųūž]/i.test(m[2]) ? `${m[1]} ${awardLabel(m[2])}` : a; });
