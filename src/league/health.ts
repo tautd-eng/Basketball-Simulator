@@ -19,7 +19,7 @@ import { zClamp } from '../ai/value';
 import { roleOf } from '../archetypes';
 import { posNum } from '../engine/game';
 
-export const DEV = { idio: 0.4, noise: 0.21, ar: 0.55, maxOvrStep: 8, soft: 2.7, maxSkillStep: 0.5, primeDrop: 2.5, maxUp: 6, rookieUp: 5 };
+export const DEV = { idio: 0.4, noise: 0.21, ar: 0.55, maxOvrStep: 8, soft: 2.7, maxSkillStep: 0.5, primeDrop: 2.5, maxUp: 6, rookieUp: 5, primeLuck: 0.55 };
 /**
  * Leniency for young players: up to maxAge, a season slightly below expectations
  * (performance signal above -deadZone OVR) does not hurt, a flop (below `flop`)
@@ -110,6 +110,10 @@ export const PERF = { alpha: 1, skill: 0.32, overall: 0.9, maxStep: 12, vetNeg: 
 /** The overall rating unrounded and uncapped: the displayed one stops at 99, and every change measured on it came out
  *  zero for a player above that – no decline, no signal, nothing (a 99 at 39 who shot 20 %). */
 const ovrOf = (z: number[]) => 48 + 5.5 * bpmOf(z);
+/** How much a change moved him, in shown OVR points – but read off the raw scale too, which near the top runs about
+ *  2.5 times wider than the shown one (shown 97 → 99 can hide 30 raw points): the larger of the two counts. */
+const RAWK = 2.5;
+const gainOf = (z: number[], z0: number[], id?: string) => Math.max(shownOvr(z, id) - shownOvr(z0, id), (ovrOf(z) - ovrOf(z0)) / RAWK);
 const lgt = (p: number) => Math.log(Math.min(0.995, Math.max(0.005, p)) / (1 - Math.min(0.995, Math.max(0.005, p))));
 
 /** Season line (regular season + playoffs) the player produced in season Y. */
@@ -337,7 +341,7 @@ export const minutesTrust = (mpg: number, up: boolean) => up
  *  (nothing left at `span`, at least `floor`); it fades by `fade` a year, so a later breakout counts in full again. */
 /** Breakout summers: chance by age (index = age − 19), the leap in OVR (min–max), and what makes one likelier:
  *  hidden potential (per sd, exponent), a season above his rating, a jump the summer before. */
-export const BREAK = { p: [0, 0, 0, 0, 0.075, 0.04, 0.07, 0.06, 0.04, 0.008, 0.008, 0], min: 2.5, max: 4.5, pot: 0.35, elite: 86, played: 1.4, momentum: 1.5,
+export const BREAK = { p: [0, 0, 0, 0, 0.075, 0.03, 0.045, 0.04, 0.025, 0.006, 0.006, 0], min: 2.5, max: 4.5, pot: 0.35, elite: 86, played: 1.4, momentum: 1.5,
   skills: ['tp', 'ins', 'ast', 'def', 'ft', 'drb', 'tov'] };
 export const BASE = { n: 3, near: 2, k: 0.6 };
 export const PCUM = { span: 8, floor: 0.15, fade: 0.8 };
@@ -422,7 +426,10 @@ export function develop(lg: League, rng: Rng) {
     // the summer's luck: mostly one common "form" factor along the overall rating (a good or an off summer), with
     // only a small part skill by skill – so his overall moves as much as before, but single skills no longer churn
     // at random (a shooter does not lose 5 points of shooting while gaining 6 of blocks out of nothing)
-    const sdOf = (i: number) => H.aging[H.keys[i]].sd[ai] * DEV.noise * dev.vol;
+    // in his prime (24–31) a player's rating should follow how he plays: the summer's luck is smaller there, so a
+    // good season is not undone by a coin flip (it made 80s players look random: ~40 % of their yearly change)
+    const luckK = age >= 24 && age <= 31 ? DEV.primeLuck : 1;
+    const sdOf = (i: number) => H.aging[H.keys[i]].sd[ai] * DEV.noise * dev.vol * luckK;
     const wO = H.keys.map((k, i) => (TENDENCY.has(i) ? 0 : H.ovr[k]));
     const commonSd = Math.sqrt(H.keys.reduce((a, _, i) => a + (sdOf(i) * wO[i]) ** 2, 0) * (1 - DEV.idio ** 2));
     const g = rng.normal() * commonSd;
@@ -493,7 +500,8 @@ export function develop(lg: League, rng: Rng) {
     // (by age), likelier with hidden potential, after a season he outplayed his rating, and right after a jump
     {
       const bp = atAge(BREAK.p, age);
-      if (bp > 0 && (p.injury ?? 0) < 30) {
+      // from 24 a leap has to show first: not after a season below his rating
+      if (bp > 0 && (p.injury ?? 0) < 30 && !(age >= 24 && (!pf || pf.ovrGain < 0))) {
         let mult = Math.exp(BREAK.pot * (dev.pot ?? 0));
         if (pf && pf.ovrGain > 0) mult *= BREAK.played;
         const pw = p.devWhy;
@@ -502,7 +510,7 @@ export function develop(lg: League, rng: Rng) {
         const elite = s0 >= BREAK.elite;
         if (elite) mult *= 0.5;
         if (rng.next() < bp * mult) {
-          const sb = sh();
+          const sb = sh(), zBreak = p.z.slice();
           const G = elite ? BREAK.min + rng.next() * 0.8 : BREAK.min + rng.next() * (BREAK.max - BREAK.min);
           // the skill he adds: one of the trainable ones, likelier where he has room to grow
           const cand = BREAK.skills.map(k => K[k as keyof typeof K] as number);
@@ -511,10 +519,10 @@ export function develop(lg: League, rng: Rng) {
           while (fi < cand.length - 1 && (r -= wts[fi]) > 0) fi++;
           const fk = cand[fi], sgn = H.ovr[H.keys[fk]] < 0 ? -1 : 1;
           p.z[fk] += sgn * (0.25 + 0.2 * rng.next());
-          const base = p.z.slice(), o0 = sb;
-          if (shownOvr(p.z, p.id) - o0 < G) {
+          const base = p.z.slice(), zb = zBreak;
+          if (gainOf(p.z, zb, p.id) < G) {
             let lo = 0, hi = 4;
-            for (let it = 0; it < 14; it++) { const t = (lo + hi) / 2; if (shownOvr(base.map((v, i) => v + t * OVR_DIR[i]), p.id) - o0 < G) lo = t; else hi = t; }
+            for (let it = 0; it < 14; it++) { const t = (lo + hi) / 2; if (gainOf(base.map((v, i) => v + t * OVR_DIR[i]), zb, p.id) < G) lo = t; else hi = t; }
             for (let i = 0; i < NK; i++) p.z[i] = base[i] + hi * OVR_DIR[i];
           }
           why.breakout = sh() - sb; why.focus = H.keys[fk];
@@ -550,10 +558,11 @@ export function develop(lg: League, rng: Rng) {
     // nobody jumps more than a few overall points in one summer (a rookie even less): big leaps happen over years
     {
       const rookie = p.entered >= Y;
-      const capUp = rookie ? DEV.rookieUp : DEV.maxUp, o0 = shownOvr(z0);
-      if (shownOvr(p.z) - o0 > capUp) {
+      // on the shown scale – except at the top, where the shown 99 never moves and the limit would never bite
+      const capUp = rookie ? DEV.rookieUp : DEV.maxUp;
+      if (gainOf(p.z, z0) > capUp) {
         let lo = 0, hi = 1;
-        for (let it = 0; it < 12; it++) { const t = (lo + hi) / 2; if (shownOvr(z0.map((v, i) => v + t * (p.z[i] - v))) - o0 <= capUp) lo = t; else hi = t; }
+        for (let it = 0; it < 12; it++) { const t = (lo + hi) / 2; if (gainOf(z0.map((v, i) => v + t * (p.z[i] - v)), z0) <= capUp) lo = t; else hi = t; }
         for (let i = 0; i < NK; i++) p.z[i] = z0[i] + lo * (p.z[i] - z0[i]);
       }
     }
@@ -698,18 +707,24 @@ export function normalizeLeague(lg: League, S = lg.season, maxStep = Infinity) {
   const r = real.bpmSd / Math.max(0.1, mid.bpmSd);
   if (str > 0 && (r < 0.94 && mayCut || r > 1.1)) {
     spread = 1 + str * (r - 1);
-    for (const p of players) for (let k = 0; k < NK; k++) p.z[k] = mid.mean[k] + (p.z[k] - mid.mean[k]) * spread;
+    // widening leaves the very top alone: a superstar is already as far out as the real league's best get, and widening
+    // him every summer (on top of his own play) drove the best player of a league to 120–130 under the 99 he shows
+    const topB = mid.bpmMean + 2.5 * mid.bpmSd;
+    for (const p of players) {
+      if (spread > 1 && bpmOf(p.z) >= topB) continue;
+      for (let k = 0; k < NK; k++) p.z[k] = mid.mean[k] + (p.z[k] - mid.mean[k]) * spread;
+    }
   }
   for (const p of players) {
     zClamp(p.z);
     // the recalibration drifts the whole league a little; it never moves one player more than maxStep in a summer
     // (the rest of the correction comes in later years) – a star at his peak does not drop because of it
     // (a veteran past his peak, who carries more of the correction, may move proportionally more)
-    const a = z0.get(p.id)!, o0 = shownOvr(a), lim = maxStep * Math.max(1, wRel.get(p.id) ?? 1);
-    if (Math.abs(shownOvr(p.z) - o0) > lim) {
+    const a = z0.get(p.id)!, o0 = ovrOf(a), lim = maxStep * Math.max(1, wRel.get(p.id) ?? 1);   // (uncapped: at 99 shown the limit never bit)
+    if (Math.abs(ovrOf(p.z) - o0) > lim) {
       const b = p.z.slice();
       let lo = 0, hi = 1;
-      for (let it = 0; it < 12; it++) { const t = (lo + hi) / 2; if (Math.abs(shownOvr(a.map((v, i) => v + t * (b[i] - v))) - o0) <= lim) lo = t; else hi = t; }
+      for (let it = 0; it < 12; it++) { const t = (lo + hi) / 2; if (Math.abs(ovrOf(a.map((v, i) => v + t * (b[i] - v))) - o0) <= lim) lo = t; else hi = t; }
       for (let i = 0; i < NK; i++) p.z[i] = a[i] + lo * (b[i] - a[i]);
     }
     if (p.ovrHist.length && p.ovrHist[p.ovrHist.length - 1][0] === S) snapRatings(p, S);
