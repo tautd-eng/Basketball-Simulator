@@ -338,7 +338,18 @@ export function performanceShift(lg: League, Y: number) {
   const roleMean = new Map<string, [number, number]>();
   const roleOfP = lines.map(x => roleOf(x.p.z, x.p.pos).arch.id);
   ores1.forEach((r, i) => { const m = roleMean.get(roleOfP[i]) ?? [0, 0]; m[0] += ws[i] * r; m[1] += ws[i]; roleMean.set(roleOfP[i], m); });
-  const ores = ores1.map((r, i) => { const m = roleMean.get(roleOfP[i])!; return m[1] > 3000 ? r - m[0] / m[1] : r; });
+  const ores2 = ores1.map((r, i) => { const m = roleMean.get(roleOfP[i])!; return m[1] > 3000 ? r - m[0] / m[1] : r; });
+  // no rating level beats its own line every year either: the engine gives a star a little more than his profile
+  // predicts (and the league filled up with 90s) – within each group the trend of the signal on the rating is taken out
+  const ores = ores2.slice();
+  for (let g = 0; g < 3; g++) {
+    const idx = lines.map((_, i) => i).filter(i => grp[i] === g && lines[i].l.min >= ROT.bench);
+    let W = 0, mx = 0, my = 0; for (const i of idx) { W += ws[i]; mx += ws[i] * xs[i]; my += ws[i] * ores2[i]; }
+    if (W <= 0) continue; mx /= W; my /= W;
+    let c = 0, v = 0; for (const i of idx) { c += ws[i] * (xs[i] - mx) * (ores2[i] - my); v += ws[i] * (xs[i] - mx) ** 2; }
+    const b = v > 1e-9 ? c / v : 0;
+    for (let i = 0; i < lines.length; i++) if (grp[i] === g) ores[i] = ores2[i] - b * (xs[i] - mx);
+  }
   // the season moves his rating by what it showed (in rating points, up to ±4, counting more the more he played) –
   // and a good season builds on what he already does well: his strengths take the larger part of the step
   lines.forEach(({ p, l }, i) => {
