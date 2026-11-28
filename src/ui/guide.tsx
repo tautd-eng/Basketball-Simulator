@@ -150,7 +150,7 @@ export function Guide({ onBack }: any) {
           <li><b>Veterans who no longer deliver pay in full;</b> a veteran who still plays well holds his level until about 30.</li>
           <li>Players named to All-League or All-Defensive teams (or MVP / DPOY) are never marked down for that season. Serious injuries can cost ratings.</li>
           <li><b>Minutes matter:</b> a season counts in full only in a real rotation role. A good stretch in small minutes earns nothing below ~15 minutes a game (in full from ~30); a poor one in small minutes costs little – being a reserve on a deep team is not punished.</li>
-          <li>The summer's luck is mostly one “form” factor (a good or an off summer), so single skills don't jump around at random.</li>
+          <li>There is no summer luck: a rating moves by how he played (above or below his rating), his age, a breakout, an injury or a Rookie of the Year / Most Improved top-three finish.</li>
           <li><b>No one moves more than 6 overall points in one summer</b>, up or down, whatever the causes add up to.</li>
           <li>The league is kept roughly in the shape of its era, gently: it may grow stronger than the real one (up to about 50 more 80+ players) before anything pulls it back; a league that gets too weak is lifted at once.</li>
         </ul>
