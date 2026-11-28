@@ -343,6 +343,7 @@ export const minutesTrust = (mpg: number, up: boolean) => up
  *  hidden potential (per sd, exponent), a season above his rating, a jump the summer before. */
 export const BREAK = { p: [0, 0, 0, 0, 0.075, 0.03, 0.045, 0.04, 0.025, 0.006, 0.006, 0], min: 2.5, max: 4.5, pot: 0.35, elite: 86, played: 1.4, momentum: 1.5,
   skills: ['tp', 'ins', 'ast', 'def', 'ft', 'drb', 'tov'] };
+export const AWARD_BOOST = [2, 1.5, 1];
 export const BASE = { n: 3, near: 2, k: 0.6 };
 export const PCUM = { span: 8, floor: 0.15, fade: 0.8 };
 export const ROT = { min: 1200, bench: 300, benchCap: 15, benchW: 0.6, k: 0.85 };
@@ -529,6 +530,22 @@ export function develop(lg: League, rng: Rng) {
         }
       }
     }
+    // 4) recognition: the top three of the Rookie of the Year and the Most Improved voting take a step up into the
+    // summer (shown OVR: 1st / 2nd / 3rd) – the better of the two counts in full, the other half
+    {
+      const at = (p as any).awTop;
+      if (at && at.s === Y) {
+        const g = [at.roy, at.mip].map(r => (r ? AWARD_BOOST[r - 1] ?? 0 : 0)).sort((a, b) => b - a);
+        const G = g[0] + 0.5 * g[1];
+        if (G > 0) {
+          const zb = p.z.slice(), sa = sh();
+          let lo = 0, hi = 3;
+          for (let it = 0; it < 14; it++) { const t = (lo + hi) / 2; if (gainOf(zb.map((v, i) => v + t * OVR_DIR[i]), zb, p.id) < G) lo = t; else hi = t; }
+          for (let i = 0; i < NK; i++) p.z[i] = zb[i] + hi * OVR_DIR[i];
+          why.award = sh() - sa;
+        }
+      }
+    }
     // a usage beyond the real league's extremes (top 0.1 % of seasons) comes back halfway each summer – it can
     // only have come from an engine loop, and it is what turns a star into a 40-point scorer
     if (p.z[K.usg] > USG_CAP) p.z[K.usg] -= 0.5 * (p.z[K.usg] - USG_CAP);
@@ -559,7 +576,7 @@ export function develop(lg: League, rng: Rng) {
     {
       const rookie = p.entered >= Y;
       // on the shown scale – except at the top, where the shown 99 never moves and the limit would never bite
-      const capUp = rookie ? DEV.rookieUp : DEV.maxUp;
+      const capUp = (rookie ? DEV.rookieUp : DEV.maxUp) + Math.max(0, why.award ?? 0);   // the award's step comes on top of the limit
       if (gainOf(p.z, z0) > capUp) {
         let lo = 0, hi = 1;
         for (let it = 0; it < 12; it++) { const t = (lo + hi) / 2; if (gainOf(z0.map((v, i) => v + t * (p.z[i] - v)), z0) <= capUp) lo = t; else hi = t; }
@@ -567,7 +584,7 @@ export function develop(lg: League, rng: Rng) {
       }
     }
     const s4 = sh();
-    why.cap = s4 - s3 - (why.breakout ?? 0);
+    why.cap = s4 - s3 - (why.breakout ?? 0) - (why.award ?? 0);
     // destiny: pull toward the real career
     const tgt = realTarget(p.id, Y + 1 - (p.shift ?? 0));
     if (tgt) for (let i = 0; i < NK; i++) p.z[i] += d * (tgt.z[i] - p.z[i]);

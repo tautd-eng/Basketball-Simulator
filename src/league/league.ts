@@ -1045,6 +1045,11 @@ function finishSeason(lg: League, rng: Rng) {
   const fresh = !lg.seasonAwards;
   const aw = lg.seasonAwards ?? computeAwards(lg, S, games);
   if (fresh) applyAwardChips(lg, S, aw);
+  // the top three of the Rookie of the Year and Most Improved voting take a boost into the summer (src/league/health.ts AWARD_BOOST)
+  for (const k of ['roy', 'mip'] as const) (aw.votes?.[k] ?? []).slice(0, 3).forEach((c: { pid: string }, i: number) => {
+    const p = lg.players[c.pid]; if (!p) return;
+    const t = ((p as any).awTop?.s === S ? (p as any).awTop : { s: S }); t[k] = i + 1; (p as any).awTop = t;
+  });
   aw.fmvp = finalsMvp(lg, champ);
   if (aw.fmvp) lg.players[aw.fmvp].awards.push(`${S} Finals MVP`);
   lg.seasonAwards = undefined;
