@@ -344,7 +344,10 @@ export function performanceShift(lg: League, Y: number) {
   lines.forEach(({ p, l }, i) => {
     if (l.min < ROT.bench) return;
     const gap = Math.max(-4, Math.min(4, ores[i] / slope[i]));
-    const step = PERF.overall * ROT.k * gap * l.min / (l.min + 900);
+    // a reserve's per-36 numbers rest on few minutes: his season counts less (benchW under ROT.min minutes) and by his
+    // minutes per game (a step up only from ~15 mpg, in full from ~30) – a hot 400 minutes is not a new player
+    const trust = (l.min < ROT.min ? ROT.benchW : 1) * minutesTrust(l.min / Math.max(1, l.gp), gap > 0);
+    const step = PERF.overall * ROT.k * gap * trust * l.min / (l.min + 900);
     if (Math.abs(step) < 1e-3) return;
     const dir = OVR_DIR.map((v, k) => {
       if (step < 0 || TENDENCY.has(k)) return v;
