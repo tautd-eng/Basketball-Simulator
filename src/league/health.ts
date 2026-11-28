@@ -106,7 +106,7 @@ const OBS: Obs[] = [
   // defence: shots he contested as the primary defender that missed (older seasons have no count and are skipped)
   { k: K.def, log: false, num: l => (l.dfga ?? 0) - (l.dfgm ?? 0), den: l => l.dfga ?? 0, prior: 600, w: 1 },
 ];
-export const PERF = { alpha: 1, skill: 0.32, overall: 1.05, maxStep: 12, vetNeg: 1.1, youngPos: 1.2, spread: [0.5, 0.3, 0.2] };
+export const PERF = { alpha: 1, skill: 0, strength: 0.6, overall: 1.5, maxStep: 12, vetNeg: 1.1, youngPos: 1.2, spread: [0.5, 0.3, 0.2] };
 /** The overall rating unrounded and uncapped: the displayed one stops at 99, and every change measured on it came out
  *  zero for a player above that – no decline, no signal, nothing (a 99 at 39 who shot 20 %). */
 const ovrOf = (z: number[]) => 48 + 5.5 * bpmOf(z);
@@ -172,6 +172,46 @@ function profileFit(zs: number[][], ys: number[], ws: number[]) {
   }
   const beta = bv.map((v, i) => v / A[i][i]);
   return (z: number[]) => beta[0] + ks.reduce((a, k, j) => a + beta[j + 1] * z[k], 0);
+}
+
+/**
+ * The season-value regression: y (rating) on box-score stats per 36 minutes, by weighted least squares with every
+ * coefficient held to its basketball sign (points, rebounds at both ends, assists, steals, blocks count for him;
+ * misses, turnovers and fouls against) and pulled toward the game-score weights (lam), so a stat that happens to run
+ * together with another in one season cannot come out backwards. Coordinate descent on standardised stats.
+ */
+const SV_NAMES = ['pts', 'missFG', 'missFT', 'orb', 'drb', 'ast', 'stl', 'blk', 'tov', 'pf'];
+const SV_SIGN = [1, -1, -1, 1, 1, 1, 1, 1, -1, -1];
+const SV_GS = [1, -0.7, -0.4, 0.7, 0.3, 0.7, 1, 0.7, -1, -0.4];
+const svFeats = (l: StatLine) => { const m = 36 / l.min; return [l.pts, l.fga - l.fgm, l.fta - l.ftm, l.orb, l.drb, l.ast, l.stl, l.blk, l.tov, l.pf].map(v => v * m); };
+function signedFit(X: number[][], y: number[], w: number[], lam = 0.15) {
+  const n = X.length; if (n < 30) return null;
+  const m = X[0].length, W = w.reduce((a, b) => a + b, 0);
+  const mu = Array.from({ length: m }, (_, j) => X.reduce((a, x, i) => a + w[i] * x[j], 0) / W);
+  const sd = Array.from({ length: m }, (_, j) => Math.sqrt(X.reduce((a, x, i) => a + w[i] * (x[j] - mu[j]) ** 2, 0) / W) || 1);
+  const ym = y.reduce((a, v, i) => a + w[i] * v, 0) / W;
+  const Z = X.map(x => x.map((v, j) => (v - mu[j]) / sd[j])), r = y.map(v => v - ym);
+  // the prior: game score, scaled to the rating by a one-variable fit
+  const gs = X.map(x => x.reduce((a, v, j) => a + SV_GS[j] * v, 0)), gm = gs.reduce((a, v, i) => a + w[i] * v, 0) / W;
+  let cxy = 0, cxx = 0; gs.forEach((g, i) => { cxy += w[i] * (g - gm) * r[i]; cxx += w[i] * (g - gm) ** 2; });
+  const k = cxx > 0 ? Math.max(0, cxy / cxx) : 0;
+  const prior = SV_GS.map((g, j) => k * g * sd[j]);
+  const b = prior.slice();
+  const res = r.map((v, i) => v - Z[i].reduce((a, z, j) => a + b[j] * z, 0));
+  const zz = Array.from({ length: m }, (_, j) => Z.reduce((a, z, i) => a + w[i] * z[j] * z[j], 0));
+  for (let it = 0; it < 200; it++) {
+    for (let j = 0; j < m; j++) {
+      let g = 0; for (let i = 0; i < n; i++) g += w[i] * Z[i][j] * (res[i] + b[j] * Z[i][j]);
+      let nb = (g + lam * W * prior[j]) / (zz[j] + lam * W);
+      // never against its sign, and never below half its game-score weight: an offensive rebound always helps
+      if (nb * SV_SIGN[j] < 0.5 * Math.abs(prior[j])) nb = 0.5 * prior[j];
+      const d = nb - b[j];
+      if (d) { for (let i = 0; i < n; i++) res[i] -= d * Z[i][j]; b[j] = nb; }
+    }
+  }
+  const beta = b.map((v, j) => v / sd[j]);
+  const c0 = ym - beta.reduce((a, v, j) => a + v * mu[j], 0);
+  return { beta: [c0, ...beta], pred: (x: number[]) => c0 + x.reduce((a, v, j) => a + beta[j] * v, 0) };
 }
 
 export function performanceShift(lg: League, Y: number) {
@@ -257,19 +297,6 @@ export function performanceShift(lg: League, Y: number) {
       out.get(x.p.id)!.dz[o.k] += PERF.skill * dz;
     });
   }
-  // 2) overall production per 36 minutes against what his overall rating predicts
-  const xs = lines.map(x => bpmOf(x.p.z)), ys = lines.map(x => gameScore(x.l) / x.l.min * 36), ws = lines.map(x => x.l.min);
-  const f = wls(xs, ys, ws);
-  // what a player with his exact skill profile usually produces in the box score – so a defensive anchor (whose
-  // value barely shows in a box score) or a low-usage role player is measured against players like him, not
-  // against scorers of the same overall rating
-  const prof = profileFit(lines.map(x => x.p.z), ys, ws);
-  const ores0 = f ? deCtx(ys.map((y, i) => y - (prof ? prof(lines[i].p.z) : f.fit(xs[i]))), lines.map(x => x.p), ws) : [];
-  // no role is better or worse at beating its own expectations: take out what is common to a whole role
-  const roleMean = new Map<string, [number, number]>();
-  const roleOfP = lines.map(x => roleOf(x.p.z, x.p.pos).arch.id);
-  ores0.forEach((r, i) => { const m = roleMean.get(roleOfP[i]) ?? [0, 0]; m[0] += ws[i] * r; m[1] += ws[i]; roleMean.set(roleOfP[i], m); });
-  const ores = ores0.map((r, i) => { const m = roleMean.get(roleOfP[i])!; return m[1] > 3000 ? r - m[0] / m[1] : r; });
   // the skill-by-skill signal (1) counts by minutes per game, as before
   for (const { p, l } of lines) {
     const d = out.get(p.id)!;
@@ -278,41 +305,58 @@ export function performanceShift(lg: League, Y: number) {
     const tr = minutesTrust(l.min / Math.max(1, l.gp), g0 > 0);
     if (tr < 1) for (let k = 0; k < NK; k++) d.dz[k] *= tr;
   }
-  // 2) overall: where his season ranks among the players of his position against where his rating ranks them.
-  // What he showed is his rating plus what his box score beat (or missed) players of his exact profile by; ranking
-  // it inside his position takes out whatever the engine does to a whole position or to the very top (a superstar
-  // who plays like the best SF stays the best SF – no yearly bonus for being a star). The rank he played to is
-  // turned back into a rating: the rating the player at that rank has. Regulars (ROT.min+ minutes) are ranked among
-  // regulars; reserves (ROT.bench+) among reserves of their position – the best of them can play himself up to
-  // about the level of the ROT.benchCap-th best regular there, and a reserve's season counts less.
-  if (f) {
-    const obs = lines.map((x, i) => xs[i] + Math.max(-4, Math.min(4, ores[i] / Math.max(0.3, f.slope(xs[i])))));
-    const posOf = (p: Player) => Math.min(5, Math.max(1, Math.round(posNum(p.pos))));
-    const idx = lines.map((_, i) => i);
-    for (let g = 1; g <= 5; g++) {
-      const rot = idx.filter(i => posOf(lines[i].p) === g && lines[i].l.min >= ROT.min);
-      const bench = idx.filter(i => posOf(lines[i].p) === g && lines[i].l.min >= ROT.bench && lines[i].l.min < ROT.min);
-      const rotR = rot.map(i => xs[i]).sort((a, b) => b - a);
-      const cap = rotR.length ? rotR[Math.min(ROT.benchCap - 1, rotR.length - 1)] : Infinity;
-      for (const [pool, isBench] of [[rot, false], [bench, true]] as [number[], boolean][]) {
-        if (pool.length < 4) continue;
-        const ratings = pool.map(i => xs[i]).sort((a, b) => b - a);
-        const byObs = pool.slice().sort((a, b) => obs[b] - obs[a]);
-        byObs.forEach((i, r) => {
-          let deserved = ratings[r];
-          // the best season at his position by a player already rated the best there: the ranking has nobody above
-          // him to hand him, so what he showed beyond his rating counts directly (a superstar's career year shows)
-          if (r === 0 && !isBench && obs[i] > deserved) deserved = obs[i];
-          if (isBench && deserved > xs[i]) deserved = Math.max(xs[i], Math.min(deserved, cap));
-          const gap = Math.max(-4, Math.min(4, deserved - xs[i]));
-          const m = lines[i].l.min;
-          const w = (isBench ? ROT.benchW : 1) * m / (m + 900);
-          const d = out.get(lines[i].p.id)!.dz;
-          for (let k = 0; k < NK; k++) d[k] += PERF.overall * ROT.k * gap * w * OVR_DIR[k];
-        });
-      }
+  // 2) what kind of season it was – one number. The league's own box scores tell what a season is worth: a
+  // regression of the rating on the season's stats per 36 minutes (points, shots, free throws, threes, rebounds at
+  // both ends, assists, steals, blocks, turnovers, fouls), fitted on this season's league – a separate formula for
+  // guards, wings and bigs, since a big's ten rebounds are not a guard's. A player's season value is what that formula
+  // makes of his line; it is compared with what players of his exact rating profile (in his group) usually make of
+  // theirs, so a role (a defensive anchor, a low-usage shooter) is measured against players like him. Teammates'
+  // quality and whatever a whole role does are taken out. Above the line – a good season, below – a poor one.
+  const grpOf = (p: Player) => { const n = posNum(p.pos); return n <= 2.5 ? 0 : n >= 4 ? 2 : 1; };
+  const feats = svFeats;
+  const xs = lines.map(x => bpmOf(x.p.z)), ws = lines.map(x => x.l.min);
+  const val = new Array(lines.length).fill(0), grp = lines.map(x => grpOf(x.p));
+  const fits: { beta: number[] }[] = [];
+  const ores0 = new Array(lines.length).fill(0), slope = new Array(lines.length).fill(1);
+  for (let g = 0; g < 3; g++) {
+    const idx = lines.map((_, i) => i).filter(i => grp[i] === g);
+    const fitIdx = idx.filter(i => lines[i].l.min >= ROT.bench);
+    const reg = signedFit(fitIdx.map(i => feats(lines[i].l)), fitIdx.map(i => xs[i]), fitIdx.map(i => ws[i]));
+    if (!reg) continue;
+    fits[g] = { beta: reg.beta };
+    for (const i of idx) val[i] = reg.pred(feats(lines[i].l));
+    const fg = wls(idx.map(i => xs[i]), idx.map(i => val[i]), idx.map(i => ws[i]));
+    const prof = profileFit(idx.map(i => lines[i].p.z), idx.map(i => val[i]), idx.map(i => ws[i]));
+    for (const i of idx) {
+      ores0[i] = val[i] - (prof ? prof(lines[i].p.z) : fg ? fg.fit(xs[i]) : xs[i]);
+      slope[i] = fg ? Math.max(0.3, fg.slope(xs[i])) : 1;
     }
   }
+  (out as any).fits = fits; (out as any).fitNames = SV_NAMES;
+  const ores1 = deCtx(ores0, lines.map(x => x.p), ws);
+  // no role is better or worse at beating its own expectations: take out what is common to a whole role
+  const roleMean = new Map<string, [number, number]>();
+  const roleOfP = lines.map(x => roleOf(x.p.z, x.p.pos).arch.id);
+  ores1.forEach((r, i) => { const m = roleMean.get(roleOfP[i]) ?? [0, 0]; m[0] += ws[i] * r; m[1] += ws[i]; roleMean.set(roleOfP[i], m); });
+  const ores = ores1.map((r, i) => { const m = roleMean.get(roleOfP[i])!; return m[1] > 3000 ? r - m[0] / m[1] : r; });
+  // the season moves his rating by what it showed (in rating points, up to ±4, counting more the more he played) –
+  // and a good season builds on what he already does well: his strengths take the larger part of the step
+  lines.forEach(({ p, l }, i) => {
+    if (l.min < ROT.bench) return;
+    const gap = Math.max(-4, Math.min(4, ores[i] / slope[i]));
+    const step = PERF.overall * ROT.k * gap * l.min / (l.min + 900);
+    if (Math.abs(step) < 1e-3) return;
+    const dir = OVR_DIR.map((v, k) => {
+      if (step < 0 || TENDENCY.has(k)) return v;
+      const sg = H.ovr[H.keys[k]] < 0 ? -1 : 1;
+      return v * (1 + PERF.strength * Math.max(0, sg * p.z[k]));
+    });
+    const b0 = bpmOf(p.z);
+    let lo = 0, hi = 3 * Math.abs(step) + 1;
+    for (let it = 0; it < 20; it++) { const t = (lo + hi) / 2; if (Math.abs(bpmOf(p.z.map((v, k) => v + Math.sign(step) * t * dir[k])) - b0) < Math.abs(step)) lo = t; else hi = t; }
+    const d = out.get(p.id)!.dz;
+    for (let k = 0; k < NK; k++) d[k] += Math.sign(step) * lo * dir[k];
+  });
   for (const { p } of lines) { const d = out.get(p.id)!; d.ovrGain = ovrOf(p.z.map((v, i) => v + d.dz[i])) - ovrOf(p.z); }
   // Age is not a skill. A veteran's legs, stamina and athleticism already fall in his ratings, and the engine plays
   // them – so as a group the 30+ underperform the line every season, and charging that again on top of the aging
@@ -381,8 +425,11 @@ export function develop(lg: League, rng: Rng) {
       const raw = pf.dz.map(v => Math.round(v * 1000) / 1000);
       if (near.length) {
         const w = BASE.k * Math.min(1, near.length / 2);
+        const g0 = pf.ovrGain;
         for (let k = 0; k < NK; k++) pf.dz[k] -= w * near.reduce((a, h) => a + h.dz[k], 0) / near.length;
         pf.ovrGain = ovrOf(p.z.map((v, i) => v + pf.dz[i])) - o;
+        // the baseline only takes the edge off: it never turns a good season into a minus (or a poor one into a plus)
+        if (g0 * pf.ovrGain < 0) { pf.dz.fill(0); pf.ovrGain = 0; }
       }
       (dev as any).pb = [{ o: Math.round(o * 100) / 100, dz: raw }, ...hist].slice(0, BASE.n);
     }
@@ -414,7 +461,9 @@ export function develop(lg: League, rng: Rng) {
     // what a season shows is spread over three summers (50 / 30 / 20): one bad year does not sink a player at once,
     // and a real decline (or a real step up) keeps adding up
     {
-      const q = dev.pq ?? [];
+      let q = dev.pq ?? [];
+      // a season above his rating stops the bleeding: what is still to come from earlier poor seasons is dropped
+      if (pf && pf.ovrGain > 0) q = q.map(v => (v && ovrOf(p.z.map((x, i) => x + v[i])) < ovrOf(p.z) ? v.map(() => 0) : v));
       for (let i = 0; i < NK; i++) p.z[i] += PERF.spread[0] * cur[i] + PERF.spread[1] * (q[0]?.[i] ?? 0) + PERF.spread[2] * (q[1]?.[i] ?? 0);
       dev.pq = [cur.map(v => Math.round(v * 1000) / 1000), ...(q[0] ? [q[0]] : [])];
     }
