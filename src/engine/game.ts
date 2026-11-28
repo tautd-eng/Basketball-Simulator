@@ -33,7 +33,7 @@ export const C = {
   usgExp: 1.6,   // how strongly the ball goes to the high-usage players (statfit: top usage players' share vs real)
   pfTrouble: 0.45, pf5: 0.5, foulSit: 12,   // a player in foul trouble fouls this much less (on five, less still); and sits (lineup score)
   foulTrip: 0.976, andOne: 0.055, silentPf: 0.075,
-  home: 0.045, def: 0.22, stlDef: 0.22, usgEff: 0.35, insAmp: 1.4, tovAmp: 1.38, drwAmp: 1.12, orbAmp: 1, drbAmp: 1.13, blkAmp: 1.07, tprAmp: 1.12, stlAmp: 0.95, // amps: how far a player's own finishing / ball security spreads from the era norm
+  home: 0.045, def: 0.22, stlDef: 0.22, usgEff: 0.35, insAmp: 0.9, tovAmp: 1.0, tpAmp: 0.6, drwAmp: 1.12, orbAmp: 1, drbAmp: 1.13, blkAmp: 1.07, tprAmp: 1.12, stlAmp: 0.95, // amps: how far a player's own finishing / ball security spreads from the era norm
   fatigue: 0.55, fatBase: 0.8, tpa: 0.104, drain: 0.00062, recover: 0.0011,
   possSec: 1.09, putback3: 0.45, zoneGap: 1.0, charge: 0.11,
   fbStl: 0.55, fbDrb: 0.15, fbMake: 0.45, fbThree: 0.6, lateClock: 0.2, // transition and shot-clock pressure
@@ -142,7 +142,7 @@ function prep0(p: Player, season: number): GP {
     drw: rate(K.drw, C.drwAmp * z[K.drw], season),
     tpr: rate(K.tpr, C.tprAmp * z[K.tpr], season),
     p2: rate(K.ins, C.insAmp * z[K.ins], season),
-    p3: rate(K.tp, z[K.tp], season),
+    p3: rate(K.tp, C.tpAmp * z[K.tp], season),
     pft: rate(K.ft, z[K.ft], season),
     ast: rate(K.ast, z[K.ast], season),
     orb: rate(K.orb, C.orbAmp * z[K.orb], season),
