@@ -19,7 +19,7 @@ import { zClamp } from '../ai/value';
 import { roleOf } from '../archetypes';
 import { posNum } from '../engine/game';
 
-export const DEV = { idio: 0.4, noise: 0.21, ar: 0.55, maxOvrStep: 8, soft: 2.7, maxSkillStep: 0.5, primeDrop: 2.5, maxUp: 6, rookieUp: 5, primeLuck: 0.55 };
+export const DEV = { idio: 0.4, noise: 0.21, ar: 0.55, maxOvrStep: 8, soft: 2.7, maxSkillStep: 0.5, primeDrop: 2.5, maxUp: 6, rookieUp: 5, primeLuck: 0.55, luck: 0 };
 /**
  * Leniency for young players: up to maxAge, a season slightly below expectations
  * (performance signal above -deadZone OVR) does not hurt, a flop (below `flop`)
@@ -106,7 +106,7 @@ const OBS: Obs[] = [
   // defence: shots he contested as the primary defender that missed (older seasons have no count and are skipped)
   { k: K.def, log: false, num: l => (l.dfga ?? 0) - (l.dfgm ?? 0), den: l => l.dfga ?? 0, prior: 600, w: 1 },
 ];
-export const PERF = { alpha: 1, skill: 0.32, overall: 0.9, maxStep: 12, vetNeg: 1.1, youngPos: 1.2, spread: [0.5, 0.3, 0.2] };
+export const PERF = { alpha: 1, skill: 0.32, overall: 1.05, maxStep: 12, vetNeg: 1.1, youngPos: 1.2, spread: [0.5, 0.3, 0.2] };
 /** The overall rating unrounded and uncapped: the displayed one stops at 99, and every change measured on it came out
  *  zero for a player above that – no decline, no signal, nothing (a 99 at 39 who shot 20 %). */
 const ovrOf = (z: number[]) => 48 + 5.5 * bpmOf(z);
@@ -300,6 +300,9 @@ export function performanceShift(lg: League, Y: number) {
         const byObs = pool.slice().sort((a, b) => obs[b] - obs[a]);
         byObs.forEach((i, r) => {
           let deserved = ratings[r];
+          // the best season at his position by a player already rated the best there: the ranking has nobody above
+          // him to hand him, so what he showed beyond his rating counts directly (a superstar's career year shows)
+          if (r === 0 && !isBench && obs[i] > deserved) deserved = obs[i];
           if (isBench && deserved > xs[i]) deserved = Math.max(xs[i], Math.min(deserved, cap));
           const gap = Math.max(-4, Math.min(4, deserved - xs[i]));
           const m = lines[i].l.min;
@@ -437,7 +440,10 @@ export function develop(lg: League, rng: Rng) {
     for (let i = 0; i < NK; i++) {
       const a = H.aging[H.keys[i]];
       const pot = (TENDENCY.has(i) ? 0.4 : 1) * potBoost * dev.pot * (i === K.tov || i === K.pf ? -1 : 1);
-      eNew[i] = DEV.ar * dev.e[i] + rng.normal() * sdOf(i) * DEV.idio + g * OVR_DIR[i];
+      // DEV.luck = 0: no summer luck at all – a rating moves by how he played, his age, a breakout or an injury
+      // (his old luck is kept as it is, not unwound, so an existing league does not move on its own)
+      const fresh = rng.normal() * sdOf(i) * DEV.idio + g * OVR_DIR[i];
+      eNew[i] = DEV.luck > 0 ? DEV.ar * dev.e[i] + DEV.luck * fresh : dev.e[i];
       // trend moves with the aging curve; the noise component is replaced, not added on top
       // the data's aging curve is measured on players who stayed in the league (the ones who got better): for the young
       // it runs too steep, so their average growth is taken at YOUNG_TREND of it
