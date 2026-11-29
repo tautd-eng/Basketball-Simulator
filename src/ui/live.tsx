@@ -2,7 +2,7 @@
 // Live game viewer: replays a recorded game's play-by-play at a chosen speed,
 // on the pixel court or the shot chart, with both teams' box scores side by side.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CourtCanvas, BoxPair, rosterMaps, fmtTxt, mmss, periodName, looksFor } from './court';
+import { CourtCanvas, BoxPair, rosterMaps, fmtTxt, mmss, periodName, looksFor, FloorCorners } from './court';
 import { colorsOf } from './art';
 import { natural, posLabel } from './positions';
 import { Timeline } from './timeline';
@@ -92,6 +92,13 @@ export function LiveGame({ lg, data, close, openPlayer, hold }: any) {
 
   const nums = useMemo(() => { const l = looksFor(maps.names); const o: Record<string, { num: number; ovr: number }> = {}; for (const k in l) o[k] = { num: l[k].num, ovr: l[k].ovr ?? 0, ht: l[k].ht ?? 78 }; return o; }, [res]);
   const abbr = { h: home.abbr, a: away.abbr };
+  // the record going into the game (and after it, once it is over)
+  const recBefore = (tid: string) => {
+    if (res.po) return '';
+    const after = res.rec?.[tid]; if (!after) return '';
+    const won = (tid === res.home.tid ? res.home.pts > res.away.pts : res.away.pts > res.home.pts);
+    return done ? `${after[0]}–${after[1]}` : `${after[0] - (won ? 1 : 0)}–${after[1] - (won ? 0 : 1)}`;
+  };
   const line = useMemo(() => commentary(pbp, n, maps.names, abbr), [n]);
   const plays = useMemo(() => keyPlays(pbp, maps.names, abbr, n), [n]);
   const feed = shown.slice(-40).reverse();
@@ -117,13 +124,13 @@ export function LiveGame({ lg, data, close, openPlayer, hold }: any) {
     <div className="overlay live-overlay" onClick={shut}>
       <div className="live" role="dialog" aria-label="Live game" onClick={e => e.stopPropagation()}>
         <div className="scoreboard">
-          <div className="sb-team away"><span className="sb-name"><span className="full">{away.name}</span><span className="abbr">{away.abbr}</span></span><span className="sb-pts">{lastEv.as}</span></div>
+          <div className="sb-team away"><span className="sb-name"><span className="full">{away.name}</span><span className="abbr">{away.abbr}</span>{recBefore(away.tid) && <span className="sb-rec">{recBefore(away.tid)}</span>}</span><span className="sb-pts">{lastEv.as}</span></div>
           <div className="sb-mid">
             <span className="sb-clock">{done ? 'Final' : mmss(left)}</span>
             <span className="sb-per">{done ? (res.ot ? `Final/${res.ot > 1 ? res.ot + 'OT' : 'OT'}` : 'Final') : periodName(period)}</span>
             {(done ? res.ser : data.before) && <span className="sb-series">{done ? res.ser : data.before}</span>}
           </div>
-          <div className="sb-team home"><span className="sb-pts">{lastEv.hs}</span><span className="sb-name"><span className="full">{home.name}</span><span className="abbr">{home.abbr}</span></span></div>
+          <div className="sb-team home"><span className="sb-pts">{lastEv.hs}</span><span className="sb-name"><span className="full">{home.name}</span><span className="abbr">{home.abbr}</span>{recBefore(home.tid) && <span className="sb-rec">{recBefore(home.tid)}</span>}</span></div>
         </div>
         <div className="live-controls">
           <button className="primary" onClick={() => { if (done) { setV(0); setPlaying(true); } else setPlaying(p => !p); }}>{done ? 'Watch again' : playing ? 'Pause' : 'Play'}</button>
@@ -144,6 +151,7 @@ export function LiveGame({ lg, data, close, openPlayer, hold }: any) {
         {view !== 'chart' && (
           <div className="live-stage" ref={stage}>
             <CourtCanvas mode={view} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos} events={pbp} v={v} replays={replays} toon={toon} />
+            {view === 'court' && <FloorCorners on={box.on} st={box.st} names={maps.names} nums={nums} teams={{ h: { abbr: home.abbr, color: colorsOf(home.tid, home.abbr)[0] }, a: { abbr: away.abbr, color: colorsOf(away.tid, away.abbr)[0] } }} />}
             <button className="stage-full" title="Full screen" aria-label="Full screen" onClick={() => { const el: any = stage.current; try { if (document.fullscreenElement) document.exitFullscreen(); else el?.requestFullscreen?.(); } catch { /* not available */ } }}>⛶</button>
           </div>
         )}

@@ -2,8 +2,9 @@
 // Clutch mode: the last five minutes of a game on the pixel court, with the
 // user coaching one team (play calls, isolation, defence, substitutions, timeouts).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { clutchStep, clutchAuto } from '../league/league';
-import { CourtCanvas, BoxPair, rosterMaps, fmtTxt, mmss, periodName } from './court';
+import { clutchStep, clutchAuto, seriesText } from '../league/league';
+import { CourtCanvas, BoxPair, rosterMaps, fmtTxt, mmss, periodName, FloorCorners, statsAt, onAt, looksFor } from './court';
+import { colorsOf } from './art';
 import { colorsOf } from './art';
 import { ShotChart } from './recap';
 
@@ -147,22 +148,38 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   const feed = log.slice(startLen.current, shownUpto).slice(-14).reverse();
   const won = final ? (userSide === 'h' ? final.home.pts > final.away.pts : final.away.pts > final.home.pts) : null;
   const q = st?.q ?? { h: final?.home.q ?? [], a: final?.away.q ?? [] };
+  // records and the playoff series, as they stood before this game (the result counts once it is over)
+  const ser = lg.phase === 'playoffs' ? lg.series.find((x: any) => !x.winner && ((x.hi === home.tid && x.lo === away.tid) || (x.hi === away.tid && x.lo === home.tid))) : null;
+  const pin = lg.phase === 'playoffs' && lg.playIn?.some((x: any) => !x.winner && ((x.a === home.tid && x.b === away.tid) || (x.a === away.tid && x.b === home.tid)));
+  const recOf = (t: any) => lg.phase === 'regular' ? `${t.w}–${t.l}` : '';
+  const serLine = ser ? `Game ${ser.hw + ser.lw + 1} · ${seriesText(lg, ser)}` : pin ? 'Play-in' : '';
+  // the ten on the floor for the corners (court view): stats as of the play being shown
+  const nums = useMemo(() => { const l = looksFor(maps.names); const o: any = {}; for (const k in l) o[k] = { num: l[k].num }; return o; }, [maps]);
+  const corners = (() => {
+    if (!st || mode !== 'classic') return null;
+    const cur: Record<string, any> = {};
+    for (const p of [...st.h, ...st.a]) cur[p.pid] = p.st;
+    const fb = { h: st.h.filter((p: any) => p.on).map((p: any) => p.pid), a: st.a.filter((p: any) => p.on).map((p: any) => p.pid) };
+    return { on: onAt(log, shownUpto, fb), st: statsAt(cur, log, shownUpto) };
+  })();
 
   return (
     <div className="overlay live-overlay" onClick={closeNow}>
       <div className={`live clutch${full ? ' full' : ''}`} role="dialog" aria-label={full ? 'Live game' : 'Final minutes'} onClick={e => e.stopPropagation()}>
         <div className="scoreboard pixel-sb">
-          <div className="sb-team away"><span className="sb-name"><span className="full">{away.name}</span><span className="abbr">{away.abbr}</span></span><span className="sb-pts">{final && stage === 'final' ? final.away.pts : shownEv.as}</span></div>
+          <div className="sb-team away"><span className="sb-name"><span className="full">{away.name}</span><span className="abbr">{away.abbr}</span>{recOf(away) && <span className="sb-rec">{recOf(away)}</span>}</span><span className="sb-pts">{final && stage === 'final' ? final.away.pts : shownEv.as}</span></div>
           <div className="sb-mid">
             <span className="sb-clock">{stage === 'final' ? 'FINAL' : mmss(shownEv.c ?? 300)}</span>
             <span className="sb-per">{stage === 'final' ? (final?.ot ? 'Final/OT' : 'Final') : periodName(shownEv.p ?? 4)}{spect ? '' : ` · ${userTeam.abbr} timeouts: ${st?.timeouts ?? 0}`}</span>
+            {serLine && <span className="sb-series">{serLine}</span>}
           </div>
-          <div className="sb-team home"><span className="sb-pts">{final && stage === 'final' ? final.home.pts : shownEv.hs}</span><span className="sb-name"><span className="full">{home.name}</span><span className="abbr">{home.abbr}</span></span></div>
+          <div className="sb-team home"><span className="sb-pts">{final && stage === 'final' ? final.home.pts : shownEv.hs}</span><span className="sb-name"><span className="full">{home.name}</span><span className="abbr">{home.abbr}</span>{recOf(home) && <span className="sb-rec">{recOf(home)}</span>}</span></div>
         </div>
 
         <div className="clutch-stage">
           {mode === 'chart' ? <ShotChart shown={log.slice(0, shownUpto)} names={maps.names} sides={maps.sides} abbr={{ h: home.abbr, a: away.abbr }} done={!!final && stage === 'final'} /> : <CourtCanvas key={courtKey} mode={mode} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos}
             events={log} upto={upto} speed={speed} onIdle={() => idleRef.current()} onShown={(n: number) => setShownN(n)} />}
+          {corners && <FloorCorners on={corners.on} st={corners.st} names={maps.names} nums={nums} teams={{ h: { abbr: home.abbr, color: colorsOf(home.tid, home.abbr)[0] }, a: { abbr: away.abbr, color: colorsOf(away.tid, away.abbr)[0] } }} />}
           {mode === 'chart' && <ChartPump upto={upto} shown={shownN} speed={speed} onShown={setShownN} onIdle={() => idleRef.current()} />}
           {stage === 'intro' && (
             <div className="stage-card">

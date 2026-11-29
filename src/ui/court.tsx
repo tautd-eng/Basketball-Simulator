@@ -144,3 +144,41 @@ export function BoxPair({ teams, openPlayer }: any) {
 export const fmtTxt = (txt: string, home: string, away: string) => txt.replace('{h}', home).replace('{a}', away).replace('Home', home).replace('Away', away);
 export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const periodName = (p: number) => (p <= 4 ? `Q${p}` : p === 5 ? 'OT' : `${p - 4}OT`);
+
+/** The ten on the floor, listed in the court's corners (away left, home right): number, name, points, rebounds, assists, fouls. */
+export function FloorCorners({ on, st, names, nums, teams }: any) {
+  if (!on || (!on.h?.length && !on.a?.length)) return null;
+  return (
+    <>
+      {(['a', 'h'] as const).map(side => (
+        <div key={side} className={`floor-corner ${side === 'a' ? 'fc-left' : 'fc-right'}`} style={{ ['--tc' as any]: teams[side].color }}>
+          <div className="fcr-head">{teams[side].abbr}</div>
+          {(on[side] as string[]).map(pid => {
+            const s = st?.[pid] ?? {}, pf = s.pf ?? 0;
+            const nm = names[pid] ?? '', short = nm.split(' ').slice(1).join(' ') || nm;
+            return (
+              <div key={pid} className="fcr-row" title={nm}>
+                {nums?.[pid]?.num != null && <span className="fcr-num">{nums[pid].num}</span>}
+                <span className="fcr-name">{short}</span>
+                <span className="fcr-st">{s.pts ?? 0}<small>p</small> {(s.orb ?? 0) + (s.drb ?? 0)}<small>r</small> {s.ast ?? 0}<small>a</small>{pf > 0 && <span className={pf >= 5 ? 'fcr-pf hot' : pf >= 4 ? 'fcr-pf warm' : 'fcr-pf'}> {pf}F</span>}</span>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Stats as they stood after the first n events: the totals now, less what came in the events not yet shown. */
+export function statsAt(cur: Record<string, any>, events: any[], n: number) {
+  const out: Record<string, any> = {};
+  for (const pid in cur) out[pid] = { ...cur[pid] };
+  for (let i = n; i < events.length; i++) for (const [pid, k, v] of events[i]?.d ?? []) if (out[pid]) out[pid][k] = (out[pid][k] ?? 0) - v;
+  return out;
+}
+/** Who is on the floor after the first n events (the latest lineup event), else the fallback. */
+export function onAt(events: any[], n: number, fallback: any) {
+  for (let i = Math.min(n, events.length) - 1; i >= 0; i--) if (events[i]?.on) return events[i].on;
+  return fallback;
+}
