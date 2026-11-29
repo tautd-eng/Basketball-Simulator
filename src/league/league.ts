@@ -485,6 +485,8 @@ export interface ClutchSession {
   gen: Generator<GameState, any, Decision>;
   home: string; away: string; po: boolean; side: 'h' | 'a';
   state: GameState | null; result: any; deferred: Deferred | null; day: number;
+  full?: boolean;    // the whole game live (Watch live): computed possession by possession as it is watched
+  spect?: boolean;   // nobody coaches (neither team is the user's): both benches are the AI's
 }
 export const CLUTCH_FROM = 300;
 export let pendingClutch = false;
@@ -669,22 +671,24 @@ export function seriesText(lg: League, s: Series) {
 }
 
 /** Start coaching the last five minutes of one game; nothing else is played. */
-export function startClutch(lg: League, home: string, away: string, side: 'h' | 'a'): ClutchSession | null {
+export function startClutch(lg: League, home: string, away: string, side: 'h' | 'a' | null, o: { full?: boolean; skipTo?: number } = {}): ClutchSession | null {
   const d = findTodayGame(lg, home, away);
-  if (!d || d.kind === 'playin') return null;
+  if (!d || (d.kind === 'playin' && !o.full)) return null;
   const rng = rngOf(lg);
   const h = lg.teams[home], a = lg.teams[away];
   const po = lg.phase === 'playoffs';
   const gen = gameGen(
     teamIn(lg, h, rng, a.tid),
     teamIn(lg, a, rng, h.tid),
-    { season: lg.season, po, rng: new Rng(Math.floor(rng.next() * 2 ** 31)), ctl: { side, fromRem: CLUTCH_FROM, timeouts: 3 } },
+    { season: lg.season, po, rng: new Rng(Math.floor(rng.next() * 2 ** 31)), ctl: { side: side ?? 'h', fromRem: CLUTCH_FROM, timeouts: o.full ? (lg.season >= 2018 ? 7 : 7) : 3, all: !!o.full } },
   );
   saveRng(lg, rng);
-  const cs: ClutchSession = { gen, home, away, po, side, state: null, result: null, deferred: d, day: d.kind === 'reg' ? d.g.day : lg.day };
+  const cs: ClutchSession = { gen, home, away, po, side: side ?? 'h', state: null, result: null, deferred: d, day: d.kind === 'reg' ? d.g.day : lg.day, full: !!o.full, spect: !side };
   pendingClutch = true;
   const r = cs.gen.next();
   if (r.done) cs.result = r.value; else cs.state = r.value;
+  // jump ahead ("last 5 minutes"): the coach (AI) plays the possessions up to there
+  if (o.skipTo != null) while (cs.state && !(cs.state.period >= 4 && cs.state.rem <= o.skipTo)) clutchStep(cs, { defAuto: true });
   return cs;
 }
 
@@ -697,7 +701,7 @@ export function clutchStep(cs: ClutchSession, dec: Decision) {
 
 /** Play the rest of the clutch game without the user (e.g. the viewer was closed). */
 export function clutchAuto(cs: ClutchSession) {
-  while (!cs.result) clutchStep(cs, {});
+  while (!cs.result) clutchStep(cs, { defAuto: true });   // the coach (AI) runs both ends
 }
 
 /** Record the finished clutch game in the league. */

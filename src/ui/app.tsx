@@ -297,6 +297,13 @@ function App() {
   const sendResult = (home: string, away: string, res: any) => { if (lg?.online?.role === 'player' && res) forward(lg, { t: 'gameResult', home, away, res: { home: res.home, away: res.away, ot: res.ot } }); };
   async function watch(home: string, away: string, startAt = 0, show = true) {
     if (!lg || busy) return;
+    // watching live: the game is played possession by possession as it is watched (the user's own team can be coached
+    // at any moment). Online leagues and a half-watched game from an older version keep the recorded replay
+    if (show && !lg.online && humans(lg).length <= 1 && !(lg.watching?.pending && lg.watching.home === home && lg.watching.away === away)) {
+      const side = isHuman(lg, home) ? 'h' : isHuman(lg, away) ? 'a' : null;
+      const cs = startClutch(lg, home, away, side, { full: true, ...(startAt >= 2580 ? { skipTo: 300 } : {}) });
+      if (cs) { bump(); setClutch(cs); return; }
+    }
     // a watched game is recorded only when the viewer closes: no spoilers in profiles, standings or the bracket
     const w = simDayWatching(lg, home, away, { defer: show });
     if (w && show) { setLive({ ...w, startAt, home, away }); return; }
@@ -1284,7 +1291,7 @@ function Today({ lg, watch, clutch, busy, playable = () => true, replay, openGam
       {ser && <SeriesDialog lg={lg} s={ser} close={() => setSer(null)} openGame={openGame} />}
       <div className="today-head">
         <h2>{lg.phase === 'playoffs' ? 'Next playoff games' : 'Today\'s games'}</h2>
-        <span className="dim">Watch a game, sim it straight to the result, or jump to the last 5 minutes. Your own games can also be coached in the last 5 minutes. Games wait until you play or sim them.</span>
+        <span className="dim">Watch a game live – it is played possession by possession as you watch, and your own team can be coached at any moment – sim it straight to the result, or jump to the last 5 minutes. Games wait until you play or sim them.</span>
       </div>
       <ul className="watch-list">
         {sorted.map((g: any) => (

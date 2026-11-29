@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { clutchStep, clutchAuto } from '../league/league';
 import { CourtCanvas, BoxPair, rosterMaps, fmtTxt, mmss, periodName } from './court';
 import { colorsOf } from './art';
+import { ShotChart } from './recap';
 
 const OFF_CALLS = [
   ['auto', 'Coach decides', 'AI picks the play'],
@@ -14,6 +15,7 @@ const OFF_CALLS = [
   ['quick', 'Quick shot', 'Shoot within seconds'],
 ] as const;
 const DEF_CALLS = [['normal', 'Normal'], ['pressure', 'Pressure'], ['foul', 'Intentional foul']] as const;
+const DEF_AUTO = ['auto', 'Coach decides'] as const;
 const short = (n: string) => { const p = n.split(' '); return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(' ')}` : n; };
 
 export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
@@ -23,10 +25,14 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   const [stage, setStage] = useState<'intro' | 'play' | 'final'>('intro');
   const [rev, setRev] = useState(0);
   const [waiting, setWaiting] = useState(false);
-  const [autoOff, setAutoOff] = useState(false);
-  const [defCall, setDefCall] = useState<'normal' | 'pressure' | 'foul'>('normal');
-  const [speed, setSpeed] = useState(2);
-  const [mode, setMode] = useState<'arena' | 'classic'>('arena');
+  const full = !!cs.full, spect = !!cs.spect;
+  const [autoOff, setAutoOff] = useState(full);
+  const [defCall, setDefCall] = useState<'auto' | 'normal' | 'pressure' | 'foul'>(full ? 'auto' : 'normal');
+  const [speed, setSpeed] = useState(full ? 4 : 2);
+  const [mode, setMode] = useState<'arena' | 'classic' | 'chart'>(full ? 'classic' : 'arena');
+  const [ownFive, setOwnFive] = useState(false);
+  const [auto5, setAuto5] = useState(false);
+  const fivePer = useRef(0);
   const [shownN, setShownN] = useState<number>(cs.state?.logLen ?? 0);
   const [five, setFive] = useState<string[] | null>(null);
   const [pick, setPick] = useState<string | null>(null);
@@ -51,7 +57,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   const onIdle = () => {
     if (stage !== 'play') return;
     if (cs.result) { finish(); return; }
-    if (cs.state.off === userSide && !autoOff) { setWaiting(true); return; }
+    if (!spect && cs.state.off === userSide && !autoOff) { setWaiting(true); return; }
     setTimeout(() => step({}), 250 / speed);
   };
   const idleRef = useRef(onIdle);
@@ -60,13 +66,17 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   function step(extra: any) {
     if (cs.result) return;
     const dec: any = { ...extra };
-    if (cs.state.off !== userSide) dec.def = defCall;
-    if (five) dec.five = five;
+    if (spect) dec.defAuto = true;
+    else if (cs.state.off !== userSide) { if (defCall === 'auto') dec.defAuto = true; else dec.def = defCall; }
+    else if (defCall === 'auto') dec.defAuto = true;
+    if (five) { dec.five = five; setOwnFive(true); fivePer.current = cs.state.period; }
+    if (auto5) { dec.auto5 = true; setAuto5(false); setOwnFive(false); }
     if (toReq) dec.timeout = true;
     clutchStep(cs, dec);
+    if (full && cs.state && cs.state.period !== fivePer.current) setOwnFive(false);   // a new quarter: the rotation is the coach's again
     setToReq(false);
     setFive(null);
-    if (defCall === 'foul') setDefCall('normal');
+    if (defCall === 'foul') setDefCall(full ? 'auto' : 'normal');
     setWaiting(false);
     setRev(r => r + 1);
   }
@@ -82,7 +92,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
     setStage('play');
     setRev(r => r + 1);
     // first decision right away
-    if (cs.state.off === userSide && !autoOff) setWaiting(true);
+    if (!spect && cs.state.off === userSide && !autoOff) setWaiting(true);
     else setTimeout(() => step({}), 300);
   }
 
@@ -99,7 +109,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
 
   // scoreboard numbers follow the animation: use the last shown event
   const shownUpto = Math.min(upto, Math.max(startLen.current, shownN));
-  const shownEv = log[Math.max(0, shownUpto - 1)] ?? { hs: st?.hs ?? 0, as: st?.as ?? 0, p: 4, c: 300 };
+  const shownEv = log[Math.max(0, shownUpto - 1)] ?? { hs: st?.hs ?? 0, as: st?.as ?? 0, p: st?.period ?? 4, c: st?.rem ?? 300 };
   const final = cs.result;
   const userRows = (cs.state ? (userSide === 'h' ? cs.state.h : cs.state.a) : []).map((p: any) => ({ ...p }));
   const onIds = five ?? userRows.filter((p: any) => p.on).map((p: any) => p.pid);
@@ -125,36 +135,37 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
 
   return (
     <div className="overlay live-overlay" onClick={closeNow}>
-      <div className="live clutch" role="dialog" aria-label="Final minutes" onClick={e => e.stopPropagation()}>
+      <div className={`live clutch${full ? ' full' : ''}`} role="dialog" aria-label={full ? 'Live game' : 'Final minutes'} onClick={e => e.stopPropagation()}>
         <div className="scoreboard pixel-sb">
           <div className="sb-team away"><span className="sb-name"><span className="full">{away.name}</span><span className="abbr">{away.abbr}</span></span><span className="sb-pts">{final && stage === 'final' ? final.away.pts : shownEv.as}</span></div>
           <div className="sb-mid">
             <span className="sb-clock">{stage === 'final' ? 'FINAL' : mmss(shownEv.c ?? 300)}</span>
-            <span className="sb-per">{stage === 'final' ? (final?.ot ? 'Final/OT' : 'Final') : periodName(shownEv.p ?? 4)} · {userTeam.abbr} timeouts: {st?.timeouts ?? 0}</span>
+            <span className="sb-per">{stage === 'final' ? (final?.ot ? 'Final/OT' : 'Final') : periodName(shownEv.p ?? 4)}{spect ? '' : ` · ${userTeam.abbr} timeouts: ${st?.timeouts ?? 0}`}</span>
           </div>
           <div className="sb-team home"><span className="sb-pts">{final && stage === 'final' ? final.home.pts : shownEv.hs}</span><span className="sb-name"><span className="full">{home.name}</span><span className="abbr">{home.abbr}</span></span></div>
         </div>
 
         <div className="clutch-stage">
-          <CourtCanvas mode={mode} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos}
-            events={log} upto={upto} speed={speed} onIdle={() => idleRef.current()} onShown={(n: number) => setShownN(n)} />
+          {mode === 'chart' ? <ShotChart shown={log.slice(0, shownUpto)} names={maps.names} sides={maps.sides} abbr={{ h: home.abbr, a: away.abbr }} done={!!final && stage === 'final'} /> : <CourtCanvas mode={mode} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos}
+            events={log} upto={upto} speed={speed} onIdle={() => idleRef.current()} onShown={(n: number) => setShownN(n)} />}
+          {mode === 'chart' && <ChartPump upto={upto} shown={shownN} speed={speed} onShown={setShownN} onIdle={() => idleRef.current()} />}
           {stage === 'intro' && (
             <div className="stage-card">
-              <p className="eyebrow">Last 5 minutes · you coach the {userTeam.name}</p>
+              <p className="eyebrow">{full ? (spect ? 'Live' : `Live · you coach the ${userTeam.name}`) : `Last 5 minutes · you coach the ${userTeam.name}`}</p>
               <h2>{away.abbr} {st.as} : {st.hs} {home.abbr}</h2>
-              <table className="qtable"><thead><tr><th></th>{q.h.map((_: any, i: number) => <th key={i}>{i + 1}</th>)}<th>4 (so far)</th></tr></thead>
+              {q.h.length > 0 && <table className="qtable"><thead><tr><th></th>{q.h.map((_: any, i: number) => <th key={i}>{i + 1}</th>)}<th>4 (so far)</th></tr></thead>
                 <tbody>
                   <tr><td>{away.abbr}</td>{q.a.map((v: number, i: number) => <td key={i}>{v}</td>)}<td>{st.as - q.a.reduce((x: number, y: number) => x + y, 0)}</td></tr>
                   <tr><td>{home.abbr}</td>{q.h.map((v: number, i: number) => <td key={i}>{v}</td>)}<td>{st.hs - q.h.reduce((x: number, y: number) => x + y, 0)}</td></tr>
-                </tbody></table>
-              <p className="dim">The first 43 minutes are played. Now it's your call: offensive plays, defense, substitutions and timeouts.</p>
+                </tbody></table>}
+              <p className="dim">{full ? (spect ? 'The game is played possession by possession as you watch.' : 'The game is played possession by possession as you watch. The coach (AI) runs it until you step in: plays, defense, substitutions, timeouts – at any moment.') : 'The first 43 minutes are played. Now it\'s your call: offensive plays, defense, substitutions and timeouts.'}</p>
               <button className="primary big" onClick={begin}>Start</button>
             </div>
           )}
           {stage === 'final' && (
             <div className="stage-card">
               <p className="eyebrow">Final</p>
-              <h2>{won ? 'Victory!' : 'Defeat'}</h2>
+              <h2>{spect ? `${final.home.pts > final.away.pts ? home.name : away.name} win` : won ? 'Victory!' : 'Defeat'}</h2>
               <p className="big-score">{away.abbr} {final.away.pts} : {final.home.pts} {home.abbr}</p>
               <p className="dim">The result is recorded in the league.</p>
               <button className="primary" onClick={close}>Close</button>
@@ -162,7 +173,13 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
           )}
         </div>
 
-        {stage === 'play' && (
+        {stage === 'play' && spect && (
+          <div className="coach"><div className="coach-main"><div className="def-row">
+            <button onClick={() => { clutchAuto(cs); setWaiting(false); setSpeed(8); setRev(r => r + 1); }}>Play to the end ⏭</button>
+            <ViewSpeed mode={mode} setMode={setMode} speed={speed} setSpeed={setSpeed} full={full} />
+          </div></div></div>
+        )}
+        {stage === 'play' && !spect && (
           <div className="coach">
             <div className="coach-main">
               {waiting ? (
@@ -187,20 +204,14 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
               <div className="def-row">
                 <span>Defense:</span>
                 <div className="seg" role="group" aria-label="Defense">
-                  {DEF_CALLS.map(([k, l]) => <button key={k} className={defCall === k ? 'on' : ''} onClick={() => setDefCall(k)}>{l}</button>)}
+                  {(full ? [DEF_AUTO, ...DEF_CALLS] : DEF_CALLS).map(([k, l]) => <button key={k} className={defCall === k ? 'on' : ''} onClick={() => setDefCall(k as any)}>{l}</button>)}
                 </div>
               </div>
               <div className="def-row">
                 <button disabled={!st || st.timeouts <= 0 || toReq} onClick={() => setToReq(true)}>{toReq ? 'Timeout requested' : `Timeout (${st?.timeouts ?? 0})`}</button>
                 <button onClick={() => { clutchAuto(cs); setWaiting(false); setSpeed(8); setRev(r => r + 1); }}>Play to the end ⏭</button>
                 <label className="chk" htmlFor="auto-off"><input id="auto-off" type="checkbox" checked={autoOff} onChange={e => { setAutoOff(e.target.checked); if (e.target.checked && waiting) step({ off: 'auto' }); }} /> AI runs the offense</label>
-                <div className="seg" role="group" aria-label="View">
-                  <button className={mode === 'arena' ? 'on' : ''} onClick={() => setMode('arena')}>Arena</button>
-                  <button className={mode === 'classic' ? 'on' : ''} onClick={() => setMode('classic')}>Court</button>
-                </div>
-                <div className="seg" role="group" aria-label="Animation speed">
-                  {[1, 2, 4, 8].map(v => <button key={v} className={speed === v ? 'on' : ''} onClick={() => setSpeed(v)}>×{v}</button>)}
-                </div>
+                <ViewSpeed mode={mode} setMode={setMode} speed={speed} setSpeed={setSpeed} full={full} />
               </div>
             </div>
             <div className="coach-side">
@@ -223,6 +234,8 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
                 ))}
               </ul>
               {five && <p className="note">Substitutions take effect at the next stoppage.</p>}
+              {full && (ownFive || five) && !auto5 && <button className="ghost" onClick={() => { setAuto5(true); setFive(null); }}>Let the coach (AI) sub again</button>}
+              {full && !ownFive && !five && <p className="note">The coach (AI) handles substitutions until you make one – then your five stays on until you hand it back or the quarter ends.</p>}
             </div>
           </div>
         )}
@@ -253,4 +266,26 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
       </div>
     </div>
   );
+}
+
+function ViewSpeed({ mode, setMode, speed, setSpeed, full }: any) {
+  return <>
+    <div className="seg" role="group" aria-label="View">
+      <button className={mode === 'arena' ? 'on' : ''} onClick={() => setMode('arena')}>Arena</button>
+      <button className={mode === 'classic' ? 'on' : ''} onClick={() => setMode('classic')}>Court</button>
+      {full && <button className={mode === 'chart' ? 'on' : ''} onClick={() => setMode('chart')}>Shot chart</button>}
+    </div>
+    <div className="seg" role="group" aria-label="Animation speed">
+      {(full ? [1, 2, 4, 8, 16, 32] : [1, 2, 4, 8]).map(v => <button key={v} className={speed === v ? 'on' : ''} onClick={() => setSpeed(v)}>×{v}</button>)}
+    </div>
+  </>;
+}
+
+/** With the shot chart up there is no court to play the possessions out: the events show at a steady pace instead. */
+function ChartPump({ upto, shown, speed, onShown, onIdle }: any) {
+  useEffect(() => {
+    if (shown < upto) { const t = setTimeout(() => onShown(Math.min(upto, shown + 1)), 900 / speed); return () => clearTimeout(t); }
+    const t = setTimeout(() => onIdle(), 300 / speed); return () => clearTimeout(t);
+  }, [upto, shown, speed]);
+  return null;
 }

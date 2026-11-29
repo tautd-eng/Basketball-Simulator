@@ -192,10 +192,10 @@ export function szOf(x: number, y: number, three: boolean) {
 export interface GameOpts { season: number; po: boolean; rng: Rng; pbp?: boolean; ctl?: Control }
 
 /** Interactive control (clutch mode): from `fromRem` seconds left in the 4th quarter the game pauses before every possession. */
-export interface Control { side: 'h' | 'a'; fromRem: number; timeouts: number }
+export interface Control { side: 'h' | 'a'; fromRem: number; timeouts: number; all?: boolean }   // all: the whole game is live (every possession pauses; the user's five only when he sets one)
 export type OffCall = 'auto' | 'three' | 'inside' | 'iso' | 'milk' | 'quick' | 'two4one' | 'hold';
 export type DefCall = 'normal' | 'pressure' | 'foul';
-export interface Decision { off?: OffCall; pid?: string; def?: DefCall; timeout?: boolean; five?: string[] }
+export interface Decision { off?: OffCall; pid?: string; def?: DefCall; timeout?: boolean; five?: string[]; auto5?: boolean; defAuto?: boolean }   // auto5: the coach (AI) takes the rotation back; defAuto: the coach runs the defence
 export interface PState { pid: string; name: string; pos: string; e: number; fouls: number; on: boolean; st: StatLine; ovr: number }
 export interface GameState {
   period: number; rem: number; hs: number; as: number; off: 'h' | 'a';
@@ -469,7 +469,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     for (const g of s.on) { g.starter = true; g.st.gs = 1; }
   }
   let elapsed = 0;
-  let clutch = false;
+  let clutch = false, defAuto = false;
   let offCall: OffCall = 'auto', defCall: DefCall = 'normal', isoPid: string | null = null;
   // each team's defensive identity for the night: zone only once it was legal (2001–02), switching in the
   // positionless era, otherwise man-to-man; a trailing team presses late
@@ -687,6 +687,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       restAll(period === 3 ? 0.22 : 0.07);
       const ph = H.on, pa = A.on;
       chooseLineup(H, period, rem, H.pts - A.pts, false, elapsed); chooseLineup(A, period, rem, A.pts - H.pts, false, elapsed);
+      if (ctl?.all) userFive = null;   // whole-game coaching: the user's five holds for the quarter, then the rotation is the coach's again
       if (clutch) applyUserFive();
       logSubs(ph, pa);
     }
@@ -694,8 +695,9 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       const off = offense, def = other(off);
       // --- interactive: pause before the possession and take the coach's call
       offCall = 'auto'; defCall = 'normal'; isoPid = null;
-      if (ctl && (period > 4 || (period === 4 && rem <= ctl.fromRem))) {
-        if (!clutch && ctl) userFive = (ctl.side === 'h' ? H : A).on.map(g => g.p.id);
+      defAuto = false;
+      if (ctl && (ctl.all || period > 4 || (period === 4 && rem <= ctl.fromRem))) {
+        if (!clutch && ctl && !ctl.all) userFive = (ctl.side === 'h' ? H : A).on.map(g => g.p.id);
         clutch = true;
         const dec: Decision = (yield snapshot(period, rem, off)) ?? {};
         const user = ctl.side === 'h' ? H : A;
@@ -704,7 +706,9 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
           for (const s2 of [H, A]) for (const g of s2.gps) g.e = Math.min(1, g.e + (s2 === user ? 0.14 : 0.08));
           ev('timeout', user, 'Timeout');
         }
+        if (dec.auto5) userFive = null;
         if (dec.five) { userFive = dec.five; applyUserFive(); }
+        defAuto = !!dec.defAuto;
         if (off === user) { offCall = dec.off ?? 'auto'; isoPid = dec.pid ?? null; }
         else defCall = dec.def ?? 'normal';
       }
@@ -816,7 +820,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       else if (offCall === 'auto' && rem > 29 && rem < 40) offCall = 'two4one';
       else if (offCall === 'auto' && rem <= 26 && rem > 3) offCall = 'hold';
     }
-    if (def !== user && late && period >= 4) {
+    if ((def !== user || defAuto) && late && period >= 4) {
       // trailing late: foul to stop the clock and send a poor shooter to the line
       // (down one or two with the shot clock off: foul at once and hope for misses; down three, foul only before a tying three can be set up)
       if (((lead >= 4 && lead <= 10 && rem < 60) || (lead >= 1 && lead <= 10 && rem <= 24) || (lead === 3 && rem < 40 && rem > 12)) && rem > (lead >= 7 ? 9 : lead >= 4 ? 4 : 1.5)) defCall = 'foul';   // no point once there is no time left to come back   // with the shot clock off they would just run it out: foul
