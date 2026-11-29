@@ -1429,3 +1429,4 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .ev-inj h3, .ev-champ h3 { margin: 0 0 6px; }
 .ev-inj p, .ev-champ p { margin: 4px 0; }
 .ev-list { display: flex; flex-direction: column; }
+.score-btn .rec { font-weight: 400; color: var(--muted); font-size: 0.78em; }

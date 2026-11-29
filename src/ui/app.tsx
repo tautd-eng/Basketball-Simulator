@@ -1356,11 +1356,13 @@ function TodayGames({ lg, openGame }: any) {
       <ul className="scores">
         {games.map((g: any) => {
           const hw = g.home.pts > g.away.pts;
+          // the record after this game (older saves: today's record, this season only)
+          const rec = (tid: string) => { const r = g.rec?.[tid] ?? (!g.po && g.season === lg.season ? [lg.teams[tid].w, lg.teams[tid].l] : null); return r ? <small className="rec"> ({r[0]}–{r[1]})</small> : null; };
           return (
             <li key={g.id}><button className="score-btn" onClick={() => openGame(g.id)} title="Box score">
-              <span className={!hw ? 'win' : ''}><TLogo lg={lg} tid={g.away.tid} size={16} />{lg.teams[g.away.tid].abbr} {g.away.pts}</span>
+              <span className={!hw ? 'win' : ''}><TLogo lg={lg} tid={g.away.tid} size={16} />{lg.teams[g.away.tid].abbr}{rec(g.away.tid)} {g.away.pts}</span>
               <span className="at">@</span>
-              <span className={hw ? 'win' : ''}><TLogo lg={lg} tid={g.home.tid} size={16} />{lg.teams[g.home.tid].abbr} {g.home.pts}</span>
+              <span className={hw ? 'win' : ''}><TLogo lg={lg} tid={g.home.tid} size={16} />{lg.teams[g.home.tid].abbr}{rec(g.home.tid)} {g.home.pts}</span>
               {g.ot ? <span className="ot">{g.ot > 1 ? `${g.ot}OT` : 'OT'}</span> : null}
               {g.po ? <span className="chip tiny">PO</span> : null}
             </button></li>

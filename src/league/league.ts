@@ -739,6 +739,7 @@ function applyRegular(lg: League, g: Game, res: GameResult) {
   const h = lg.teams[g.home], a = lg.teams[g.away];
   const hw = res.home.pts > res.away.pts;
   if (hw) { h.w++; a.l++; h.homeW++; } else { a.w++; h.l++; h.homeL++; }
+  (res as any).rec = { [a.tid]: [a.w, a.l], [h.tid]: [h.w, h.l] }; // the records after this game, for the score lists
   h.pf += res.home.pts; h.pa += res.away.pts; a.pf += res.away.pts; a.pa += res.home.pts;
   if (h.conf === a.conf) { if (hw) { h.confW++; a.confL++; } else { a.confW++; h.confL++; } }
   feedStreak(lg, res);
