@@ -39,7 +39,7 @@ export function gameStakes(lg: League, games: { home: string; away: string }[]):
         const clinched = canReach(t.w) < K;
         if (elim || clinched) continue;
         // a loss tonight: is he out (whatever else happens)?
-        if (ahead(maxW(tid) - 1) >= K) { st.push({ k: 'out', tid, text: `${t.abbr} must win – a loss is out (${short})`, tip: `A loss and the ${nick(tid)} are out of ${what}.` }); break; }
+        if (ahead(maxW(tid) - 1) >= K) { st.push({ k: 'out', tid, text: `${t.abbr} must win (${short})`, tip: `A loss and the ${nick(tid)} are out of ${what}.` }); break; }
         // or out if the teams just ahead of him also win tonight
         const ifRivalsWin = others.filter(x => x.w + (playing.has(x.tid) && x.tid !== g.home && x.tid !== g.away ? 1 : 0) > maxW(tid) - 1).length;
         if (ifRivalsWin >= K) { st.push({ k: 'out', tid, text: `${t.abbr} facing elimination (${short})`, tip: `If the ${nick(tid)} lose and the teams ahead of them win tonight, they are out of ${what}.` }); break; }
