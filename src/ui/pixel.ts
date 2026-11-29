@@ -704,8 +704,8 @@ export class PixelCourt {
     // a big who doesn't handle it never dribbles up the floor: once he is on the move with it, he gives it to a guard
     if (b.holder && !b.fly && it.live && this.giveAt && b.holder !== this.inbPid) {
       const hp = this.P(b.holder), ga = this.giveAt;
-      if (hp && hp.beh.k === 'spot' && this.posN(hp.pid) >= 4 && this.sk(hp.pid, 'handle') < 0.62 && hyp(hp.x - ga.x, hp.d - ga.d) > 9) {
-        const mates = this.on(hp.side).filter(q => q !== hp && (this.posN(q.pid) <= 3 || this.sk(q.pid, 'handle') >= 0.62));
+      if (hp && hp.beh.k === 'spot' && this.posN(hp.pid) >= 4 && !(this.sk(hp.pid, 'handle') >= 0.7 && this.zOf(hp.pid, 'ast') >= 0.9) && hyp(hp.x - ga.x, hp.d - ga.d) > 9) {
+        const mates = this.on(hp.side).filter(q => q !== hp && (this.posN(q.pid) <= 3 || (this.sk(q.pid, 'handle') >= 0.7 && this.zOf(q.pid, 'ast') >= 0.9)));
         const g = mates.sort((p, q) => this.posN(p.pid) - this.posN(q.pid) || hyp(p.x - hp.x, p.d - hp.d) - hyp(q.x - hp.x, q.d - hp.d))[0];
         if (g && hyp(g.x - hp.x, g.d - hp.d) < 45) { this.giveAt = null; this.pass(g.pid, false, false, true); }
       }
@@ -1604,10 +1604,12 @@ export class PixelCourt {
     const winTime = (e.p >= 4 && e.c < 300 && mrg <= 10) || e.p > 4;
     // who brings it up: the ball-handlers, a star among them more often (and late in a close game) – but a big only if he
     // really handles it (a Jokić, a Giannis), never a Shaq just because he is the best player on the floor
+    // a playmaking big is a real passer who handles it (Jokić, Sabonis, Giannis): his assists well above the league, not just a decent handle
+    const playBig = (pid: string) => this.sk(pid, 'handle') >= 0.7 && this.zOf(pid, 'ast') >= 0.9;
     const lead = (p: PSprite) => { const h = this.sk(p.pid, 'handle'), pn = this.posN(p.pid);
-      if (pn >= 4 && h < 0.62) return -9 + h;
+      if (pn >= 4 && !playBig(p.pid)) return -9 + h;
       return h + this.starOf(p.pid) * (winTime ? 0.45 : 0.2) * (pn >= 4 ? 0.4 : 1) + ((this.o.looks?.[p.pid]?.ovr ?? 75) - 75) / 25 * 0.3 * (pn >= 4 ? 0.4 : 1) - Math.max(0, pn - 2) * (winTime ? 0.18 : 0.25); };
-    const pg = [...o].filter(p => this.posN(p.pid) <= 3.5 || this.sk(p.pid, 'handle') >= 0.7).sort((p, q) => lead(q) - lead(p))[0] ?? o[0];
+    const pg = [...o].filter(p => this.posN(p.pid) <= 3.5 || playBig(p.pid)).sort((p, q) => lead(q) - lead(p))[0] ?? o[0];
     const big = o[o.length - 1];
     const call = (e as any).call as string | undefined;
     // no time for the walk-up (the next shot comes a few seconds after the ball changes hands): they push it
@@ -1624,7 +1626,7 @@ export class PixelCourt {
     const busy = new Set([opts.receiver, needBall, this.pidOf(e, 'fga'), this.pidOf(e, 'tov')].filter(Boolean) as string[]);
     const free = (p: PSprite) => !busy.has(p.pid);
     // who may bring the ball up: guards, and the rare big who really handles it (a Jokić, a Giannis)
-    const handles = (pid: string | null) => !!pid && (this.posN(pid) <= 2.5 || this.sk(pid, 'handle') > 0.68);
+    const handles = (pid: string | null) => !!pid && (this.posN(pid) <= 2.5 || (this.posN(pid) < 4 ? this.sk(pid, 'handle') > 0.68 : playBig(pid)));
     if (h.how === 'inbound') {
       // whoever is nearest the ball under the basket takes it out – usually a big – and the guard comes to get it
       const bx = this.ball.x, bd = this.ball.d;
@@ -2008,7 +2010,7 @@ export class PixelCourt {
       if (win && actor && !assist && !fb && type !== 'putback' && !big(actor) && this.starOf(actor) > 0 && ['pullup', 'drive', 'pnrDrive', 'pnrPull'].includes(type) && r() < 0.75) type = 'iso';
       clutchCall = win && !!actor && ev.c <= 35 && mg <= 3 && type !== 'putback' && this.starOf(actor) > 0; }
     // a big man without a handle does not run the pick and roll as the ball handler: he scores it from the post
-    if ((type === 'pnrDrive' || type === 'pnrPull' || type === 'iso') && big(actor) && this.sk(actor, 'handle') < 0.6) type = three ? 'pullup' : 'post';
+    if ((type === 'pnrDrive' || type === 'pnrPull' || type === 'iso') && big(actor) && !(this.sk(actor, 'handle') >= 0.7 && this.zOf(actor, 'ast') >= 0.9)) type = three ? 'pullup' : 'post';   // a big runs the pick and roll as the handler only if he is a real playmaker
     // the shot itself, as the play-by-play describes it
     const sk = e.sk ?? (rim ? 'layup' : three ? 'three' : 'jumper');
     const motion = type === 'putback' ? (sk === 'dunk' ? 'dunk' : 'tip') : sk === 'dunk' ? 'dunk' : sk === 'layup' || sk === 'putback' ? 'layup' : sk === 'floater' ? 'floater' : sk === 'hook' ? 'hook' : sk === 'fadeaway' || sk === 'turnaround' ? 'fade' : sk === 'stepback' ? 'stepback' : 'jumper';
