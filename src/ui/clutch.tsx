@@ -186,6 +186,14 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
           <div className="sb-team home"><span className="sb-pts">{final && stage === 'final' ? final.home.pts : shownEv.hs}</span><span className="sb-name"><span className="full">{home.name}</span><span className="abbr">{home.abbr}</span>{recOf(home) && <span className="sb-rec">{recOf(home)}</span>}</span></div>
         </div>
 
+        {stage === 'play' && (
+          <div className="clutch-bar">
+            <ViewSpeed mode={mode} setMode={setMode} speed={speed} setSpeed={setSpeed} full={full} paused={paused} setPaused={setPaused} simEnd={simEnd} />
+            <button onClick={() => { clutchAuto(cs); setWaiting(false); setPaused(false); setSpeed(8); setRev(r => r + 1); }} title="Play out the rest, animated at ×8">Play to the end ⏭</button>
+            {canSkip(300) && <button onClick={() => skipTo(300)}>Skip to last 5:00</button>}
+            {canSkip(120) && <button onClick={() => skipTo(120)}>Skip to last 2:00</button>}
+          </div>
+        )}
         <div className="clutch-stage">
           {mode === 'chart' ? <ShotChart shown={log.slice(0, shownUpto)} names={maps.names} sides={maps.sides} abbr={{ h: home.abbr, a: away.abbr }} done={!!final && stage === 'final'} /> : <CourtCanvas key={courtKey} mode={mode} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos}
             events={log} upto={upto} speed={speed} paused={paused} onIdle={() => idleRef.current()} onShown={(n: number) => setShownN(n)} />}
@@ -218,14 +226,6 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
           { side: 'h' as const, abbr: home.abbr, color: colorsOf(home.tid, home.abbr)[0] },
         ]} on={corners.on} st={corners.st} names={maps.names} nums={nums} pl={(pid: string) => lg.players[pid]} openPlayer={openPlayer} />}
 
-        {stage === 'play' && spect && (
-          <div className="coach"><div className="coach-main"><div className="def-row">
-            <button onClick={() => { clutchAuto(cs); setWaiting(false); setSpeed(8); setRev(r => r + 1); }}>Play to the end ⏭</button>
-            {canSkip(300) && <button onClick={() => skipTo(300)}>Skip to last 5:00</button>}
-            {canSkip(120) && <button onClick={() => skipTo(120)}>Skip to last 2:00</button>}
-            <ViewSpeed mode={mode} setMode={setMode} speed={speed} setSpeed={setSpeed} full={full} paused={paused} setPaused={setPaused} simEnd={simEnd} />
-          </div></div></div>
-        )}
         {stage === 'play' && !spect && (
           <div className="coach">
             <div className="coach-main">
@@ -256,11 +256,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
               </div>
               <div className="def-row">
                 <button disabled={!st || st.timeouts <= 0 || toReq} onClick={() => setToReq(true)}>{toReq ? 'Timeout requested' : `Timeout (${st?.timeouts ?? 0})`}</button>
-                <button onClick={() => { clutchAuto(cs); setWaiting(false); setSpeed(8); setRev(r => r + 1); }}>Play to the end ⏭</button>
-                {canSkip(300) && <button onClick={() => skipTo(300)}>Skip to last 5:00</button>}
-                {canSkip(120) && <button onClick={() => skipTo(120)}>Skip to last 2:00</button>}
                 <label className="chk" htmlFor="auto-off"><input id="auto-off" type="checkbox" checked={autoOff} onChange={e => { setAutoOff(e.target.checked); if (e.target.checked && waiting) step({ off: 'auto' }); }} /> AI runs the offense</label>
-                <ViewSpeed mode={mode} setMode={setMode} speed={speed} setSpeed={setSpeed} full={full} paused={paused} setPaused={setPaused} simEnd={simEnd} />
               </div>
             </div>
             <div className="coach-side">

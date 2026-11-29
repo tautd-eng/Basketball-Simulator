@@ -62,10 +62,10 @@ h3 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: 0.05em; colo
     linear-gradient(0deg, transparent 14px, var(--surface) 14px 16px, transparent 16px);
 }
 .controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.controls button, .seg button, .ghost, .primary, .danger {
+.controls button, .seg button, .clutch-bar > button, .ghost, .primary, .danger {
   border: 1px solid var(--line); background: var(--sunk); border-radius: 8px; padding: 6px 12px; font-weight: 500;
 }
-.controls button:hover, .seg button:hover { border-color: var(--accent); }
+.controls button:hover, .seg button:hover, .clutch-bar > button:hover { border-color: var(--accent); }
 .primary { background: var(--accent) !important; border-color: var(--accent) !important; color: #fff; font-weight: 600 !important; }
 .danger { background: var(--neg) !important; border-color: var(--neg) !important; color: #fff; }
 .ghost { background: transparent; }
@@ -1454,3 +1454,4 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .clutch-stage .floor-corner.fc-right { right: calc((100% - max(min(100%, 520px), min(100%, calc((100vh - 330px) * 16 / 9)))) / 2 + 8px); }
 /* arena: the score bug and graphics sit at the bottom – the lists go over the crowd */
 .floor-corner.fc-top { top: 8px; bottom: auto; border-top: 0; border-bottom: 3px solid var(--tc, #888); }
+.clutch-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; margin: 6px 0 8px; }
