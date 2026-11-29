@@ -58,7 +58,7 @@ function index(lg: any) {
 
 /** Text with every known player and team name linked. */
 export function Linkify({ text }: { text: string }) {
-  const lg = nav.lg;
+  if (!lg || !text || typeof text !== 'string') return <>{text}</>; // some callers pass ready-made elements
   if (!lg || !text) return <>{text}</>;
   const { re, map } = index(lg);
   if (!re) return <>{text}</>;
