@@ -151,7 +151,7 @@ export function LiveGame({ lg, data, close, openPlayer, hold }: any) {
         {view !== 'chart' && (
           <div className="live-stage" ref={stage}>
             <CourtCanvas mode={view} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos} events={pbp} v={v} replays={replays} toon={toon} />
-            {view === 'court' && <FloorCorners on={box.on} st={box.st} names={maps.names} nums={nums} teams={{ h: { abbr: home.abbr, color: colorsOf(home.tid, home.abbr)[0] }, a: { abbr: away.abbr, color: colorsOf(away.tid, away.abbr)[0] } }} />}
+            {view !== 'chart' && <FloorCorners top={view === 'arena'} on={box.on} st={box.st} names={maps.names} nums={nums} teams={{ h: { abbr: home.abbr, color: colorsOf(home.tid, home.abbr)[0] }, a: { abbr: away.abbr, color: colorsOf(away.tid, away.abbr)[0] } }} />}
             <button className="stage-full" title="Full screen" aria-label="Full screen" onClick={() => { const el: any = stage.current; try { if (document.fullscreenElement) document.exitFullscreen(); else el?.requestFullscreen?.(); } catch { /* not available */ } }}>⛶</button>
           </div>
         )}

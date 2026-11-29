@@ -1452,3 +1452,5 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 /* the clutch court is centred and narrower than its stage: keep the corner lists on the court */
 .clutch-stage .floor-corner.fc-left { left: calc((100% - max(min(100%, 520px), min(100%, calc((100vh - 330px) * 16 / 9)))) / 2 + 8px); }
 .clutch-stage .floor-corner.fc-right { right: calc((100% - max(min(100%, 520px), min(100%, calc((100vh - 330px) * 16 / 9)))) / 2 + 8px); }
+/* arena: the score bug and graphics sit at the bottom – the lists go over the crowd */
+.floor-corner.fc-top { top: 8px; bottom: auto; border-top: 0; border-bottom: 3px solid var(--tc, #888); }

@@ -146,12 +146,12 @@ export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s 
 export const periodName = (p: number) => (p <= 4 ? `Q${p}` : p === 5 ? 'OT' : `${p - 4}OT`);
 
 /** The ten on the floor, listed in the court's corners (away left, home right): number, name, points, rebounds, assists, fouls. */
-export function FloorCorners({ on, st, names, nums, teams }: any) {
+export function FloorCorners({ on, st, names, nums, teams, top }: any) {
   if (!on || (!on.h?.length && !on.a?.length)) return null;
   return (
     <>
       {(['a', 'h'] as const).map(side => (
-        <div key={side} className={`floor-corner ${side === 'a' ? 'fc-left' : 'fc-right'}`} style={{ ['--tc' as any]: teams[side].color }}>
+        <div key={side} className={`floor-corner ${side === 'a' ? 'fc-left' : 'fc-right'}${top ? ' fc-top' : ''}`} style={{ ['--tc' as any]: teams[side].color }}>
           <div className="fcr-head">{teams[side].abbr}</div>
           {(on[side] as string[]).map(pid => {
             const s = st?.[pid] ?? {}, pf = s.pf ?? 0;

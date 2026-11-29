@@ -156,7 +156,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   // the ten on the floor for the corners (court view): stats as of the play being shown
   const nums = useMemo(() => { const l = looksFor(maps.names); const o: any = {}; for (const k in l) o[k] = { num: l[k].num }; return o; }, [maps]);
   const corners = (() => {
-    if (!st || mode !== 'classic') return null;
+    if (!st || mode === 'chart') return null;
     const cur: Record<string, any> = {};
     for (const p of [...st.h, ...st.a]) cur[p.pid] = p.st;
     const fb = { h: st.h.filter((p: any) => p.on).map((p: any) => p.pid), a: st.a.filter((p: any) => p.on).map((p: any) => p.pid) };
@@ -179,7 +179,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
         <div className="clutch-stage">
           {mode === 'chart' ? <ShotChart shown={log.slice(0, shownUpto)} names={maps.names} sides={maps.sides} abbr={{ h: home.abbr, a: away.abbr }} done={!!final && stage === 'final'} /> : <CourtCanvas key={courtKey} mode={mode} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos}
             events={log} upto={upto} speed={speed} onIdle={() => idleRef.current()} onShown={(n: number) => setShownN(n)} />}
-          {corners && <FloorCorners on={corners.on} st={corners.st} names={maps.names} nums={nums} teams={{ h: { abbr: home.abbr, color: colorsOf(home.tid, home.abbr)[0] }, a: { abbr: away.abbr, color: colorsOf(away.tid, away.abbr)[0] } }} />}
+          {corners && <FloorCorners top={mode === 'arena'} on={corners.on} st={corners.st} names={maps.names} nums={nums} teams={{ h: { abbr: home.abbr, color: colorsOf(home.tid, home.abbr)[0] }, a: { abbr: away.abbr, color: colorsOf(away.tid, away.abbr)[0] } }} />}
           {mode === 'chart' && <ChartPump upto={upto} shown={shownN} speed={speed} onShown={setShownN} onIdle={() => idleRef.current()} />}
           {stage === 'intro' && (
             <div className="stage-card">
