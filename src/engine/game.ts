@@ -206,6 +206,7 @@ export interface PbpEv {
   m?: string;                               // primary defender on the play (matchup)
   od?: number;                              // his edge over the defence on the shot (logit; + he got the better of his man, – it was well defended)
   hp?: string;                              // the help defender at the rim on a shot inside
+  op?: 1;                                   // a wide-open look (nobody near him)
   kk?: string;                              // the star the defence doubled – the ball was kicked out of the double team
   v?: string;                               // turnover type: strip, pick (intercepted pass), bad (pass out of bounds), travel, oob, clock (shot clock), charge (offensive foul)
   fb?: 1;                                   // fast break
@@ -544,12 +545,15 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     if (three) {
       const cP = (actor.posNum <= 1.5 ? 0.14 : big ? 0.3 : 0.38) * (season < 1995 ? 0.6 : season < 2010 ? 0.85 : 1.05);
       const dP = (season >= 2013 && actor.usg > 0.24 && actor.p3 > 0.36 ? 0.3 : season >= 2008 ? 0.08 : 0.03) * (1 - cP);
-      const mix: [number, number][] = [[cP, 0.2], [dP, -0.4], [1 - cP - dP, 0]];
+      const mix: [number, number][] = [[cP, 0.12], [dP, -0.4], [1 - cP - dP, 0]];
       const u = cr.next();
-      return u < cP ? { k: 'corner', mix, adj: 0.2 } : u < cP + dP ? { k: 'deep', mix, adj: -0.4 } : { k: 'arc', mix, adj: 0 };
+      return u < cP ? { k: 'corner', mix, adj: 0.12 } : u < cP + dP ? { k: 'deep', mix, adj: -0.4 } : { k: 'arc', mix, adj: 0 };
     }
     if (afterOrb) return { k: 'putback', mix: [[1, 0]], adj: 0 };
-    const r = fb ? 0.88 : big ? 0.6 : season >= 2010 ? 0.46 : 0.4;
+    // shares of two-point tries at the rim (0–3 ft, putbacks apart): basketball-reference's distance splits put
+    // ~27 % of all shots there, the rest of the twos in the floater / hook / mid-range bands
+    // (before the analytics era more of them were long twos: a smaller rim share for the same twos)
+    const r = fb ? 0.82 : big ? (season >= 2015 ? 0.46 : 0.32) : season >= 2015 ? 0.34 : season >= 2005 ? 0.24 : 0.2;
     const mix: [number, number][] = [[r, C.zoneGap / 2], [1 - r, -C.zoneGap / 2]];
     return cr.chance(r) ? { k: 'rim', mix, adj: C.zoneGap / 2 } : { k: 'mid', mix, adj: -C.zoneGap / 2 };
   };
@@ -558,6 +562,18 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const L = logit(Math.min(0.97, Math.max(0.02, p)));
     const m = z.mix.reduce((a, [w, adj]) => a + w * sigm(L + adj), 0);
     return Math.min(0.97, p * sigm(L + z.adj) / (m || p));
+  };
+  /**
+   * Open or contested: a few shots are wide open – on the break, after a kick-out, a cutter or a roller nobody
+   * picked up – and go in far more often; the rest are contested and go in a little less. Like the zones the split
+   * keeps the shooter's average, so his percentages stay what his ratings say; it decides which shots fall.
+   */
+  const OPEN = { rim: 0.95, jump: 0.55 };
+  const openOf = (three: boolean, z: Zone, fb: boolean, kick: boolean) => {
+    const q = fb ? 0.5 : kick ? 0.45 : three ? 0.2 : z.k === 'rim' ? 0.22 : z.k === 'putback' ? 0.25 : 0.1;
+    const A = three || z.k === 'mid' ? OPEN.jump : OPEN.rim;
+    const open = cr.chance(q);
+    return { open, mix: [[q, A], [1 - q, 0]] as [number, number][], adj: open ? A : 0, k: z.k } as Zone & { open: boolean };
   };
   /** exactly where the shot comes from inside its zone, and what it looks like (cosmetic stream) */
   const shotSpot = (three: boolean, actor: GP, fb: boolean, afterOrb: boolean, made: boolean, blocked: boolean, z: Zone): { x: number; y: number; rim: boolean; sk: string } => {
@@ -572,23 +588,23 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       const ang = side() * (actor.posNum <= 1.5 ? cr.next() * 0.55 : 0.25 + cr.next() * 0.85);
       return { ...at(ang, r), rim: false, sk: actor.usg > 0.25 && cr.chance(0.35) ? 'stepback' : 'three' };
     }
-    if (afterOrb) { const p = at((cr.next() - 0.5) * 2.2, 0.8 + cr.next() * 3); return { ...p, rim: true, sk: big && cr.chance(dunkP(actor) * 0.7) && made ? 'dunk' : 'putback' }; }
+    if (afterOrb) { const p = at((cr.next() - 0.5) * 2.2, 0.5 + cr.next() * 2.1); return { ...p, rim: true, sk: big && cr.chance(dunkP(actor) * 0.7) && made ? 'dunk' : 'putback' }; }
     if (z.k === 'rim') {
-      const ang = side() * (0.15 + cr.next() * 1.1), r = 1 + cr.next() * 3.2;
-      const dunk = cr.chance(dunkP(actor) * (fb ? 1.6 : 1) * (made ? 1.25 : 0.12)) && !blocked; // a missed dunk is rare
+      const ang = side() * (0.15 + cr.next() * 1.1), r = cr.chance(0.06) ? 3 + cr.next() * 2.5 : 0.4 + cr.next() * 2.5;   // most within 3 ft, some a step further out
+      const dunk = cr.chance(dunkP(actor) * (fb ? 1.6 : 1) * (made ? 1.15 : 0.22)) && !blocked; // dunks go in ~9 times in 10
       return { ...at(ang, r), rim: true, sk: dunk ? 'dunk' : 'layup' };
     }
     if (big) {
       // post moves from the block, or a face-up jumper from the elbow / short corner for a stretch big
-      if (cr.chance(actor.tpr > 0.12 ? 0.35 : 0.12)) { const ang = side() * (cr.chance(0.5) ? 0.55 + cr.next() * 0.3 : 1.25 + cr.next() * 0.3); return { ...at(ang, 13 + cr.next() * 5), rim: false, sk: 'jumper' }; }
+      if (cr.chance((actor.tpr > 0.12 ? 0.35 : 0.12) + (season >= 2015 ? 0 : 0.2))) { const ang = side() * (cr.chance(0.5) ? 0.55 + cr.next() * 0.3 : 1.25 + cr.next() * 0.3); return { ...at(ang, 13 + cr.next() * 5), rim: false, sk: 'jumper' }; }
       const ang = side() * (0.7 + cr.next() * 0.6);
       return { ...at(ang, 5 + cr.next() * 5), rim: false, sk: cr.chance(0.6) ? 'hook' : 'turnaround' };
     }
-    if (cr.chance(0.28)) return { ...at(side() * cr.next() * 0.9, 6.5 + cr.next() * 4.5), rim: false, sk: 'floater' };
+    if (cr.chance(season >= 2015 ? 0.48 : season >= 2008 ? 0.2 : 0.15)) return { ...at(side() * cr.next() * 0.9, 4 + cr.next() * 6), rim: false, sk: cr.chance(0.3) ? 'layup' : 'floater' };   // the 3–10 ft band: floaters, runners, contested drives
     // mid-range: elbows, wings, baseline
     const spot = cr.next();
     const ang = side() * (spot < 0.45 ? 0.45 + cr.next() * 0.35 : spot < 0.8 ? 0.9 + cr.next() * 0.4 : 1.35 + cr.next() * 0.2);
-    const r = 14 + cr.next() * 6.5;
+    const r = season >= 2015 ? 11 + cr.next() * 9.5 : cr.chance(0.62) ? 16 + cr.next() * 5.5 : 10 + cr.next() * 6;   // the long two lived until the 2010s
     return { ...at(spot < 0.12 ? 0 : ang, r), rim: false, sk: actor.usg > 0.25 && cr.chance(0.3) ? 'fadeaway' : 'jumper' };
   };
   /**
@@ -962,6 +978,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     // defence on the shot: his own defender matters most, help defence (team) the rest; size inside.
     // Jumpers meet perimeter defence; shots at the rim meet the best rim protector on the floor.
     const zone = zoneOf(three, actor, fb, afterOrb);
+    const look = openOf(three, zone, fb, kick);
     let defOn = C.mmDef * md.def + (1 - C.mmDef) * defZ;
     if (C.split) {
       // a post-up: a big working inside, or anyone with 3+ inches on his man – his defender's size counts
@@ -985,7 +1002,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       const od = Math.round((-C.def * defOn * (three ? 0.7 : 1) + size + (three ? e3 : e2) + (kick ? 0.3 : 0)) * 100) / 100;
       let help: GP | null = null;
       if (!three && zone.k === 'rim') for (const g of dOn) if (g !== md && (!help || g.rim > help.rim)) help = g;
-      return { od, ...(help ? { hp: help.p.id } : {}), ...(kick ? { kk: star.p.id } : {}) };
+      return { od, ...(help ? { hp: help.p.id } : {}), ...(kick ? { kk: star.p.id } : {}), ...(look.open ? { op: 1 as const } : {}) };
     })() : {};
     inc(actor, 'fga'); md.st.dfga++;
     if (three) inc(actor, 'tpa');
@@ -993,7 +1010,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     let made: boolean;
     let blocker: GP | null = null;
     if (three) {
-      made = rng.chance(zoneP(sigm(logit(actor.p3) + C.p3 + E.p3 + shift - (sch < 0 ? 0.17 : 0.12) * sch + 0.05 * mov - 0.05 * (DT.phys ?? 0) + (DT.cover === 'blitz' ? 0.12 : DT.cover === 'drop' && actor.posNum <= 2.5 ? 0.08 : 0) + 0.04 * Math.max(0, DT.press) + (kick ? 0.1 : 0) + single), zone));
+      made = rng.chance(zoneP(zoneP(sigm(logit(actor.p3) + C.p3 + E.p3 + shift - (sch < 0 ? 0.17 : 0.12) * sch + 0.05 * mov - 0.05 * (DT.phys ?? 0) + (DT.cover === 'blitz' ? 0.12 : DT.cover === 'drop' && actor.posNum <= 2.5 ? 0.08 : 0) + 0.04 * Math.max(0, DT.press) + (kick ? 0.1 : 0) + single), zone), look));
     } else {
       // shots at the rim get blocked far more often than jumpers (same total)
       const rimW = zone.mix[0][0], blkZ = zone.k === 'rim' ? 1.4 / (rimW * 1.4 + (1 - rimW) * 0.45) : zone.k === 'mid' ? 0.45 / (rimW * 1.4 + (1 - rimW) * 0.45) : 1;
@@ -1002,7 +1019,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       const athSh = fb ? ATHX.fb * mismatch(aN(actor), avgAth(dOn)) : (zone.k === 'rim' || zone.k === 'putback' ? ATHX.rim : ATHX.mid) * mismatch(aN(actor), aN(md));
       const pBlk = Math.min(0.3, dOn.reduce((a, g) => a + g.blk, 0) * C.blk * E.blk * blkZ * Math.exp(ATHX.blk * mismatch(aN(rp), aN(actor)) + ATHX.blkN));
       const cov = DT.cover === 'drop' ? -0.03 : DT.cover === 'switch' ? (actor.posNum >= 4 ? 0.06 : -0.02) : 0;
-      const pMake = zoneP(sigm(logit(actor.p2) + C.p2 + E.p2 + shift + (sch > 0 ? 0.08 : 0.08) * sch + (DT.cover === 'blitz' ? 0.04 : 0) + 0.04 * Math.max(0, DT.press) + 0.05 * mov + 0.04 * (OT.pnr ?? 0) - 0.05 * (DT.phys ?? 0) + cov + single + athSh + ATHX.p2N), zone);
+      const pMake = zoneP(zoneP(sigm(logit(actor.p2) + C.p2 + E.p2 + shift + (sch > 0 ? 0.08 : 0.08) * sch + (DT.cover === 'blitz' ? 0.04 : 0) + 0.04 * Math.max(0, DT.press) + 0.05 * mov + 0.04 * (OT.pnr ?? 0) - 0.05 * (DT.phys ?? 0) + cov + single + athSh + ATHX.p2N), zone), look);
       if (rng.chance(pBlk)) {
         lastBlocked = true;
         blocker = dOn[rng.weighted(dOn.map(g => g.blk * (g === md ? 2.5 : 1)))];
