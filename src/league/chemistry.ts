@@ -6,7 +6,7 @@ import { H } from '../data';
  * Each player's chemistry is his time with his current team, in seasons: one season gets him 70 % of the way,
  * two seasons all of it, and each extra game adds less than the one before (1 − a^t, scaled so t = 2 is full).
  * In a game the five on the floor count; what matters is how their chemistry compares with the league's, so the
- * league as a whole neither gains nor loses, and a fully settled five against a brand-new one is worth about two points a game.
+ * league as a whole neither gains nor loses, and a fully settled five against a brand-new one is worth about three points a game (like home court).
  */
 export const CHEM = { full: 2, a: 0.4286 }; // the strength itself is C.chem in the engine
 

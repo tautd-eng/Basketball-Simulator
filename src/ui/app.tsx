@@ -1448,7 +1448,7 @@ function TeamView({ lg, tid, setTid, openPlayer, openGame }: any) {
           <span>GM strategy: <b>{strat}</b></span>
           <span>Payroll: <b>{Math.round(pay * 100)}% of the cap</b>{usd(pay, lg.season)}{hardCap(lg) < Infinity ? <>, hard cap <b className={pay > hardCap(lg) ? 'neg' : pay > hardCap(lg) - 0.05 ? 'warn-t' : ''}>{Math.round(hardCap(lg) * 100)}%</b></> : null}</span>
           {titles.length > 0 && <span>Titles: <b>{titles.join(', ')}</b></span>}
-          <span title={`How long the rotation has played together for this team: a season gets a player 70 % of the way, two seasons all of it. League average ${Math.round(chemAvg * 100)}%. Worth up to about two points a game.`}>Chemistry: <b className={chem >= chemAvg + 0.1 ? 'pos' : chem <= chemAvg - 0.1 ? 'neg' : ''}>{Math.round(chem * 100)}%</b></span>
+          <span title={`How long the rotation has played together for this team: a season gets a player 70 % of the way, two seasons all of it. League average ${Math.round(chemAvg * 100)}%. Worth up to about three points a game.`}>Chemistry: <b className={chem >= chemAvg + 0.1 ? 'pos' : chem <= chemAvg - 0.1 ? 'neg' : ''}>{Math.round(chem * 100)}%</b></span>
         </div>
       </div>
       {plan && (
