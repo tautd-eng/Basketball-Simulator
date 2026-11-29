@@ -1455,3 +1455,24 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 /* arena: the score bug and graphics sit at the bottom – the lists go over the crowd */
 .floor-corner.fc-top { top: 8px; bottom: auto; border-top: 0; border-bottom: 3px solid var(--tc, #888); }
 .clutch-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; margin: 6px 0 8px; }
+/* live game scoreboard: broadcast style – each side in its team colour, logo, name, record, score; clock in the middle */
+.bc-sb { flex: none; background: #0f1420; color: #f3f5fa; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 0; overflow: hidden; gap: 0; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25); }
+.bc-sb .sb-team { position: relative; padding: 10px 16px; gap: 14px; height: 100%; }
+.bc-sb .sb-team.away { background: linear-gradient(90deg, color-mix(in srgb, var(--tc) 55%, #0f1420) 0%, color-mix(in srgb, var(--tc) 18%, #0f1420) 100%); }
+.bc-sb .sb-team.home { background: linear-gradient(270deg, color-mix(in srgb, var(--tc) 55%, #0f1420) 0%, color-mix(in srgb, var(--tc) 18%, #0f1420) 100%); }
+.bc-sb .sb-team.away { border-left: 5px solid var(--tc); }
+.bc-sb .sb-team.home { border-right: 5px solid var(--tc); }
+.bc-sb .sb-logo { display: inline-flex; flex: none; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.4)); }
+.bc-sb .sb-name { font-family: var(--font-display); font-weight: 700; font-size: clamp(0.95rem, 2.1vw, 1.35rem); letter-spacing: 0.04em; color: #fff; flex: 1; }
+.bc-sb .sb-rec { color: rgba(255, 255, 255, 0.7); font-family: var(--font-body, inherit); font-size: 0.74rem; letter-spacing: 0.04em; margin-top: 3px; }
+.bc-sb .sb-pts { font-family: var(--font-display); font-weight: 800; color: #fff; font-size: clamp(2rem, 5.5vw, 3.1rem); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); min-width: 1.6em; text-align: center; }
+.bc-sb .sb-mid { background: #0a0e17; border: 0; padding: 8px 20px; min-width: 120px; height: 100%; justify-content: center; }
+.bc-sb .sb-clock { font-family: var(--font-display); font-weight: 700; font-size: 1.55rem; color: #ffd34d; letter-spacing: 0.04em; }
+.bc-sb .sb-per { font-size: 0.72rem; color: rgba(255, 255, 255, 0.65); opacity: 1; }
+.bc-sb .sb-series { color: #ffd34d; }
+@media (max-width: 700px) {
+  .bc-sb .sb-team { padding: 8px 10px; gap: 8px; }
+  .bc-sb .sb-logo svg, .bc-sb .sb-logo img { width: 30px; height: 30px; }
+  .bc-sb .sb-mid { padding: 6px 10px; min-width: 84px; }
+  .bc-sb .sb-clock { font-size: 1.15rem; }
+}

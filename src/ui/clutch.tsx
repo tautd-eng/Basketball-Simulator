@@ -4,9 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clutchStep, clutchAuto, seriesText } from '../league/league';
 import { CourtCanvas, BoxPair, rosterMaps, fmtTxt, mmss, periodName, statsAt, onAt, looksFor } from './court';
-import { colorsOf } from './art';
 import { OnFloor } from './live';
-import { colorsOf } from './art';
+import { colorsOf, TLogo } from './art';
 import { ShotChart } from './recap';
 
 const OFF_CALLS = [
@@ -176,14 +175,14 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   return (
     <div className="overlay live-overlay" onClick={closeNow}>
       <div className={`live clutch${full ? ' full' : ''}`} role="dialog" aria-label={full ? 'Live game' : 'Final minutes'} onClick={e => e.stopPropagation()}>
-        <div className="scoreboard pixel-sb">
-          <div className="sb-team away"><span className="sb-name"><span className="full">{away.name}</span><span className="abbr">{away.abbr}</span>{recOf(away) && <span className="sb-rec">{recOf(away)}</span>}</span><span className="sb-pts">{final && stage === 'final' ? final.away.pts : shownEv.as}</span></div>
+        <div className="scoreboard bc-sb">
+          <div className="sb-team away" style={{ ['--tc' as any]: colorsOf(away.tid, away.abbr)[0] }}><span className="sb-logo"><TLogo lg={lg} tid={away.tid} size={44} /></span><span className="sb-name"><span className="full">{away.name}</span><span className="abbr">{away.abbr}</span>{recOf(away) && <span className="sb-rec">{recOf(away)}</span>}</span><span className="sb-pts">{final && stage === 'final' ? final.away.pts : shownEv.as}</span></div>
           <div className="sb-mid">
             <span className="sb-clock">{stage === 'final' ? 'FINAL' : mmss(shownEv.c ?? 300)}</span>
             <span className="sb-per">{stage === 'final' ? (final?.ot ? 'Final/OT' : 'Final') : periodName(shownEv.p ?? 4)}{spect ? '' : ` · ${userTeam.abbr} timeouts: ${st?.timeouts ?? 0}`}</span>
             {serLine && <span className="sb-series">{serLine}</span>}
           </div>
-          <div className="sb-team home"><span className="sb-pts">{final && stage === 'final' ? final.home.pts : shownEv.hs}</span><span className="sb-name"><span className="full">{home.name}</span><span className="abbr">{home.abbr}</span>{recOf(home) && <span className="sb-rec">{recOf(home)}</span>}</span></div>
+          <div className="sb-team home" style={{ ['--tc' as any]: colorsOf(home.tid, home.abbr)[0] }}><span className="sb-pts">{final && stage === 'final' ? final.home.pts : shownEv.hs}</span><span className="sb-name"><span className="full">{home.name}</span><span className="abbr">{home.abbr}</span>{recOf(home) && <span className="sb-rec">{recOf(home)}</span>}</span><span className="sb-logo"><TLogo lg={lg} tid={home.tid} size={44} /></span></div>
         </div>
 
         {stage === 'play' && (

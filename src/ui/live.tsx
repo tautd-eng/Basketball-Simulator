@@ -3,7 +3,7 @@
 // on the pixel court or the shot chart, with both teams' box scores side by side.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CourtCanvas, BoxPair, rosterMaps, fmtTxt, mmss, periodName, looksFor, FloorCorners } from './court';
-import { colorsOf } from './art';
+import { colorsOf, TLogo } from './art';
 import { natural, posLabel } from './positions';
 import { Timeline } from './timeline';
 import { REPLAY } from './pixel';
@@ -123,14 +123,14 @@ export function LiveGame({ lg, data, close, openPlayer, hold }: any) {
   return (
     <div className="overlay live-overlay" onClick={shut}>
       <div className="live" role="dialog" aria-label="Live game" onClick={e => e.stopPropagation()}>
-        <div className="scoreboard">
-          <div className="sb-team away"><span className="sb-name"><span className="full">{away.name}</span><span className="abbr">{away.abbr}</span>{recBefore(away.tid) && <span className="sb-rec">{recBefore(away.tid)}</span>}</span><span className="sb-pts">{lastEv.as}</span></div>
+        <div className="scoreboard bc-sb">
+          <div className="sb-team away" style={{ ['--tc' as any]: colorsOf(away.tid, away.abbr)[0] }}><span className="sb-logo"><TLogo lg={lg} tid={away.tid} size={44} /></span><span className="sb-name"><span className="full">{away.name}</span><span className="abbr">{away.abbr}</span>{recBefore(away.tid) && <span className="sb-rec">{recBefore(away.tid)}</span>}</span><span className="sb-pts">{lastEv.as}</span></div>
           <div className="sb-mid">
             <span className="sb-clock">{done ? 'Final' : mmss(left)}</span>
             <span className="sb-per">{done ? (res.ot ? `Final/${res.ot > 1 ? res.ot + 'OT' : 'OT'}` : 'Final') : periodName(period)}</span>
             {(done ? res.ser : data.before) && <span className="sb-series">{done ? res.ser : data.before}</span>}
           </div>
-          <div className="sb-team home"><span className="sb-pts">{lastEv.hs}</span><span className="sb-name"><span className="full">{home.name}</span><span className="abbr">{home.abbr}</span>{recBefore(home.tid) && <span className="sb-rec">{recBefore(home.tid)}</span>}</span></div>
+          <div className="sb-team home" style={{ ['--tc' as any]: colorsOf(home.tid, home.abbr)[0] }}><span className="sb-pts">{lastEv.hs}</span><span className="sb-name"><span className="full">{home.name}</span><span className="abbr">{home.abbr}</span>{recBefore(home.tid) && <span className="sb-rec">{recBefore(home.tid)}</span>}</span><span className="sb-logo"><TLogo lg={lg} tid={home.tid} size={44} /></span></div>
         </div>
         <div className="live-controls">
           <button className="primary" onClick={() => { if (done) { setV(0); setPlaying(true); } else setPlaying(p => !p); }}>{done ? 'Watch again' : playing ? 'Pause' : 'Play'}</button>
