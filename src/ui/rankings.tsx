@@ -8,7 +8,7 @@ import { htStr, htCol, htDiff } from './units';
 import { TLogo, PFace } from './art';
 import { useNavState } from './nav';
 import { useMemo, useState } from 'react';
-import { devReason } from './offsteps';
+import { devReason, perfDetail } from './offsteps';
 import { shownOvr as ovrOf, shownFromRaw, histShown, shownFromBpm, bpmOf, RATING_LABELS, ratingOf, perD, rimD, attrOf } from '../data';
 import { ageIn } from '../players';
 import { teamStrength, payroll } from '../ai/value';
@@ -272,7 +272,7 @@ export function Progression({ lg, openPlayer, openTeam }: any) {
     { key: 'gp', label: 'GP', title: 'Games last season', get: (r: any) => r.l?.gp ?? null, fmt: (v: any) => v ?? '–' },
     { key: 'min', label: 'Min', title: 'Minutes per game last season', get: (r: any) => (r.l?.gp ? r.l.min / r.l.gp : null), fmt: f1 },
     { key: 'pts', label: 'Pts', title: 'Points per game last season', get: (r: any) => (r.l?.gp ? r.l.pts / r.l.gp : null), fmt: f1 },
-    { key: 'why', label: 'Why', left: true, get: (r: any) => devReason(lg, r.p, S), fmt: (v: any) => <span className="small-t why-t">{v}</span> },
+    { key: 'why', label: 'Why', left: true, get: (r: any) => devReason(lg, r.p, S), fmt: (v: any, r: any) => <span className="small-t why-t" title={perfDetail(r.p, S)}>{v}</span> },
     { key: 'gms', label: 'GmSc/36', title: 'Last season\'s Game Score per 36 min – a good season pushes progression up', get: (r: any) => r.gms, fmt: f1 },
   ];
   const rookCols = [
@@ -296,16 +296,16 @@ export function Progression({ lg, openPlayer, openTeam }: any) {
           </select>
           <PosFilter value={pos} onChange={setPos} />
         </div>
-        <p className="note">Players change once a year – in the summer, right after the season (before the draft). The change depends on age, hidden talent, luck and how the player played last season: a great season pushes him up, a poor one pulls him down. Young players get leniency: a player 25 or younger who played roughly at his level loses at most 1 (22 and under), 2 (23–24) or 3 (25) OVR points over the summer, and a real flop costs him half as much as a veteran.</p>
+        <p className="note">Players change once a year – in the summer, right after the season (before the draft). The change depends on age, hidden talent and how the player played last season – judged per 36 minutes against players rated like him, counting less after a short or injury-shortened season: a great season pushes him up, a poor one pulls him down. Young players get leniency: a player 25 or younger who played roughly at his level loses at most 1 (22 and under), 2 (23–24) or 3 (25) OVR points over the summer, and a real flop costs him half as much as a veteran.</p>
         <div className="prog-grid">
           <div>
             <h3>Biggest jumps</h3>
-            <ol className="prog-list">{up.map(r => <li key={r.key}><span>{nm(r)}<br /><span className="dim small-t">{r.before} → {r.after} · {attrTxt(r)}</span>{why(r) && <><br /><span className="small-t why-t">{why(r)}</span></>}</span><b className="pos">{sgn(r.d)}</b></li>)}</ol>
+            <ol className="prog-list">{up.map(r => <li key={r.key}><span>{nm(r)}<br /><span className="dim small-t">{r.before} → {r.after} · {attrTxt(r)}</span>{why(r) && <><br /><span className="small-t why-t">{why(r)}</span></>}{perfDetail(r.p, S) && <><br /><span className="small-t dim">{perfDetail(r.p, S)}</span></>}</span><b className="pos">{sgn(r.d)}</b></li>)}</ol>
             {!up.length && <p className="note">None.</p>}
           </div>
           <div>
             <h3>Biggest drops</h3>
-            <ol className="prog-list">{down.map(r => <li key={r.key}><span>{nm(r)}<br /><span className="dim small-t">{r.before} → {r.after} · {attrTxt(r)}</span>{why(r) && <><br /><span className="small-t why-t">{why(r)}</span></>}</span><b className="neg">{sgn(r.d)}</b></li>)}</ol>
+            <ol className="prog-list">{down.map(r => <li key={r.key}><span>{nm(r)}<br /><span className="dim small-t">{r.before} → {r.after} · {attrTxt(r)}</span>{why(r) && <><br /><span className="small-t why-t">{why(r)}</span></>}{perfDetail(r.p, S) && <><br /><span className="small-t dim">{perfDetail(r.p, S)}</span></>}</span><b className="neg">{sgn(r.d)}</b></li>)}</ol>
             {!down.length && <p className="note">None.</p>}
           </div>
           <div>

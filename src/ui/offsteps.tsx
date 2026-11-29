@@ -361,6 +361,22 @@ export function RetireStep({ lg, onChange, openPlayer }: any) {
 // ---------------------------------------------------------------- 3) development
 const sg = (x: number) => (x > 0 ? `+${x}` : `${x}`);
 /** One sentence on what moved a player this summer (from the causes recorded by the development step). */
+const SV_LABEL: Record<string, [string, boolean]> = { pts: ['points', true], missFG: ['missed shots', false], missFT: ['missed free throws', false], orb: ['off. rebounds', true], drb: ['def. rebounds', true], ast: ['assists', true], stl: ['steals', true], blk: ['blocks', true], tov: ['turnovers', false], pf: ['fouls', false] };
+const SV_KEYS = ['pts', 'missFG', 'missFT', 'orb', 'drb', 'ast', 'stl', 'blk', 'tov', 'pf'];
+/** Which numbers made the season good or poor: his per-36 line against what players of his rating profile usually post. */
+export function perfDetail(p: any, S: number): string {
+  const w = p.devWhy;
+  if (!w || w.s !== S || !w.sv || Math.abs(w.perf ?? 0) < 1) return '';
+  const it = SV_KEYS.map((k, j) => ({ k, x: w.sv.x[j], e: w.sv.e[j], c: w.sv.c[j] })).filter(v => Number.isFinite(v.e) && Math.abs(v.c) >= 0.08);
+  const neg = it.filter(v => v.c < 0).sort((a, b) => a.c - b.c).slice(0, 3), pos = it.filter(v => v.c > 0).sort((a, b) => b.c - a.c).slice(0, 2);
+  const f = (v: any) => `${SV_LABEL[v.k][0]} ${v.x} (usual ${v.e})`;
+  const parts: string[] = [];
+  if (w.perf < 0 && neg.length) parts.push(`below: ${neg.map(f).join(', ')}`);
+  if (pos.length && (w.perf > 0 || neg.length)) parts.push(`above: ${pos.map(f).join(', ')}`);
+  if (w.perf > 0 && neg.length) parts.push(`below: ${neg.slice(0, 2).map(f).join(', ')}`);
+  return parts.length ? `Per 36 vs players rated like him – ${parts.join('; ')}.` : '';
+}
+
 export function devReason(lg: any, p: any, S: number): string {
   const w = p.devWhy;
   if (!w || w.s !== S) return '';
@@ -369,7 +385,7 @@ export function devReason(lg: any, p: any, S: number): string {
   const add = (v: number, t: string) => { if (Math.abs(v) >= 1) parts.push({ v, t: `${t} (${sg(v)})` }); };
   const inj = (p.injHist ?? []).filter((h: any) => h.s === S - 1 && h.lasting);
   add(w.inj, inj.length ? `a ${injName(inj[inj.length - 1].k)} took a lasting toll` : 'lost ground during the season');
-  add(w.perf, w.perf > 0 ? 'a strong season – he played above his rating' : w.flop ? 'a poor season' : 'played below his rating');
+  add(w.perf, w.perf > 0 ? 'a strong season – he played above his rating' : w.flop && w.perf <= -2 ? 'a poor season' : 'played a little below his rating');
   add(w.trend, w.trend > 0 ? (age <= 24 ? `natural growth at ${age}` : `still improving at ${age}`) : age >= 30 ? `age decline at ${age}` : `development stalled at ${age}`);
   add(w.luck, w.luck > 0 ? 'a productive summer of work' : 'an off summer');
   const FOCUS: any = { tp: 'added a reliable three', ins: 'became a much better finisher', ast: 'grew into a playmaker', def: 'became a real defender', ft: 'fixed his free-throw stroke', drb: 'became a strong rebounder', tov: 'tightened up his ball security' };

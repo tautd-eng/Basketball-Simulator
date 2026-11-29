@@ -386,6 +386,7 @@ export function performanceShift(lg: League, Y: number) {
       const b = v > 1e-9 ? Math.min(0, c / v) : 0;   // only what teammates take away
       for (const i of idx) { const a = adj.get(i) ?? new Array(10).fill(0); a[fi] = -MATE_K[fi] * b * (mateOf(lines[i].p, zk) - mx); adj.set(i, a); }
     }
+    const xAdj: number[][] = [];
     for (const i of idx) {
       const x = feats(lines[i].l), sh = shots(lines[i].l);
       const a = adj.get(i); if (a) for (let j = 0; j < x.length; j++) x[j] = Math.max(0, x[j] + a[j]);
@@ -394,6 +395,18 @@ export function performanceShift(lg: League, Y: number) {
         x[0] *= k; x[1] *= k; x[2] *= k;
       }
       val[i] = reg.pred(x);
+      xAdj.push(x);
+    }
+    // what each stat added to or took from his season, against what players of his rating profile (in his group)
+    // usually post – kept for the progression breakdown ("why a poor season")
+    {
+      const zs = idx.map(i => lines[i].p.z), wsG = idx.map(i => ws[i]);
+      const exp = SV_NAMES.map((_, j) => profileFit(zs, xAdj.map(x => x[j]), wsG));
+      idx.forEach((i, n) => {
+        const o = out.get(lines[i].p.id); if (!o) return;
+        const e = exp.map(f => (f ? f(lines[i].p.z) : NaN));
+        (o as any).sv = { x: xAdj[n].map(v => Math.round(v * 10) / 10), e: e.map(v => Math.round(v * 10) / 10), c: xAdj[n].map((v, j) => Number.isFinite(e[j]) ? Math.round(reg.beta[j + 1] * (v - e[j]) * 100) / 100 : 0) };
+      });
     }
     const fg = wls(idx.map(i => xs[i]), idx.map(i => val[i]), idx.map(i => ws[i]));
     const prof = profileFit(idx.map(i => lines[i].p.z), idx.map(i => val[i]), idx.map(i => ws[i]));
@@ -428,7 +441,9 @@ export function performanceShift(lg: League, Y: number) {
     // a reserve's per-36 numbers rest on few minutes: his season counts less (benchW under ROT.min minutes) and by his
     // minutes per game (a step up only from ~15 mpg, in full from ~30) – a hot 400 minutes is not a new player
     const trust = (l.min < ROT.min ? ROT.benchW : 1) * minutesTrust(l.min / Math.max(1, l.gp), gap > 0);
-    const step = PERF.overall * ROT.k * gap * trust * l.min / (l.min + 900);
+    // a season cut short (injury, a late signing) is a small sample: under ~50 games it counts in proportion
+    const gpTrust = Math.min(1, Math.max(0.3, l.gp / 50));
+    const step = PERF.overall * ROT.k * gap * trust * gpTrust * l.min / (l.min + 900);
     if (Math.abs(step) < 1e-3) return;
     const dir = OVR_DIR.map((v, k) => {
       if (step < 0 || TENDENCY.has(k)) return v;
@@ -556,6 +571,7 @@ export function develop(lg: League, rng: Rng) {
       dev.pq = [cur.map(v => Math.round(v * 1000) / 1000), ...(q[0] ? [q[0]] : [])];
     }
     why.flop = flop;
+    if (pf && (pf as any).sv) why.sv = (pf as any).sv;
     const s1 = sh();
     why.perf = s1 - s0;
     (dev as any).pcum = Math.round((((dev as any).pcum ?? 0) * PCUM.fade + (s1 - s0)) * 100) / 100;
