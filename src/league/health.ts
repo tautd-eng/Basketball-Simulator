@@ -804,8 +804,6 @@ export function normalizeLeague(lg: League, S = lg.season, maxStep = Infinity) {
     });
     // pulling down only once the room is used up – and then gently at first
     if (bpmOf(shift) - bpmOf(new Array(NK).fill(0)) < 0) { const g = mayCut ? Math.min(1, excess / 25) : 0; shift = shift.map(x => x * g); }
-    // ...and no lift while the league already has too many 85+ players (it would undo the step down below)
-    if (bpmOf(shift) - bpmOf(new Array(NK).fill(0)) > 0 && (before.n85 ?? 0) > Math.max(15, (real.n85 ?? 30) * CAL.top)) shift = shift.map(() => 0);
     shiftSize = Math.sqrt(shift.reduce((a, x) => a + x * x, 0));
     // who carries the correction: when the league has drifted too strong, mostly the veterans past their peak
     // (careers still peak around 27); when it has drifted too weak, mostly the young and players in their prime
@@ -834,15 +832,6 @@ export function normalizeLeague(lg: League, S = lg.season, maxStep = Infinity) {
     for (const p of players) {
       if (spread > 1 && bpmOf(p.z) >= topB) continue;
       for (let k = 0; k < NK; k++) p.z[k] = mid.mean[k] + (p.z[k] - mid.mean[k]) * spread;
-    }
-  }
-  if (str > 0) {
-    // too many 85+ players (CAL.top times the real league's count): the whole league steps down a little – everybody
-    // the same, so the order stays and only the scale comes back (up to 1 shown point a summer)
-    const p85 = simProfile(lg), t85 = Math.max(15, (real.n85 ?? 30) * CAL.top), n85 = p85.n85 ?? 0;
-    if (n85 > t85) {
-      const cut = Math.min(1, 1.5 * (n85 - t85) / t85) * RAWK / 5.5;
-      for (const p of players) for (let k = 0; k < NK; k++) p.z[k] -= cut * OVR_DIR[k];
     }
   }
   if (str > 0) {
