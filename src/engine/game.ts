@@ -174,7 +174,7 @@ export interface Tactics { pace: number; three: number; crash: number; press: nu
   cover?: 'drop' | 'switch' | 'blitz';  // pick-and-roll coverage (undefined: the coach mixes it)
   dbl?: number;     // -1 never double the star … 1 double him whenever he has it
 }
-interface Side { tid: string; gps: GP[]; on: GP[]; pts: number; q: number[]; home: boolean; paceZ: number; tac: Tactics; minutes?: Record<string, number>; depth?: number; starters?: string[]; mm?: Record<string, string>; caps?: Record<string, number> }
+interface Side { tid: string; gps: GP[]; on: GP[]; pts: number; q: number[]; home: boolean; paceZ: number; tac: Tactics; minutes?: Record<string, number>; depth?: number; starters?: string[]; mm?: Record<string, string>; caps?: Record<string, number>; boost?: string[] }
 
 /** Shot-chart zones (feet on a half court, basket at 25, 5.25): restricted area, the rest of the paint, mid-range
  *  left / centre / right, corner threes left / right, threes above the break left / centre / right. */
@@ -301,7 +301,8 @@ function planMinutes0(side: Side, po = false) {
   const n = Math.min(avail.length, depth);
   avail.sort((a, b) => mq(b) - mq(a));
   const w = avail.map((g, i) => (i < n ? Math.pow(mq(g), alpha) : 0));
-  const T = spread(w, 240, maxMin);
+  const mx = avail.map(g => side.boost?.includes(g.p.id) ? Math.min(po ? C.poMax + 2 : 44, maxMin + 4) : maxMin);   // ++: past the usual ceiling
+  const T = spread(w, 240, mx);
   // positional balance: about two big men and two guards on the floor
   const bigShare = (g: GP) => (g.posNum >= 4 ? 1 : g.posNum >= 3.5 ? 0.5 : 0);
   const smallShare = (g: GP) => (g.posNum <= 2 ? 1 : g.posNum <= 2.5 ? 0.6 : g.posNum <= 3 ? 0.3 : 0);
@@ -309,11 +310,11 @@ function planMinutes0(side: Side, po = false) {
     const have = avail.reduce((a, g, i) => a + T[i] * share(g), 0);
     const need = (share === bigShare ? 66 : 76) - have;   // (about one and a half bigs and guards at all times: a team short of them plays small rather than a scrub 38 minutes)
     if (need <= 0) continue;
-    const idx = avail.map((g, i) => i).filter(i => share(avail[i]) >= 0.5 && T[i] < maxMin);
+    const idx = avail.map((g, i) => i).filter(i => share(avail[i]) >= 0.5 && T[i] < mx[i]);
     if (!idx.length) continue;
     let moved = 0;
     for (const i of idx) {
-      const add = Math.min(maxMin - T[i], need * (w[i] || 0.5 * Math.pow(avail[i].q, alpha)) / idx.reduce((a, j) => a + (w[j] || 0.5 * Math.pow(avail[j].q, alpha)), 0));
+      const add = Math.min(mx[i] - T[i], need * (w[i] || 0.5 * Math.pow(avail[i].q, alpha)) / idx.reduce((a, j) => a + (w[j] || 0.5 * Math.pow(avail[j].q, alpha)), 0));
       T[i] += add; moved += add;
     }
     // take the minutes back from the lowest-ranked players who do not fill the need
@@ -348,15 +349,16 @@ function planMinutes0(side: Side, po = false) {
 }
 
 /** The minutes a coach would plan for these players (the same plan the game starts from). */
-export function planPreview(players: Player[], season: number, o: { minutes?: Record<string, number>; depth?: number; po?: boolean; starters?: string[]; caps?: Record<string, number> } = {}) {
-  const side = { tid: '', gps: players.map(p => prep(p, season)), on: [], pts: 0, q: [], home: true, paceZ: 0, tac: NO_TAC, minutes: o.minutes, depth: o.depth, starters: o.starters, caps: o.caps } as Side;
+export function planPreview(players: Player[], season: number, o: { minutes?: Record<string, number>; depth?: number; po?: boolean; starters?: string[]; caps?: Record<string, number>; boost?: string[] } = {}) {
+  const side = { tid: '', gps: players.map(p => prep(p, season)), on: [], pts: 0, q: [], home: true, paceZ: 0, tac: NO_TAC, minutes: o.minutes, depth: o.depth, starters: o.starters, caps: o.caps, boost: o.boost } as Side;
   planSeason = season;
   planMinutes(side, o.po);
   return Object.fromEntries(side.gps.map(g => [g.p.id, g.target]));
 }
 
-/** split `total` minutes in proportion to w, nobody above maxMin */
-function spread(w: number[], total: number, maxMin = C.maxMin) {
+/** split `total` minutes in proportion to w, nobody above maxMin (one ceiling, or one per player) */
+function spread(w: number[], total: number, maxMin: number | number[] = C.maxMin) {
+  const mxOf = (i: number) => (Array.isArray(maxMin) ? maxMin[i] : maxMin);
   const target = w.map(() => 0);
   const free = w.map(x => x > 0);
   let left = total;
@@ -366,7 +368,7 @@ function spread(w: number[], total: number, maxMin = C.maxMin) {
     let over = 0;
     for (let i = 0; i < w.length; i++) if (free[i]) {
       target[i] = left * w[i] / sw;
-      if (target[i] > maxMin) { over += target[i] - maxMin; target[i] = maxMin; free[i] = false; }
+      if (target[i] > mxOf(i)) { over += target[i] - mxOf(i); target[i] = mxOf(i); free[i] = false; }
     }
     if (over < 0.01) break;
     left = total - target.reduce((a, x, i) => a + (free[i] ? 0 : x), 0);
@@ -427,7 +429,8 @@ type TeamIn = { tid: string; players: Player[]; paceZ: number; tac?: Tactics; mi
   pos?: Record<string, number>;   // the coach's positions: who plays the 1 … 5 (decides matchups and the floor balance)
   starters?: string[];            // the coach's starting five
   mm?: Record<string, string>;    // defensive assignments against this opponent: their player → who guards him
-  caps?: Record<string, number> }; // the user's coach plans nobody past his stamina (his legs' minutes) unless picked for much more
+  caps?: Record<string, number>;   // the user's coach plans nobody past his stamina (his legs' minutes) unless picked for much more
+  boost?: string[] };              // picked for much more (++): may be planned past the usual ceiling (up to 4 more minutes)
 const NO_TAC: Tactics = { pace: 0, three: 0, crash: 0, press: 0 };
 export function simGame(home: TeamIn, away: TeamIn, o: GameOpts) {
   const g = gameGen(home, away, o);
@@ -442,7 +445,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   const ctl = o.ctl;
   const mk = (t: typeof home, isHome: boolean): Side => ({
     tid: t.tid, gps: t.players.map(p => { const g = prep(p, season); if (t.pos?.[p.id]) g.posNum = t.pos[p.id]; return g; }), on: [], pts: 0, q: [], home: isHome, paceZ: t.paceZ, tac: t.tac ?? NO_TAC, minutes: t.minutes, depth: t.depth,
-    starters: t.starters?.filter(Boolean), mm: t.mm, caps: t.caps,
+    starters: t.starters?.filter(Boolean), mm: t.mm, caps: t.caps, boost: t.boost,
   });
   const H = mk(home, true), A = mk(away, false);
   const E = getEraCal(season);

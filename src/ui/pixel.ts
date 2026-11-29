@@ -93,7 +93,7 @@ interface PSprite {
 interface Fly { x0: number; d0: number; z0: number; x1: number; d1: number; z1: number; peak: number; t: number; dur: number; to?: string; done?: () => void; bounce?: boolean }
 interface Ball { x: number; d: number; z: number; holder: string | null; fly: Fly | null }
 interface Key { at: number; fn: () => void; done?: boolean }
-interface Floater { text: string; color: string; t: number; dur: number; big: boolean; at?: { x: number; d: number; z: number } }
+interface Floater { text: string; color: string; t: number; dur: number; big: boolean; at?: { x: number; d: number; z: number }; pid?: string }
 interface Mark { x: number; d: number; made: boolean; side: Side; t: number; three: boolean }
 type Add = (at: number, fn: () => void) => void;
 interface How { how: 'inbound' | 'rebound' | 'orb' | 'steal' | 'side' | 'period' | 'tip'; pid?: string | null; back?: boolean }
@@ -432,12 +432,42 @@ export class PixelCourt {
 
   // ------------------------------------------------------------ helpers
   pidOf(e: PbpEv, k: string) { return e.d?.find(x => x[1] === k)?.[0] ?? null; }
-  private say(text: string, color = '#ffffff', big = true, dur = 1.1, at?: { x: number; d: number; z: number }) { if (!this.ff) this.floaters.push({ text, color, t: 0, dur, big, at }); }
+  private say(text: string, color = '#ffffff', big = true, dur = 1.1, at?: { x: number; d: number; z: number }, pid?: string) {
+    if (this.ff) return;
+    // the same call twice at once (a second 'FOUL' over the same man) shows once; at most four calls on the screen
+    if (this.floaters.some(f => f.text === text && f.pid === pid && f.t < 0.5)) return;
+    this.floaters.push({ text, color, t: 0, dur, big, at, pid });
+    if (this.floaters.length > 4) this.floaters.shift();
+  }
+  /**
+   * Where each floating call goes on screen: a call about a player follows him (it does not stay behind where he
+   * was), and calls that would overlap are stacked above one another instead of printed on top of each other.
+   * proj gives the screen spot for a court point; lift is how far above a player's spot the text starts.
+   */
+  private placeFloaters(proj: (x: number, d: number, z: number) => { x: number; y: number }, lift: number, rise: number, minX: number, maxX: number, minY: number, lineH: number, head?: (p: PSprite) => { x: number; y: number }) {
+    const out: { f: Floater; x: number; y: number; alpha: number }[] = [];
+    for (const f of this.floaters) {
+      const u = f.t / f.dur, alpha = 1 - Math.max(0, u - 0.7) / 0.3;
+      if (!f.at) continue;
+      const p = f.pid ? this.players.get(f.pid) : null;
+      const q = p && !p.leaving ? (head ? head(p) : proj(p.x, p.d, f.at.z)) : proj(f.at.x, f.at.d, f.at.z);
+      let x = Math.max(minX, Math.min(maxX, q.x)), y = Math.max(minY, q.y - lift - u * rise);
+      // stack: move up past any call already placed nearby
+      for (let it = 0; it < 6; it++) {
+        const hit = out.find(o => Math.abs(o.x - x) < 34 && Math.abs(o.y - y) < lineH);
+        if (!hit) break;
+        y = hit.y - lineH;
+      }
+      if (y < minY) y = minY;
+      out.push({ f, x, y, alpha });
+    }
+    return out;
+  }
   private sayAt(pid: string | null, text: string, color: string, dur = 1.1) {
     const p = pid ? this.players.get(pid) : null;
     // the moves are called out for the men who make them their game: always for a star, now and then for a role player
     if (pid && MOVES.has(text)) { const ov = this.o.looks?.[pid]?.ovr ?? 75; if (hash01(pid + text + Math.floor(this.v * 10)) > (ov >= 85 ? 1 : ov >= 79 ? 0.6 : 0.15)) return; }
-    this.say(text, color, false, dur, p ? { x: p.x, d: p.d, z: 22 } : undefined);
+    this.say(text, color, false, dur, p ? { x: p.x, d: p.d, z: 22 } : undefined, p ? p.pid : undefined);
   }
   private setCaption(e: PbpEv, k = -1) {
     const txt = e.txt.replace('{h}', this.o.home.abbr).replace('{a}', this.o.away.abbr);
@@ -2467,6 +2497,7 @@ export class PixelCourt {
       if (fouler && fouler !== this.blkPid) {
         add(Math.max(0, release - 0.9), () => { const f = this.P(fouler); if (f && actor) { f.beh = { k: 'mark', pid: actor, dist: 0.9 }; f.spd = SPRINT; f.stun = 0; } });
         add(Math.max(0, release - 0.12), () => { const f = this.P(fouler), a = A(); if (f && a) { this.setPose(f, hyp(f.x - a.x, f.d - a.d) < 3.5 ? 'swipe' : 'contest', 0.5); if (hyp(f.x - a.x, f.d - a.d) < 3) this.jump(f, 1.6, 0.45, 'block'); } });
+        add(release + 0.05, () => this.sayAt(fouler, 'FOUL', '#ffd34d', 1.2));   // the whistle on the man who made the contact
       }
     }
     // whatever the play, the shooter gets to his spot in time: the shot comes from where the play-by-play says
@@ -2816,7 +2847,7 @@ export class PixelCourt {
           this.setPose(A(), sig ?? (three && (star > 0 || r() < 0.15 + 0.6 * this.sk(actor, 'shoot') ** 2) ? 'goggles' : 'celebrate'), sig ? 1.7 : 1.4);
           if (lateClose) this.cheer = 2;
         }
-        if (andOne) { this.say('AND ONE!', '#ffd34d', false, 1.4, { x: S.x, d: S.d, z: 24 }); const a = A(); if (a) { this.setPose(a, 'stumble', 0.45); a.next = [r() < 0.6 ? 'flex' : 'celebrate', 1.0]; } const df = DA(); if (df) this.setPose(df, 'block', 0.4); }
+        if (andOne) { this.say('AND ONE!', '#ffd34d', false, 1.4, { x: S.x, d: S.d, z: 24 }, actor ?? undefined); const a = A(); if (a) { this.setPose(a, 'stumble', 0.45); a.next = [r() < 0.6 ? 'flex' : 'celebrate', 1.0]; } const df = DA(); if (df) this.setPose(df, 'block', 0.4); }
         // the scorers jog back on defence
         const back = other(off);
         for (const p of this.on(off)) if (p.pid !== actor || !andOne) { const tx = this.basket(back).x - this.dir(back) * (10 + r() * 14); this.go(p, tx, 12 + r() * 26, Math.abs(tx - p.x) > 45 ? RUN : JOG); }
@@ -2973,6 +3004,16 @@ export class PixelCourt {
       if (out) add(Math.max(0, L - 1.4), () => { const d = this.defOf(out.pid); if (d) { d.beh = { k: 'mark', pid: out.pid, dist: 1.2 }; this.setPose(d, 'contest', 1.4); } });
       if (out) add(Math.max(0, L - 0.9), () => { const o = this.P(out.pid); if (o) { this.go(o, o.x + s * 1.5, o.d, WALK); this.setPose(o, 'gather', 0.5); } });
     }
+    if (v === 'pick' && stl) {
+      // he lurks: a beat before the pass he cheats toward the lane between the ball and his man, so he can get there in time
+      add(Math.max(T(0), L - 1.25), () => {
+        const st = this.P(stl), a = A(); if (!st || !a || !tgt) return;
+        const lx = tgt.x - a.x, ld = tgt.d - a.d, ll = lx * lx + ld * ld || 1;
+        const u = Math.max(0.35, Math.min(0.9, ((st.x - a.x) * lx + (st.d - a.d) * ld) / ll));
+        const px = a.x + lx * u, pd = a.d + ld * u;
+        this.go(st, st.x + (px - st.x) * 0.7, st.d + (pd - st.d) * 0.7, RUN); st.beh = { k: 'spot' };
+      });
+    }
     if (v === 'pick' || v === 'bad') {
       add(T(0), () => { this.label = pid ? { pid, t: 2 } : null; const st = this.P(stl); if (st && tgt) { const a = A(); if (a) this.go(st, (a.x + tgt.x) / 2 + s * 2.5, (a.d + tgt.d) / 2, JOG); this.label2 = { pid: st.pid, t: 2 }; } });
       add(L - 0.5, () => {
@@ -2983,9 +3024,12 @@ export class PixelCourt {
           // he jumps the lane where it passes closest to him (he was guarding the receiver, a step off toward the ball)
           const bp = this.ballPos(), lx = tgt.x - bp.x, ld = tgt.d - bp.d, ll = lx * lx + ld * ld || 1;
           const u = Math.max(0.35, Math.min(0.9, ((st.x - bp.x) * lx + (st.d - bp.d) * ld) / ll));
-          const ix = bp.x + lx * u, id = bp.d + ld * u, fl = Math.max(0.3, Math.min(0.6, 0.12 + Math.sqrt(ll) * u / 45));
+          const ix = bp.x + lx * u, id = bp.d + ld * u;
+          // the ball and the thief get there together: a long dive means a slower, lofted pass (it is why he can read it)
+          const reach = hyp(st.x - ix, st.d - id) / (SPRINT * 1.2);
+          const fl = Math.max(0.3, Math.min(0.62, Math.max(0.12 + Math.sqrt(ll) * u / 45, reach + 0.05)));
           this.go(st, ix, id, SPRINT * 1.2); st.beh = { k: 'spot' };
-          this.flyBall(ix, id, 4.2, 4.8, fl, () => { const q = this.P(stl); if (q && hyp(q.x - ix, q.d - id) < 4.5) this.give(stl); }, stl ?? undefined); if (this.sk(stl, 'stl') >= 0.78) { this.setPose(st, 'swipe', 0.45); if (this.traits(stl).ath >= 0.75) st.ghost = this.v + 0.7; } }   // a great thief dives into the lane
+          this.flyBall(ix, id, 4.2, 4.8, fl, () => { const q = this.P(stl); if (q) { q.x = q.x + (ix - q.x) * 0.6; q.d = q.d + (id - q.d) * 0.6; this.give(stl); } }, stl ?? undefined); if (this.sk(stl, 'stl') >= 0.78) { this.setPose(st, 'swipe', 0.45); if (this.traits(stl).ath >= 0.75) st.ghost = this.v + 0.7; } }   // a great thief dives into the lane
         else { const outD = tgt.d < 25 ? -5 : WID + 5; this.flyBall(tgt.x - s * 5, outD, 3, 9, 0.55); this.jump(tgt, 1.8, 0.5, 'reb'); }
       });
     }
@@ -3246,12 +3290,8 @@ export class PixelCourt {
       if (p) this.text(surname(this.o.names[p.pid] ?? ''), this.proj(p.x, p.d).x, this.proj(p.x, p.d).y + 5, '#ffb0b0', 6, true);
     }
     // floaters: anchored ones rise above their spot, the rest in the middle of the court
-    for (const f of this.floaters) {
-      const u = f.t / f.dur;
-      const alpha = 1 - Math.max(0, u - 0.7) / 0.3;
-      if (f.at) { const q = this.proj(f.at.x, f.at.d, f.at.z); this.text(f.text, Math.max(this.camX + 18, Math.min(this.camX + VW / this.z - 18, q.x)), Math.max(this.camY + 24, q.y - u * 8), f.color, f.big ? 13 : 9, true, alpha); }
-      else this.text(f.text, VW / 2, (f.big ? 80 : 92) - u * 10, f.color, f.big ? 16 : 8, true, alpha, true);
-    }
+    for (const o of this.placeFloaters((x, d, z) => this.proj(x, d, z), 0, 8, this.camX + 18, this.camX + VW / this.z - 30, this.camY + 24, 9)) this.text(o.f.text, o.x, o.y, o.f.color, o.f.big ? 13 : 9, true, o.alpha);
+    for (const f of this.floaters) if (!f.at) { const u = f.t / f.dur; this.text(f.text, VW / 2, (f.big ? 80 : 92) - u * 10, f.color, f.big ? 16 : 8, true, 1 - Math.max(0, u - 0.7) / 0.3, true); }
     this.drawCaption();
     this.drawShotClock();
     this.drawReplay(time);
@@ -3507,11 +3547,8 @@ export class PixelCourt {
     // labels
     if (this.label && !(this.ball.holder === this.label.pid && !this.ball.fly)) { const p = this.players.get(this.label.pid); if (p) { const q = this.proj(p.x, p.d, p.z); this.text(surname(this.o.names[p.pid] ?? ''), q.x, q.y - TW * 1.22, '#ffffff', 7, true); } }
     // floaters
-    for (const f of this.floaters) {
-      const u = f.t / f.dur, alpha = 1 - Math.max(0, u - 0.7) / 0.3;
-      if (f.at) { const q = this.proj(f.at.x, f.at.d, f.at.z); this.text(f.text, Math.max(this.camX + 18, Math.min(this.camX + VW / this.z - 18, q.x)), Math.max(this.camY + 24, q.y - TW * 1.2 - u * 8), f.color, f.big ? 12 : 7, true, alpha); }
-      else this.text(f.text, VW / 2, (f.big ? 80 : 92) - u * 10, f.color, f.big ? 16 : 8, true, alpha, true);
-    }
+    for (const o of this.placeFloaters((x, d, z) => this.proj(x, d, z), TW * 1.2, 8, this.camX + 18, this.camX + VW / this.z - 30, this.camY + 24, 8)) this.text(o.f.text, o.x, o.y, o.f.color, o.f.big ? 12 : 7, true, o.alpha);
+    for (const f of this.floaters) if (!f.at) { const u = f.t / f.dur; this.text(f.text, VW / 2, (f.big ? 80 : 92) - u * 10, f.color, f.big ? 16 : 8, true, 1 - Math.max(0, u - 0.7) / 0.3, true); }
     ctx.setTransform(S * this.R, 0, 0, S * this.R, 0, 0);
     this.drawCaption();
     this.drawShotClock();
@@ -3788,7 +3825,7 @@ export class PixelCourt {
   /** At the final buzzer: the final score and the player of the game. */
   private drawFinal(font: (w: string, px: number) => string) {
     if (!this.tl || this.v < this.tl.end - 0.05 || this.replaying) return false;
-    const items = this.tl.items, e = items[items.length - 1]?.e; if (!e) return false;
+    const items = this.tl.items, e = items[items.length - 1]?.e; if (!e || e.k !== 'end') return false;   // (a live game: the end of what is played so far is not the final buzzer)
     const g = this.ctx, W = VW * S, cw = 440, ch = 170, x = (W - cw) / 2, y = 52;
     // player of the game by game score
     const tot: Record<string, Record<string, number>> = {};
@@ -4263,11 +4300,8 @@ export class PixelCourt {
     }
     if (this.label) { const p = this.players.get(this.label.pid); if (p) { const t = topOf(p); this.text(surname(this.o.names[p.pid] ?? ''), t.x, t.y - 5, '#ffffff', 6, true); } }
     if (this.label2 && this.label2.pid !== this.label?.pid) { const p = this.players.get(this.label2.pid); if (p) { const q = this.proj(p.x, p.d); this.text(surname(this.o.names[p.pid] ?? ''), q.x, q.y + 4, '#ffb0b0', 5, true); } }
-    for (const f of this.floaters) {
-      const u = f.t / f.dur, alpha = 1 - Math.max(0, u - 0.7) / 0.3;
-      if (f.at) { const q = this.proj(f.at.x, f.at.d, f.at.z); this.text(f.text, Math.max(this.camX + 22, Math.min(this.camX + VW / this.z - 22, q.x)), Math.max(this.camY + 22, q.y - 6 - u * 6), f.color, f.big ? 11 : 7, true, alpha); }
-      else this.text(f.text, VW / 2, (f.big ? 70 : 84) - u * 10, f.color, f.big ? 16 : 8, true, alpha, true);
-    }
+    for (const o of this.placeFloaters((x, d, z) => this.proj(x, d, Math.min(z, 9)), 6, 6, this.camX + 22, this.camX + VW / this.z - 30, this.camY + 22, 8, p => { const t = topOf(p); return { x: t.x, y: t.y - 4 }; })) this.text(o.f.text, o.x, o.y, o.f.color, o.f.big ? 11 : 7, true, o.alpha);
+    for (const f of this.floaters) if (!f.at) { const u = f.t / f.dur; this.text(f.text, VW / 2, (f.big ? 70 : 84) - u * 10, f.color, f.big ? 16 : 8, true, 1 - Math.max(0, u - 0.7) / 0.3, true); }
   }
 
   // ---------------------------------------------------------------- broadcast look
