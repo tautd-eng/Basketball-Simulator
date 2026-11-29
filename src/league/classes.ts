@@ -101,7 +101,10 @@ export const cloneBase = (pid: string) => pid.split('~')[0];
 /** Copies share the original's historical record (career, draft, looks). */
 export function registerClone(id: string, name?: string) {
   const b = cloneBase(id);
-  if (b !== id && H.players[b] && (!H.players[id] || (name && H.players[id].n !== name))) (H.players as any)[id] = name ? { ...H.players[b], n: name, hof: false } : H.players[b];
+  // not enumerable: code that walks the real history (a new league's opening rosters, calibration) must never see copies,
+  // or a league started after opening one with copies gets every copied player twice
+  if (b !== id && H.players[b] && (!H.players[id] || (name && H.players[id].n !== name)))
+    Object.defineProperty(H.players, id, { value: name ? { ...H.players[b], n: name, hof: false } : H.players[b], enumerable: false, configurable: true, writable: true });
 }
 export function registerClones(lg: League) {
   const nm = lg.fakeNames ?? {};

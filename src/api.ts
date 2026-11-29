@@ -1,6 +1,6 @@
 // Thin control layer between the UI and the league: advancing time in chunks
 // (so the page stays responsive) and saving to the browser.
-import { cleanRosters } from './roster';
+import { cleanRosters, removeStrayCopies } from './roster';
 import { athOf, staOf } from './athletic';
 import { League } from './types';
 import { bioOf } from './players';
@@ -216,6 +216,7 @@ function migrate(lg: League) {
   }
   // lower hard caps are gone (they left no room to keep your own players): such leagues move to 150%
   if (lg.settings && typeof (lg.settings as any).hardCap === 'number' && (lg.settings as any).hardCap < 1.5) delete (lg.settings as any).hardCap;
+  removeStrayCopies(lg); // older saves: copies of real players on the opening rosters
   expireAiOffers(lg); // offers left open past the trade deadline by older versions
   checkRosters(lg); // older saves: duplicate names, players on two rosters
   // older saves: the opening contracts marked every player as on his first (rookie) deal

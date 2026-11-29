@@ -76,6 +76,7 @@ export function newLeague(destiny: number, seed: number, settings: Settings = { 
   }
   else {
     for (const [pid, hp] of Object.entries(H.players)) {
+      if (pid.includes('~')) continue; // copies of real players are never part of a real roster
       const row = hp.s.find(r => r[0] === season);
       if (row && lg.teams[row[1]]) (rosters[row[1]] ??= []).push(pid);
     }
@@ -98,7 +99,7 @@ export function newLeague(destiny: number, seed: number, settings: Settings = { 
   }
   if (season > 1980) {
     for (const [pid, hp] of Object.entries(H.players)) {
-      if (lg.players[pid] || !hp.s.length) continue;
+      if (lg.players[pid] || !hp.s.length || pid.includes('~')) continue;
       const first = hp.s[0][0], last = hp.s[hp.s.length - 1][0];
       if (future) {
         // played last season but is on nobody's opening roster: a free agent
