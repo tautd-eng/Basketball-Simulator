@@ -741,6 +741,9 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       let first = true;
       let possEnded = false;
       while (!possEnded) {
+        // an offensive rebound is a new situation late in a game: the trailing side decides again (foul now that the
+        // clock is short, rather than watch them dribble it out), and the offence again whether to milk it
+        if (!first && period >= 4 && rem <= 60) aiCalls(off, def, period, rem);
         // possession length: most shots come mid-clock, few with the clock nearly gone
         let dur = first ? T0 * (0.3 + 0.6 * (rng.next() + rng.next())) : T0 * (0.25 + 0.5 * rng.next());
         // after an offensive rebound the shot clock resets – unless the shot was blocked and never hit the rim
