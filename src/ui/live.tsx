@@ -151,7 +151,6 @@ export function LiveGame({ lg, data, close, openPlayer, hold }: any) {
         {view !== 'chart' && (
           <div className="live-stage" ref={stage}>
             <CourtCanvas mode={view} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos} events={pbp} v={v} replays={replays} toon={toon} />
-            {view !== 'chart' && <FloorCorners top={view === 'arena'} on={box.on} st={box.st} names={maps.names} nums={nums} teams={{ h: { abbr: home.abbr, color: colorsOf(home.tid, home.abbr)[0] }, a: { abbr: away.abbr, color: colorsOf(away.tid, away.abbr)[0] } }} />}
             <button className="stage-full" title="Full screen" aria-label="Full screen" onClick={() => { const el: any = stage.current; try { if (document.fullscreenElement) document.exitFullscreen(); else el?.requestFullscreen?.(); } catch { /* not available */ } }}>⛶</button>
           </div>
         )}
@@ -202,7 +201,7 @@ export function LiveGame({ lg, data, close, openPlayer, hold }: any) {
 }
 
 /** The ten men on the floor right now, by team: name and overall first, then his game so far (minutes, points, rebounds, assists, fouls). */
-function OnFloor({ teams, on, st, names, nums, pl, openPlayer }: any) {
+export function OnFloor({ teams, on, st, names, nums, pl, openPlayer }: any) {
   // point guard to centre by where each really plays (Basketball-Reference positions; the shorter man first if two share it)
   const slotKey = (pid: string) => { const p = pl(pid); return p ? natural(p) * 10 + ((nums[pid]?.ht ?? 78) - 78) / 10 : 30; };
   return (

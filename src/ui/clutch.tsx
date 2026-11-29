@@ -3,8 +3,9 @@
 // user coaching one team (play calls, isolation, defence, substitutions, timeouts).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clutchStep, clutchAuto, seriesText } from '../league/league';
-import { CourtCanvas, BoxPair, rosterMaps, fmtTxt, mmss, periodName, FloorCorners, statsAt, onAt, looksFor } from './court';
+import { CourtCanvas, BoxPair, rosterMaps, fmtTxt, mmss, periodName, statsAt, onAt, looksFor } from './court';
 import { colorsOf } from './art';
+import { OnFloor } from './live';
 import { colorsOf } from './art';
 import { ShotChart } from './recap';
 
@@ -154,9 +155,9 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   const recOf = (t: any) => lg.phase === 'regular' ? `${t.w}–${t.l}` : '';
   const serLine = ser ? `Game ${ser.hw + ser.lw + 1} · ${seriesText(lg, ser)}` : pin ? 'Play-in' : '';
   // the ten on the floor for the corners (court view): stats as of the play being shown
-  const nums = useMemo(() => { const l = looksFor(maps.names); const o: any = {}; for (const k in l) o[k] = { num: l[k].num }; return o; }, [maps]);
+  const nums = useMemo(() => { const l = looksFor(maps.names); const o: any = {}; for (const k in l) o[k] = { num: l[k].num, ovr: l[k].ovr ?? 0, ht: l[k].ht ?? 78 }; return o; }, [maps]);
   const corners = (() => {
-    if (!st || mode === 'chart') return null;
+    if (!st) return null;
     const cur: Record<string, any> = {};
     for (const p of [...st.h, ...st.a]) cur[p.pid] = p.st;
     const fb = { h: st.h.filter((p: any) => p.on).map((p: any) => p.pid), a: st.a.filter((p: any) => p.on).map((p: any) => p.pid) };
@@ -179,7 +180,6 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
         <div className="clutch-stage">
           {mode === 'chart' ? <ShotChart shown={log.slice(0, shownUpto)} names={maps.names} sides={maps.sides} abbr={{ h: home.abbr, a: away.abbr }} done={!!final && stage === 'final'} /> : <CourtCanvas key={courtKey} mode={mode} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos}
             events={log} upto={upto} speed={speed} onIdle={() => idleRef.current()} onShown={(n: number) => setShownN(n)} />}
-          {corners && <FloorCorners top={mode === 'arena'} on={corners.on} st={corners.st} names={maps.names} nums={nums} teams={{ h: { abbr: home.abbr, color: colorsOf(home.tid, home.abbr)[0] }, a: { abbr: away.abbr, color: colorsOf(away.tid, away.abbr)[0] } }} />}
           {mode === 'chart' && <ChartPump upto={upto} shown={shownN} speed={speed} onShown={setShownN} onIdle={() => idleRef.current()} />}
           {stage === 'intro' && (
             <div className="stage-card">
@@ -204,6 +204,10 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
             </div>
           )}
         </div>
+        {corners && stage !== 'final' && <OnFloor teams={[
+          { side: 'a' as const, abbr: away.abbr, color: colorsOf(away.tid, away.abbr)[0] },
+          { side: 'h' as const, abbr: home.abbr, color: colorsOf(home.tid, home.abbr)[0] },
+        ]} on={corners.on} st={corners.st} names={maps.names} nums={nums} pl={(pid: string) => lg.players[pid]} openPlayer={openPlayer} />}
 
         {stage === 'play' && spect && (
           <div className="coach"><div className="coach-main"><div className="def-row">
