@@ -42,7 +42,7 @@ import { createRoot } from 'react-dom/client';
 import { loadHistory, H, RATING_LABELS, shownOvr as ovrOf, shownFromRaw, shownFromBpm, ratingOf, seasonInfo, bpmOf, LAST_SEASON, attrOf } from '../data';
 import { setEraCal } from '../engine/game';
 import { teamChem } from '../league/chemistry';
-import { NewsToasts, NewsBell, NewsPanel, POP_LEVELS, newsPopLevel, setNewsPopLevel } from './newsfeed';
+import { NewsToasts, NewsBell, NewsPanel, POP_LEVELS, newsPopLevel, setNewsPopLevel, useNewsEvent } from './newsfeed';
 import { newLeague, standings, playoffFormat, realChampion, simDayWatching, commitWatched, watchableToday, playedToday, seasonGames, applySettings, startClutch, finishClutch, todayIndex, awaitingPlayoffs } from '../league/league';
 import { AwardsStep } from './awardsstep';
 import { TeamMgmt } from './mgmt';
@@ -338,6 +338,7 @@ function App() {
 
   const [more, setMore] = useState(false);
   const [showNews, setShowNews] = useState(false);
+  const newsEv = useNewsEvent(lg, openGame);
   const [tradeSeed, setTradeSeed] = useState<{ pid: string; n: number } | null>(null);
   if (!ready) return <div className="loading">Loading league…</div>;
   const switchTo = async (id: string, host = false) => {
@@ -403,8 +404,9 @@ function App() {
         <NewsBell lg={lg} onClick={() => setShowNews(true)} />
         <Controls lg={lg} busy={busy} run={run} stop={() => (stop.current = true)} saved={saved} />
       </header>
-      <NewsToasts lg={lg} hidden={showNews} openPanel={() => setShowNews(true)} />
-      {showNews && <NewsPanel lg={lg} close={() => { setShowNews(false); bump(); }} />}
+      <NewsToasts lg={lg} hidden={showNews} openPanel={() => setShowNews(true)} openEvent={(it: any) => newsEv.openEvent(it)} />
+      {showNews && <NewsPanel lg={lg} close={() => { setShowNews(false); bump(); }} openEvent={(it: any) => { if (it.d?.gid != null && lg.recent?.some((r: any) => r.id === it.d.gid)) setShowNews(false); newsEv.openEvent(it); }} />}
+      {newsEv.view}
       {octx && <OnlineBar lg={lg} openPanel={() => setShowOnline(true)} onLeave={() => { setSlot(newSlotId()); toMenu(); }} />}
       <nav className="tabs" aria-label="Sections">
         <div className="side-brand"><span className="ball" aria-hidden="true"></span><span>Basketball<br />Simulator</span></div>

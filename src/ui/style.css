@@ -1411,3 +1411,21 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
   .nf-toasts { right: 12px; left: 12px; width: auto; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
   .nf-bell .tl { display: none; }
 }
+/* a story's own view */
+.ev-dialog { width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 40px); overflow-y: auto; }
+.ev-title { margin: 4px 0 12px; }
+.ev-trade { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 640px) { .ev-trade { grid-template-columns: 1fr; } }
+.ev-side h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.ev-prow { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.ev-prow small { display: block; line-height: 1.35; }
+.ev-pick { padding: 6px 0; border-bottom: 1px solid var(--line); color: var(--muted); }
+.ev-power { width: 100%; border-collapse: collapse; }
+.ev-power td, .ev-power th { padding: 4px 8px; text-align: right; border-bottom: 1px solid var(--line); }
+.ev-power .l { text-align: left; }
+.ev-power td.l { display: flex; align-items: center; gap: 6px; }
+.ev-power tr.me td { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.ev-inj, .ev-champ { display: flex; gap: 16px; align-items: flex-start; }
+.ev-inj h3, .ev-champ h3 { margin: 0 0 6px; }
+.ev-inj p, .ev-champ p { margin: 4px 0; }
+.ev-list { display: flex; flex-direction: column; }

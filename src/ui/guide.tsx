@@ -157,6 +157,7 @@ export function Guide({ onBack }: any) {
       </Sec>
 
       <Sec id="news" title="League news" open={all}>
+        <p>Click a story to open it: a big night or a streak opens the box score, a trade shows both sides (OVR, age, contract, how each has played since), power rankings the full table of 30 with who moved, an injury how he and his team are doing now. Names inside a story open the player or team.</p>
         <p>The <b>News</b> button at the top collects the league's stories: trades (the better the player, the bigger the story), injuries to stars, power rankings once a month, big nights (50 points, 20 assists, 25 rebounds, quadruple-doubles), winning streaks from 10 games, star signings, trade requests, the MVP, the champions, the No. 1 pick and the retirements of stars. Each comes with the player's face or the team's logo – click it to open him or the team.</p>
         <p>New stories also <b>pop up</b> in the corner. Choose how many under the news panel or in Preferences: Off, Headlines, Important (the default) or Everything. Your own team's stories pop up a level earlier; after a long sim only the three biggest pop up and the rest wait in the panel.</p>
       </Sec>

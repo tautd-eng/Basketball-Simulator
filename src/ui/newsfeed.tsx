@@ -3,7 +3,10 @@
 // signings, awards) as cards with a face or a logo. Pop-ups can be turned off or limited to the bigger stories.
 import { useEffect, useRef, useState } from 'react';
 import { PFace, TLogo } from './art';
-import { Linkify, nav } from './nav';
+import { Linkify, nav, PL, TL } from './nav';
+import { describeAssets } from '../ai/trades';
+import { shownOvr } from '../data';
+import { posLabel } from './positions';
 
 type Lvl = 0 | 1 | 2 | 3;
 let popLvl: Lvl = (() => { try { const v = localStorage.getItem('newsPop'); return v == null ? 2 : (+v as Lvl); } catch { return 2; } })();
@@ -31,10 +34,13 @@ function Pic({ lg, it, size }: any) {
   if (it.tid) return <span className="nf-pic"><TLogo lg={lg} tid={it.tid} size={size} /></span>;
   return <span className="nf-pic" />;
 }
-const open = (it: any) => { if (it.pid) nav.player(it.pid); else if (it.tid) nav.team(it.tid); };
+const openProfile = (it: any) => { if (it.pid) nav.player(it.pid); else if (it.tid) nav.team(it.tid); };
+/** What a story opens: its game, the trade, the rankings, the injury … (stories about one player open him). */
+export const hasEvent = (it: any) => ['trade', 'power', 'injury', 'game', 'streak', 'award', 'champ'].includes(it.k);
 
 /** One story: picture, kind, title (opens the player or team), text with names linked. */
-function Card({ lg, it, size = 44, onClose }: any) {
+function Card({ lg, it, size = 44, onClose, onOpen }: any) {
+  const open = (x: any) => (onOpen && hasEvent(x) ? onOpen(x) : openProfile(x));
   return (
     <div className={`nf-card k-${it.k} l${it.lvl}`}>
       <button type="button" className="nf-picbtn" onClick={() => { open(it); onClose?.(); }} aria-label="Open">{<Pic lg={lg} it={it} size={size} />}</button>
@@ -49,7 +55,7 @@ function Card({ lg, it, size = 44, onClose }: any) {
 }
 
 /** Pop-ups for stories that arrived since the last look (at most three at once; the rest wait or fold into “more”). */
-export function NewsToasts({ lg, openPanel, hidden }: any) {
+export function NewsToasts({ lg, openPanel, hidden, openEvent }: any) {
   const [shown, setShown] = useState<any[]>([]);
   const [more, setMore] = useState(0);
   const timers = useRef<Record<number, any>>({});
@@ -79,7 +85,7 @@ export function NewsToasts({ lg, openPanel, hidden }: any) {
   if (hidden || (!shown.length && !more)) return null;
   return (
     <div className="nf-toasts" role="status" aria-live="polite">
-      {shown.map(it => <Card key={it.id} lg={lg} it={it} onClose={() => setShown(s => s.filter(x => x.id !== it.id))} />)}
+      {shown.map(it => <Card key={it.id} lg={lg} it={it} onOpen={openEvent} onClose={() => setShown(s => s.filter(x => x.id !== it.id))} />)}
       {more > 0 && <button type="button" className="nf-more" onClick={() => { setMore(0); openPanel(); }}>+{more} more {more === 1 ? 'story' : 'stories'} – open the news</button>}
     </div>
   );
@@ -107,7 +113,7 @@ const FILTERS: [string, string, (it: any) => boolean][] = [
 ];
 
 /** The news panel: every story, newest first, with filters and the pop-up setting. */
-export function NewsPanel({ lg, close }: any) {
+export function NewsPanel({ lg, close, openEvent }: any) {
   const [flt, setFlt] = useState('all');
   const [minL, setMinL] = useState(1);
   const [lvl, setLvl] = useState(newsPopLevel());
@@ -128,7 +134,7 @@ export function NewsPanel({ lg, close }: any) {
           <div className="seg">{([[1, 'All stories'], [2, 'Important'], [3, 'Headlines']] as const).map(([k, l]) => <button key={k} className={minL === k ? 'on' : ''} onClick={() => setMinL(k)}>{l}</button>)}</div>
         </div>
         <div className="nf-list">
-          {items.slice(0, n).map(it => <Card key={it.id} lg={lg} it={it} size={40} onClose={undefined} />)}
+          {items.slice(0, n).map(it => <Card key={it.id} lg={lg} it={it} size={40} onOpen={openEvent} />)}
           {!items.length && <p className="note">No stories yet – they come as the season is played: trades, injuries to stars, power rankings each month, big games and streaks.</p>}
           {items.length > n && <button type="button" className="ghost small" onClick={() => setN(n + 60)}>Show more</button>}
         </div>
@@ -136,6 +142,139 @@ export function NewsPanel({ lg, close }: any) {
           <span>Pop-ups:</span>
           <div className="seg">{POP_LEVELS.map(([k, l, d]) => <button key={k} title={d} className={lvl === k ? 'on' : ''} onClick={() => { setNewsPopLevel(k); setLvl(k); }}>{l}</button>)}</div>
           <small className="dim">{POP_LEVELS.find(x => x[0] === lvl)?.[2]}</small>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the story's own view
+const pg = (c: any, k: string) => (c?.gp ? (k === 'reb' ? (c.orb + c.drb) / c.gp : c[k] / c.gp).toFixed(1) : '–');
+const sal = (p: any) => p?.contract ? `${(p.contract.sal * 100).toFixed(1)}% of the cap through ${p.contract.exp}` : 'no contract';
+const arrow = (d: number) => d > 0 ? <span className="pos">▲{d}</span> : d < 0 ? <span className="neg">▼{-d}</span> : <span className="dim">–</span>;
+
+function PRow({ lg, pid, note }: any) {
+  const p = lg.players[pid]; if (!p) return null;
+  return (
+    <div className="ev-prow">
+      <PFace lg={lg} p={p} size={40} />
+      <div>
+        <div><PL pid={pid}>{p.name}</PL> <span className="dim">{posLabel(p)}</span></div>
+        <small className="dim">{note}</small>
+      </div>
+    </div>
+  );
+}
+
+function TradeView({ lg, it }: any) {
+  const rec = (it.d?.ti != null && lg.trades?.[it.d.ti]?.desc === it.text ? lg.trades[it.d.ti] : null) ?? (lg.trades ?? []).find((t: any) => t.desc === it.text);
+  if (!rec) return <p className="note"><Linkify text={it.text} /></p>;
+  const side = (tid: string, xs: any[]) => (
+    <div className="ev-side">
+      <h3><TLogo lg={lg} tid={tid} size={28} /> <TL tid={tid} /> get</h3>
+      {xs.map((x: any, i: number) => {
+        if (!x.pid) return <div key={i} className="ev-pick">📄 {describeAssets(lg, [x])}</div>;
+        const p = lg.players[x.pid]; if (!p) return null;
+        const [o, age] = rec.info?.[x.pid] ?? [shownOvr(p.z, p.id), '?'];
+        const now = shownOvr(p.z, p.id);
+        const c = p.tid === tid && p.cur?.gp ? p.cur : null;
+        return <PRow key={x.pid} lg={lg} pid={x.pid} note={<>OVR {o}{now !== o ? <> → {now} now</> : null} · age {age} · {sal(p)}{c ? <> · this season: {pg(c, 'pts')} pts, {pg(c, 'reb')} reb, {pg(c, 'ast')} ast in {c.gp} games</> : null}{p.tid && p.tid !== tid ? <> · now with <TL tid={p.tid} abbr /></> : null}</>} />;
+      })}
+      {!xs.length && <p className="dim">nothing</p>}
+    </div>
+  );
+  return (
+    <>
+      <div className="ev-trade">{side(rec.a, rec.aGets)}{side(rec.b, rec.bGets)}</div>
+      {rec.mv && <p className="note">Trade value at the time (what the front offices weighed): <TL tid={rec.a} abbr /> got {rec.mv[0]}, <TL tid={rec.b} abbr /> got {rec.mv[1]}.{rec.user ? ' A trade you made.' : ''}</p>}
+    </>
+  );
+}
+
+function PowerView({ lg, it }: any) {
+  const rows = it.d?.rows;
+  if (!rows) return <p className="note"><Linkify text={it.text} /></p>;
+  return (
+    <table className="ev-power">
+      <thead><tr><th>#</th><th /><th className="l">Team</th><th>W–L</th><th>Power</th></tr></thead>
+      <tbody>{rows.map(([tid, w, l, mv, pw]: any, i: number) => (
+        <tr key={tid} className={tid === lg.userTid ? 'me' : ''}><td>{i + 1}</td><td>{arrow(mv)}</td><td className="l"><TLogo lg={lg} tid={tid} size={20} /> <TL tid={tid} /></td><td>{w}–{l}</td><td>{pw > 0 ? '+' : ''}{pw}</td></tr>
+      ))}</tbody>
+    </table>
+  );
+}
+
+function InjuryView({ lg, it }: any) {
+  const p = lg.players[it.pid]; const d = it.d ?? {};
+  if (!p) return null;
+  const left = p.injury > 0 ? `still out – about ${p.injury} more game${p.injury === 1 ? '' : 's'}` : (p.tid === it.tid ? 'back on the court' : 'healthy');
+  const c = p.cur;
+  return (
+    <div className="ev-inj">
+      <PFace lg={lg} p={p} size={72} />
+      <div>
+        <h3><PL pid={p.id}>{p.name}</PL> <span className="dim">{posLabel(p)} · <TL tid={it.tid} /></span></h3>
+        <p><b>{d.what ?? it.text}</b> – {d.season ? 'out for the season' : `expected out ~${d.games} games`}.</p>
+        <p>Now: <b>{left}</b>.</p>
+        {c?.gp ? <p className="dim">This season: {c.gp} games, {pg(c, 'pts')} pts, {pg(c, 'reb')} reb, {pg(c, 'ast')} ast.</p> : null}
+        {d.w != null && <p className="dim"><TL tid={it.tid} /> were {d.w}–{d.l} when he went down; now {lg.teams[it.tid].w}–{lg.teams[it.tid].l}.</p>}
+      </div>
+    </div>
+  );
+}
+
+function AwardView({ lg, it }: any) {
+  const aw = it.d?.aw;
+  if (!aw) return <p className="note"><Linkify text={it.text} /></p>;
+  const L: [string, string][] = [['mvp', 'Most Valuable Player'], ['dpoy', 'Defensive Player of the Year'], ['roy', 'Rookie of the Year'], ['smoy', 'Sixth Man of the Year'], ['mip', 'Most Improved Player']];
+  return <div className="ev-list">{L.filter(([k]) => aw[k]).map(([k, t]) => <PRow key={k} lg={lg} pid={aw[k]} note={t} />)}</div>;
+}
+
+function ChampView({ lg, it }: any) {
+  const d = it.d ?? {};
+  return (
+    <div className="ev-champ">
+      <TLogo lg={lg} tid={it.tid} size={72} />
+      <div>
+        <h3><TL tid={it.tid} /></h3>
+        {d.runner ? <p>Beat the <TL tid={d.runner} /> in the Finals, {d.w}–{d.l}.</p> : <p><Linkify text={it.text} /></p>}
+        {d.fmvp && <PRow lg={lg} pid={d.fmvp} note="Finals MVP" />}
+      </div>
+    </div>
+  );
+}
+
+/** Opens a story: a game goes straight to its box score; the rest get their own view. */
+export function useNewsEvent(lg: any, openGame: (id: number) => void) {
+  const [ev, setEv] = useState<any>(null);
+  const openEvent = (it: any) => {
+    const gid = it.d?.gid;
+    if (gid != null && lg.recent?.some((r: any) => r.id === gid)) { openGame(gid); return; }
+    setEv(it);
+  };
+  const view = ev ? <EventView lg={lg} it={ev} close={() => setEv(null)} /> : null;
+  return { openEvent, view };
+}
+
+function EventView({ lg, it, close }: any) {
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
+  let body: any;
+  if (it.k === 'trade') body = <TradeView lg={lg} it={it} />;
+  else if (it.k === 'power') body = <PowerView lg={lg} it={it} />;
+  else if (it.k === 'injury') body = <InjuryView lg={lg} it={it} />;
+  else if (it.k === 'award') body = <AwardView lg={lg} it={it} />;
+  else if (it.k === 'champ') body = <ChampView lg={lg} it={it} />;
+  else body = <><p><Linkify text={it.text} /></p><p className="note">The box score of this game is no longer kept.</p></>;
+  return (
+    <div className="overlay center ev-overlay" onClick={close}>
+      <div className="dialog ev-dialog" role="dialog" aria-label={it.title} onClick={e => e.stopPropagation()}>
+        <div className="nf-meta"><span className="nf-kind">{KIND[it.k] ?? it.k}</span><span className="dim">{when(lg, it)}</span></div>
+        <h2 className="ev-title">{it.title}</h2>
+        {body}
+        <div className="dialog-actions">
+          {it.pid && <button className="ghost" onClick={() => { close(); nav.player(it.pid); }}>{lg.players[it.pid]?.name ?? 'Player'}</button>}
+          {it.tid && <button className="ghost" onClick={() => { close(); nav.team(it.tid); }}>{lg.teams[it.tid]?.name ?? 'Team'}</button>}
+          <button className="primary" onClick={close}>Close</button>
         </div>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { capNow } from '../athletic';
-import { feedGame, feedPower, feedStreak, pushFeed } from './feed';
+import { feedGame, feedGames, feedPower, feedStreak, pushFeed } from './feed';
 import { addRoster } from '../roster';
 import { chemMap, tickChem, seedChem } from './chemistry';
 import { H, seasonInfo, LAST_SEASON, bpmOf, ovrOf, K, OVR_VOLUME, agingIndex } from '../data';
@@ -541,7 +541,8 @@ function recordResult(lg: League, res: GameResult, rng: Rng) {
   // keep the latest 400 games, and every game of the user's team this season
   if (lg.recent.length > 400) {
     const u = lg.userTid;
-    const i = lg.recent.findIndex(r => !u || (!isHuman(lg, r.home.tid) && !isHuman(lg, r.away.tid)) || r.season !== lg.season);
+    const keep = feedGames(lg); // games a news story points at
+    const i = lg.recent.findIndex(r => !keep.has(r.id) && (!u || (!isHuman(lg, r.home.tid) && !isHuman(lg, r.away.tid)) || r.season !== lg.season));
     lg.recent.splice(i >= 0 ? i : 0, 1);
   }
 }
@@ -921,7 +922,7 @@ function awardsNews(lg: League) {
   const S = lg.season, aw = lg.seasonAwards;
   if (!aw) return;
   const n = (pid?: string) => (pid ? tagOf(lg.players[pid], S) : '–');
-  if (aw.mvp) pushFeed(lg, { k: 'award', lvl: 3, pid: aw.mvp, tid: lg.players[aw.mvp].tid ?? undefined, title: `${lg.players[aw.mvp].name} is the MVP`, text: `Defensive Player – ${aw.dpoy ? lg.players[aw.dpoy].name : '–'}; Rookie – ${aw.roy ? lg.players[aw.roy].name : '–'}; Sixth Man – ${aw.smoy ? lg.players[aw.smoy].name : '–'}${aw.mip ? `; Most Improved – ${lg.players[aw.mip].name}` : ''}.` });
+  if (aw.mvp) pushFeed(lg, { k: 'award', lvl: 3, pid: aw.mvp, tid: lg.players[aw.mvp].tid ?? undefined, title: `${lg.players[aw.mvp].name} is the MVP`, d: { aw: { mvp: aw.mvp, dpoy: aw.dpoy, roy: aw.roy, smoy: aw.smoy, mip: aw.mip } }, text: `Defensive Player – ${aw.dpoy ? lg.players[aw.dpoy].name : '–'}; Rookie – ${aw.roy ? lg.players[aw.roy].name : '–'}; Sixth Man – ${aw.smoy ? lg.players[aw.smoy].name : '–'}${aw.mip ? `; Most Improved – ${lg.players[aw.mip].name}` : ''}.` });
   lg.news.push({ s: S, t: `Season awards: MVP – ${n(aw.mvp)}, Defensive Player – ${n(aw.dpoy)}, Rookie – ${n(aw.roy)}, Sixth Man – ${n(aw.smoy)}${aw.mip ? `, Most Improved – ${n(aw.mip)}` : ''}.` });
 }
 
@@ -1115,7 +1116,7 @@ function finishSeason(lg: League, rng: Rng) {
     }
     p.cur = emptyLine(); p.curPo = emptyLine(); delete p.curBy; delete p.curPoBy;
   }
-  pushFeed(lg, { k: 'champ', lvl: 3, tid: champ, pid: aw.fmvp, title: `${lg.teams[champ].name} are the ${S} champions!`, text: `They beat the ${lg.teams[runner].name} in the Finals (${Math.max(finals.hw, finals.lw)}–${Math.min(finals.hw, finals.lw)})${aw.fmvp ? `. Finals MVP: ${lg.players[aw.fmvp].name}` : ''}.` });
+  pushFeed(lg, { k: 'champ', lvl: 3, tid: champ, pid: aw.fmvp, d: { runner, w: Math.max(finals.hw, finals.lw), l: Math.min(finals.hw, finals.lw), fmvp: aw.fmvp }, title: `${lg.teams[champ].name} are the ${S} champions!`, text: `They beat the ${lg.teams[runner].name} in the Finals (${Math.max(finals.hw, finals.lw)}–${Math.min(finals.hw, finals.lw)})${aw.fmvp ? `. Finals MVP: ${lg.players[aw.fmvp].name}` : ''}.` });
   lg.news.push({ s: S, t: `${lg.teams[champ].name} are the ${S} champions! They beat the ${lg.teams[runner].name} in the Finals (${Math.max(finals.hw, finals.lw)}–${Math.min(finals.hw, finals.lw)}).` });
   lg.phase = 'draft';
   lg.off = { y: S, step: 'recap' }; // the offseason goes step by step: recap → retirements → development → draft

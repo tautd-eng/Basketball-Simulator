@@ -11,6 +11,7 @@ export interface FeedItem {
   k: FeedKind; lvl: 1 | 2 | 3;
   pid?: string; tid?: string;   // the face (a player) or the logo (a team) shown with it; clicking opens it
   title: string; text: string;
+  d?: any;                      // what the story's own view needs: the game, the trade, the full rankings …
 }
 const MAX = 400;
 
@@ -26,7 +27,7 @@ const ovr = (lg: League, pid: string) => { const p = lg.players[pid]; return p ?
 const nick = (lg: League, tid: string) => lg.teams[tid]?.name ?? tid;
 
 /** A trade: the best player in it decides how big the story is. */
-export function feedTrade(lg: League, a: string, b: string, aPids: string[], bPids: string[], desc: string) {
+export function feedTrade(lg: League, a: string, b: string, aPids: string[], bPids: string[], desc: string, ti?: number) {
   const all = [...aPids.map(pid => [pid, a] as const), ...bPids.map(pid => [pid, b] as const)].sort((x, y) => ovr(lg, y[0]) - ovr(lg, x[0]));
   const top = all[0];
   const o = top ? ovr(lg, top[0]) : 0;
@@ -34,7 +35,7 @@ export function feedTrade(lg: League, a: string, b: string, aPids: string[], bPi
   pushFeed(lg, {
     k: 'trade', lvl, pid: top?.[0], tid: top?.[1] ?? a,
     title: top ? `Trade: ${lg.players[top[0]].name} to the ${nick(lg, top[1])}` : `Trade: ${nick(lg, a)} and ${nick(lg, b)}`,
-    text: desc,
+    text: desc, d: { ti },
   });
 }
 
@@ -49,7 +50,7 @@ export function feedInjury(lg: League, pid: string, what: string, games: number,
   else if (human && o >= 74 && games >= 10) lvl = 2;
   else if ((o >= 76 && games >= 8) || (o >= 72 && o >= best && games >= 10) || (human && games >= 4)) lvl = 1;
   if (!lvl) return;
-  pushFeed(lg, { k: 'injury', lvl, pid, tid: p.tid, title: `${p.name} ${season ? 'out for the season' : `out ~${games} games`}`, text: `${nick(lg, p.tid)}: ${what}.` });
+  pushFeed(lg, { k: 'injury', lvl, pid, tid: p.tid, title: `${p.name} ${season ? 'out for the season' : `out ~${games} games`}`, text: `${nick(lg, p.tid)}: ${what}.`, d: { what, games, season, ovr: o, w: lg.teams[p.tid].w, l: lg.teams[p.tid].l } });
 }
 
 /** After every game: huge individual nights and streaks. */
@@ -75,6 +76,7 @@ export function feedGame(lg: League, res: GameResult) {
         k: 'game', lvl, pid: pl.pid, tid: b.tid,
         title: `${pl.name}: ${what}`,
         text: `${s.pts} pts, ${reb} reb, ${s.ast} ast${s.stl >= 3 ? `, ${s.stl} stl` : ''}${s.blk >= 3 ? `, ${s.blk} blk` : ''} – ${won ? 'a win over' : 'a loss to'} the ${nick(lg, o.tid)}, ${b.pts}–${o.pts}${res.po ? ' (playoffs)' : ''}.`,
+        d: { gid: res.id },
       });
     }
   }
@@ -91,9 +93,9 @@ export function feedStreak(lg: League, res: GameResult) {
     const st = t.strk && t.strk.s === lg.season ? t.strk : (t.strk = { s: lg.season, n: 0 });
     const prev = st.n;
     st.n = won ? (prev > 0 ? prev + 1 : 1) : (prev < 0 ? prev - 1 : -1);
-    if (won && [10, 15, 20, 25, 30].includes(st.n)) pushFeed(lg, { k: 'streak', lvl: st.n >= 15 ? 3 : 2, tid: b.tid, title: `${nick(lg, b.tid)} win ${st.n} in a row`, text: `${t.w}–${t.l} after beating the ${nick(lg, o.tid)} ${b.pts}–${o.pts}.` });
-    if (!won && [10, 15, 20].includes(-st.n)) pushFeed(lg, { k: 'streak', lvl: 1, tid: b.tid, title: `${nick(lg, b.tid)} lose ${-st.n} straight`, text: `${t.w}–${t.l} after falling to the ${nick(lg, o.tid)} ${o.pts}–${b.pts}.` });
-    if (!won && prev >= 10) pushFeed(lg, { k: 'streak', lvl: 1, tid: o.tid, title: `${nick(lg, o.tid)} end the ${nick(lg, b.tid)}' ${prev}-game streak`, text: `${o.pts}–${b.pts}.` });
+    if (won && [10, 15, 20, 25, 30].includes(st.n)) pushFeed(lg, { k: 'streak', lvl: st.n >= 15 ? 3 : 2, tid: b.tid, title: `${nick(lg, b.tid)} win ${st.n} in a row`, text: `${t.w}–${t.l} after beating the ${nick(lg, o.tid)} ${b.pts}–${o.pts}.`, d: { gid: res.id } });
+    if (!won && [10, 15, 20].includes(-st.n)) pushFeed(lg, { k: 'streak', lvl: 1, tid: b.tid, title: `${nick(lg, b.tid)} lose ${-st.n} straight`, text: `${t.w}–${t.l} after falling to the ${nick(lg, o.tid)} ${o.pts}–${b.pts}.`, d: { gid: res.id } });
+    if (!won && prev >= 10) pushFeed(lg, { k: 'streak', lvl: 1, tid: o.tid, title: `${nick(lg, o.tid)} end the ${nick(lg, b.tid)}' ${prev}-game streak`, text: `${o.pts}–${b.pts}.`, d: { gid: res.id } });
   }
 }
 
@@ -136,7 +138,7 @@ export function feedPower(lg: League, G: number) {
   const mine = lg.userTid ? rows.findIndex(r => r.tid === lg.userTid) : -1;
   const me = mine >= 5 ? ` Your ${nick(lg, lg.userTid!)}: No. ${mine + 1}${arrow(mv(lg.userTid!, mine))}.` : '';
   pr.rk = Object.fromEntries(rows.map((r, i) => [r.tid, i + 1]));
-  pushFeed(lg, { k: 'power', lvl: 2, tid: rows[0].tid, title: `Power rankings, month ${pr.n}: ${nick(lg, rows[0].tid)} on top`, text: `${top}.${riser}${faller}${me}` });
+  pushFeed(lg, { k: 'power', lvl: 2, tid: rows[0].tid, title: `Power rankings, month ${pr.n}: ${nick(lg, rows[0].tid)} on top`, text: `${top}.${riser}${faller}${me}`, d: { n: pr.n, rows: rows.map((r, i) => [r.tid, r.w, r.l, mv(r.tid, i), Math.round(r.p * 10) / 10]) } });
 }
 
 /** A free agent of note signs. */
@@ -147,3 +149,8 @@ export function feedSigning(lg: League, pid: string, tid: string, text: string) 
 }
 
 export const feedOf = (lg: League): FeedItem[] => (lg as any).feed ?? [];
+
+/** Box scores a story points at stay kept this season (the league otherwise keeps only the latest 400). */
+export function feedGames(lg: League): Set<number> {
+  return new Set(feedOf(lg).filter(f => f.s === lg.season && f.d?.gid != null).map(f => f.d.gid));
+}
