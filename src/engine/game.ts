@@ -176,6 +176,19 @@ export interface Tactics { pace: number; three: number; crash: number; press: nu
 }
 interface Side { tid: string; gps: GP[]; on: GP[]; pts: number; q: number[]; home: boolean; paceZ: number; tac: Tactics; minutes?: Record<string, number>; depth?: number; starters?: string[]; mm?: Record<string, string> }
 
+/** Shot-chart zones (feet on a half court, basket at 25, 5.25): restricted area, the rest of the paint, mid-range
+ *  left / centre / right, corner threes left / right, threes above the break left / centre / right. */
+export const SZ_NAMES = ['Restricted area', 'Paint', 'Mid-range left', 'Mid-range centre', 'Mid-range right', 'Left corner 3', 'Right corner 3', 'Left wing 3', 'Top of the key 3', 'Right wing 3'];
+export function szOf(x: number, y: number, three: boolean) {
+  if (three) {
+    if (y <= 14) return x < 25 ? 5 : 6;
+    return x < 17 ? 7 : x > 33 ? 9 : 8;
+  }
+  const d = Math.hypot(x - 25, y - 5.25);
+  if (d < 4) return 0;
+  if (Math.abs(x - 25) < 8 && y < 19) return 1;
+  return x < 18 ? 2 : x > 32 ? 4 : 3;
+}
 export interface GameOpts { season: number; po: boolean; rng: Rng; pbp?: boolean; ctl?: Control }
 
 /** Interactive control (clutch mode): from `fromRem` seconds left in the 4th quarter the game pauses before every possession. */
@@ -834,6 +847,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const made = rng.chance(0.04), an = log ? short(g.p.name) : '';
     const sp = { x: 25 + (cr.next() - 0.5) * 14, y: 30 + cr.next() * 14 };
     inc(g, 'fga'); inc(g, 'tpa');
+    { const a = g.st.sz ??= new Array(2 * SZ_NAMES.length).fill(0); a[2 * 8 + 1]++; if (made) a[2 * 8]++; }
     if (made) { inc(g, 'fgm'); inc(g, 'tpm'); inc(g, 'pts', 3); score(off, 3); ended = 'make'; ev('make3', off, `${an} banks in a heave at the buzzer!`, { x: sp.x, y: sp.y, sk: 'three' }); }
     else ev('miss3', off, `${an}'s heave at the buzzer is no good`, { x: sp.x, y: sp.y, sk: 'three' });
     return 'end';
@@ -1027,7 +1041,9 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
         made = false;
       } else made = rng.chance(Math.min(0.97, pMake / (1 - pBlk)));
     }
-    const spot = log ? shotSpot(three, actor, fb, afterOrb, made, !!blocker, zone) : { x: 0, y: 0, rim: zone.k === 'rim', sk: '' };
+    // where exactly (now in every game – each player's season shot chart is tallied from it)
+    const spot = shotSpot(three, actor, fb, afterOrb, made, !!blocker, zone);
+    { const zi = szOf(spot.x, spot.y, three), a = actor.st.sz ??= new Array(2 * SZ_NAMES.length).fill(0); a[2 * zi + 1]++; if (made) a[2 * zi]++; }
     const what = three ? 'a three' : afterOrb ? 'a putback' : spot.rim ? 'at the rim' : 'a mid-range jumper';
     const MADE: Record<string, string> = { dunk: fb ? 'throws it down on the break' : afterOrb ? 'slams home the putback' : 'throws it down', layup: fb ? 'scores on the break' : 'scores at the rim', putback: 'scores on the putback', hook: 'hits a hook shot', turnaround: 'hits a turnaround jumper', floater: 'drops in a floater', fadeaway: 'hits a fadeaway', jumper: 'hits a mid-range jumper' };
     const MISS: Record<string, string> = { dunk: 'misses at the rim', layup: 'misses at the rim', putback: 'misses the putback', hook: 'misses a hook shot', turnaround: 'misses a turnaround', floater: 'misses a floater', fadeaway: 'misses a fadeaway', jumper: 'misses a mid-range jumper' };

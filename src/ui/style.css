@@ -1365,3 +1365,12 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
   .tp-side-toggle { display: inline-block; align-self: flex-start; }
   .tp-side:not(.open) > :not(.tp-side-toggle) { display: none; }
 }
+
+/* season shot chart */
+.season-chart .sz rect, .season-chart .sz path { stroke: none; }
+.season-chart .sz.hot rect, .season-chart .sz.hot path { fill: #d85a30; }
+.season-chart .sz.cold rect, .season-chart .sz.cold path { fill: #378add; }
+.season-chart .sz.par rect, .season-chart .sz.par path, .season-chart .sz.few rect, .season-chart .sz.few path { fill: #b4b2a9; }
+.season-chart .sz-lbl text { font-size: 1.55px; fill: var(--ink); font-weight: 500; paint-order: stroke; stroke: var(--surface); stroke-width: 0.35px; }
+.season-chart .sz-lbl text.sub { font-size: 1.15px; font-weight: 400; }
+.legend .k.hot { background: #d85a30; } .legend .k.cold { background: #378add; } .legend .k.par { background: #b4b2a9; }

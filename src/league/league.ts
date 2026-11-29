@@ -515,6 +515,8 @@ export function todayIndex(lg: League) {
 
 function recordResult(lg: League, res: GameResult, rng: Rng) {
   applyBox(lg, res);
+  // the shot zones live in the season lines; the stored box scores stay small
+  for (const b of [res.home, res.away]) for (const pl of b.players) delete pl.st.sz;
   injuries(lg, res, rng);
   addLoad(lg, res);
   lg.recent.push(res);

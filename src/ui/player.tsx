@@ -25,6 +25,7 @@ import { PFace, SKINS, HAIR_STYLES, FACIAL_STYLES, faceOf } from './art';
 import { RoleCard } from './roles';
 import { ExactPct } from './offseason';
 import { EditButton, EditedChip } from './editplayer';
+import { SeasonShotChart } from './shotchart';
 
 /** Small editor for the generated portrait (saved with the league). */
 function FaceEditor({ p, season, onChange }: any) {
@@ -242,7 +243,7 @@ function Ovr({ v, small }: any) {
 
 export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades }: any) {
   const p = lg.players[pid];
-  const [tab, setTab] = useState<'stats' | 'prog' | 'inj' | 'hist'>('stats');
+  const [tab, setTab] = useState<'stats' | 'prog' | 'inj' | 'hist' | 'shots'>('stats');
   const [po, setPo] = useState(false);
   const [mode, setMode] = useState<'pg' | 'tot'>('pg');
   useEffect(() => {
@@ -393,12 +394,13 @@ export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades }: 
 
         <div className="seg" role="group" aria-label="Section">
           <button className={tab === 'stats' ? 'on' : ''} onClick={() => setTab('stats')}>Stats</button>
+          <button className={tab === 'shots' ? 'on' : ''} onClick={() => setTab('shots')}>Shot chart</button>
           <button className={tab === 'prog' ? 'on' : ''} onClick={() => setTab('prog')}>Progression</button>
           <button className={tab === 'hist' ? 'on' : ''} onClick={() => setTab('hist')}>History</button>
           <button className={tab === 'inj' ? 'on' : ''} onClick={() => setTab('inj')}>Injuries{p.injHist?.length ? ` (${p.injHist.length})` : ''}</button>
         </div>
 
-        {tab === 'hist' ? <Safe key={p.id}><HistoryTab lg={lg} p={p} openTeam={openTeam} /></Safe> : tab === 'inj' ? <>
+        {tab === 'shots' ? <Safe key={p.id}><SeasonShotChart lg={lg} p={p} /></Safe> : tab === 'hist' ? <Safe key={p.id}><HistoryTab lg={lg} p={p} openTeam={openTeam} /></Safe> : tab === 'inj' ? <>
           {p.injHist?.length ? (
             <div className="tbl-wrap"><table className="tbl">
               <thead><tr><th>Season</th><th className="l">Injury</th><th>Games missed</th><th className="l">Where</th><th className="l">Effects</th></tr></thead>

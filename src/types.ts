@@ -4,6 +4,8 @@ export interface StatLine {
   orb: number; drb: number; ast: number; stl: number; blk: number; tov: number; pf: number; pm: number;
   /** defence: shots taken against him as the primary defender (and made), opponent points while he was on the floor */
   dfga: number; dfgm: number; opp: number;
+  /** shots by zone (see SZ_NAMES in engine/game.ts): [made, attempted] pairs, 10 zones */
+  sz?: number[];
 }
 export const STAT_KEYS: (keyof StatLine)[] = [
   'gp', 'gs', 'min', 'pts', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'orb', 'drb', 'ast', 'stl', 'blk', 'tov', 'pf', 'pm', 'dfga', 'dfgm', 'opp',
@@ -12,7 +14,8 @@ export function emptyLine(): StatLine {
   return { gp: 0, gs: 0, min: 0, pts: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, orb: 0, drb: 0, ast: 0, stl: 0, blk: 0, tov: 0, pf: 0, pm: 0, dfga: 0, dfgm: 0, opp: 0 };
 }
 export function addLine(a: StatLine, b: StatLine) {
-  for (const k of STAT_KEYS) a[k] = (a[k] ?? 0) + (b[k] ?? 0);   // older saves have no defence counts
+  for (const k of STAT_KEYS) (a as any)[k] = ((a as any)[k] ?? 0) + ((b as any)[k] ?? 0);   // older saves have no defence counts
+  if (b.sz) { const z = a.sz ??= new Array(b.sz.length).fill(0); for (let i = 0; i < b.sz.length; i++) z[i] += b.sz[i]; }
 }
 
 /** by: the same season split by team – only for a player who played for more than one team that season */
