@@ -106,7 +106,7 @@ const OBS: Obs[] = [
   // defence: shots he contested as the primary defender that missed (older seasons have no count and are skipped)
   { k: K.def, log: false, num: l => (l.dfga ?? 0) - (l.dfgm ?? 0), den: l => l.dfga ?? 0, prior: 600, w: 1 },
 ];
-export const PERF = { alpha: 1, skill: 0, strength: 0.6, overall: 1.5, maxStep: 12, vetNeg: 1.1, youngPos: 1.2, spread: [0.5, 0.3, 0.2], profW: 0.3 };
+export const PERF = { alpha: 1, skill: 0, strength: 0.6, overall: 1.5, maxStep: 12, vetNeg: 1.1, youngPos: 1.2, spread: [0.5, 0.3, 0.2], profW: 0 };
 /** The overall rating unrounded and uncapped: the displayed one stops at 99, and every change measured on it came out
  *  zero for a player above that – no decline, no signal, nothing (a 99 at 39 who shot 20 %). */
 const ovrOf = (z: number[]) => 48 + 5.5 * bpmOf(z);
