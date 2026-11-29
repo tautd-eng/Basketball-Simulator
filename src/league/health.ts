@@ -106,7 +106,7 @@ const OBS: Obs[] = [
   // defence: shots he contested as the primary defender that missed (older seasons have no count and are skipped)
   { k: K.def, log: false, num: l => (l.dfga ?? 0) - (l.dfgm ?? 0), den: l => l.dfga ?? 0, prior: 600, w: 1 },
 ];
-export const PERF = { alpha: 1, skill: 0, strength: 0.6, overall: 1.5, maxStep: 12, vetNeg: 1.1, youngPos: 1.2, spread: [0.5, 0.3, 0.2] };
+export const PERF = { alpha: 1, skill: 0, strength: 0.6, overall: 1.5, maxStep: 12, vetNeg: 1.1, youngPos: 1.2, spread: [0.5, 0.3, 0.2], profW: 0.3 };
 /** The overall rating unrounded and uncapped: the displayed one stops at 99, and every change measured on it came out
  *  zero for a player above that – no decline, no signal, nothing (a 99 at 39 who shot 20 %). */
 const ovrOf = (z: number[]) => 48 + 5.5 * bpmOf(z);
@@ -411,7 +411,11 @@ export function performanceShift(lg: League, Y: number) {
     const fg = wls(idx.map(i => xs[i]), idx.map(i => val[i]), idx.map(i => ws[i]));
     const prof = profileFit(idx.map(i => lines[i].p.z), idx.map(i => val[i]), idx.map(i => ws[i]));
     for (const i of idx) {
-      ores0[i] = val[i] - (prof ? prof(lines[i].p.z) : fg ? fg.fit(xs[i]) : xs[i]);
+      // the yardstick: what players of his overall rating (in his group) post – blended with what his exact rating
+      // profile predicts. The profile alone measured a finisher-rebounder against the stats his own ratings promise,
+      // so a big 16-GmSc season could still come out "poor"; by overall rating it reads as what it was
+      const byOvr = fg ? fg.fit(xs[i]) : xs[i];
+      ores0[i] = val[i] - (prof ? PERF.profW * prof(lines[i].p.z) + (1 - PERF.profW) * byOvr : byOvr);
       slope[i] = fg ? Math.max(0.3, fg.slope(xs[i])) : 1;
     }
   }
