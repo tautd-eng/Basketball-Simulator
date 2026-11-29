@@ -4,7 +4,7 @@ import { ProfileTags } from './profile';
 import { athRating, athPhase, staRating, staCap, capNow } from '../athletic';
 import { htStr, htCol, htDiff } from './units';
 import { posLabel, natural } from './positions';
-import { Linkify } from './nav';
+import { Linkify, TL } from './nav';
 import { run } from '../league/commands';
 import { showDollars, dollarsOf, money } from './money';
 import { ATTR_ORDER, grouped } from './grades';
@@ -146,7 +146,7 @@ function HistoryTab({ lg, p, openTeam }: any) {
       </div>
       <h3>Career events</h3>
       {ev.length ? (
-        <><ul className="news timeline">{shown.map((e, i) => <li key={i} className={e.k}><span className="yr">{e.s}</span><span>{e.t}</span></li>)}</ul>
+        <><ul className="news timeline">{shown.map((e, i) => <li key={i} className={e.k}><span className="yr">{e.s}</span><span><Linkify text={e.t} /></span></li>)}</ul>
           {ev.length > 15 && <button className="small ghost" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${ev.length} events`}</button>}</>
       ) : <p className="note">No events yet.</p>}
       <p className="note">Events are recorded from when the player joined this league.</p>
@@ -269,7 +269,7 @@ export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades }: 
   const fmtN = pg ? f1 : f0;
   const cols = [
     { key: 's', label: 'Season', get: (r: any) => r.s, fmt: (x: any, r: any) => <>{x - 1}–{String(x).slice(2)}{r.now ? ' *' : ''}</> },
-    { key: 'tid', label: 'Team', left: true, asc: true, get: (r: any) => lg.teams[r.tid]?.abbr ?? '–' },
+    { key: 'tid', label: 'Team', left: true, asc: true, get: (r: any) => lg.teams[r.tid]?.abbr ?? '–', fmt: (v: any, r: any) => lg.teams[r.tid] ? <TL tid={r.tid}>{v}</TL> : v },
     { key: 'age', label: 'Age', get: (r: any) => r.age },
     { key: 'ovr', label: 'OVR', get: (r: any) => r.ovr },
     { key: 'gp', label: 'GP', get: (r: any) => r.l.gp },

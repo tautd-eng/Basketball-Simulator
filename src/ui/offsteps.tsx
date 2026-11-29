@@ -5,7 +5,7 @@
 import { guardMove } from './guard';
 import { useState } from 'react';
 import { posLabel, natural } from './positions';
-import { PL, TL } from './nav';
+import { PL, TL, Linkify } from './nav';
 import { shownOvr as ovrOf, seasonInfo, H, histShown, LAST_SEASON } from '../data';
 import { ageIn } from '../players';
 import { offStep, offRetire, offDevelop, unretire, initDraft } from '../league/offseason';
@@ -252,7 +252,7 @@ export function HonorsPanel({ lg, pids, title, note, onChange, openPlayer, showB
   return (
     <div className="panel">
       <div className="team-head"><h2>{title}</h2>{head}</div>
-      {note && <p className="note">{note}</p>}
+      {note && <p className="note"><Linkify text={note} /></p>}
       {manual}
       <div className="grid-2 honors">
         <section>
@@ -329,7 +329,7 @@ export function RetireStep({ lg, onChange, openPlayer }: any) {
         <p className="note">{rows.length} players have announced their retirement. Some of them could still play and would listen if asked – the commissioner's “Talk him out of it” brings him back for another season (to his team if it has room and he is under contract, otherwise to free agency). Once development starts, the decisions are final.</p>
         <label className="commish host-only"><input type="checkbox" checked={!!lg.commish} onChange={e => { lg.commish = e.target.checked; onChange(); }} /> Commissioner mode – only the commissioner can talk a player out of retiring</label>
         {mine.length > 0 && <p className="hint">From your team: {mine.map((r: any) => r.p.name).join(', ')}.</p>}
-        {msg && <p className="hint" role="status">{msg}</p>}
+        {msg && <p className="hint" role="status"><Linkify text={msg} /></p>}
       </div>
       {legends.length > 0 && (
         <div className="ret-legends">

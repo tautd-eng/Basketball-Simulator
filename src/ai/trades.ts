@@ -2,6 +2,7 @@
 // (player value by strategy, draft picks by expected slot), looks at the whole
 // roster rather than single players (two decent players do not equal one star),
 // pays attention to money, and only agrees when the deal helps its own team.
+import { feedTrade } from '../league/feed';
 import { addRoster } from '../roster';
 import { expireAiOffers, coolingOff, declinedValue } from '../league/proposals';
 import { tradeLocked, lockLabel } from '../league/contracts';
@@ -618,6 +619,7 @@ export function executeTrade(lg: League, a: string, b: string, aGets: TradeAsset
   const rec: TradeRec = { s: lg.season, day: lg.day, phase: lg.phase, a, b, aGets, bGets, user, desc, info, mv };
   (lg.trades ??= []).push(rec);
   lg.news.push({ s: lg.season, t: `Trade: ${desc}` });
+  feedTrade(lg, a, b, aGets.filter(x => x.pid).map(x => x.pid!), bGets.filter(x => x.pid).map(x => x.pid!), desc);
   // both front offices take a fresh look at where they stand
   for (const tid of [a, b]) lg.teams[tid].plan = assessTeam(lg, lg.teams[tid]);
   return rec;

@@ -71,7 +71,7 @@ export function TradePopups({ lg, openPlayer, goTrades, onChange, busy }: any) {
   const later = (key: string) => { seen.add(key); keep(); setMsg(''); bump(x => x + 1); };
   if (!items.length) return (
     <div className="overlay center" onClick={() => setMsg('')}><div className="dialog trade-pop" role="dialog" aria-label="Trade" onClick={e => e.stopPropagation()}>
-      <p>{msg}</p><div className="dialog-actions"><button className="primary" onClick={() => setMsg('')}>OK</button></div>
+      <p><Linkify text={msg} /></p><div className="dialog-actions"><button className="primary" onClick={() => setMsg('')}>OK</button></div>
     </div></div>
   );
   const ix = Math.min(at, items.length - 1);
@@ -163,7 +163,7 @@ export function CommitteePanel({ lg, openPlayer, onDone }: any) {
         </div>
       </div>) : <p className="note">Nothing waiting.</p>}
       {past.length > 0 && <><h3>Decided</h3><ul className="news">{past.map((r: any, i: number) => <li key={i}><span className="yr">{r.done}</span><span><TL tid={r.pr.from} abbr /> get <Linkify text={describeSide(lg, r.pr.toGives)} />; <TL tid={r.pr.to} abbr /> get <Linkify text={describeSide(lg, r.pr.fromGives)} /> <span className="dim">· {r.by}</span></span></li>)}</ul></>}
-      {msg && <p className="ok-msg">{msg}</p>}
+      {msg && <p className="ok-msg"><Linkify text={msg} /></p>}
     </div>
   );
 }

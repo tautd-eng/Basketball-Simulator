@@ -156,6 +156,10 @@ export function Guide({ onBack }: any) {
         </ul>
       </Sec>
 
+      <Sec id="news" title="League news" open={all}>
+        <p>The <b>News</b> button at the top collects the league's stories: trades (the better the player, the bigger the story), injuries to stars, power rankings once a month, big nights (50 points, 20 assists, 25 rebounds, quadruple-doubles), winning streaks from 10 games, star signings, trade requests, the MVP, the champions, the No. 1 pick and the retirements of stars. Each comes with the player's face or the team's logo – click it to open him or the team.</p>
+        <p>New stories also <b>pop up</b> in the corner. Choose how many under the news panel or in Preferences: Off, Headlines, Important (the default) or Everything. Your own team's stories pop up a level earlier; after a long sim only the three biggest pop up and the rest wait in the panel.</p>
+      </Sec>
       <Sec id="engine" title="How games are played" open={all}>
         <ul>
           <li><b>Chemistry:</b> players who have been together play a little better together. Each player's time with his current team counts – one season gets him 70 % of the way, two seasons all of it, each extra game adding less. In a game the five on the floor count, against the league's usual level: a fully settled five against a brand-new one is worth about three points a game – about as much as home court; most gaps are far smaller. A traded or newly signed player starts from zero with his new team. The team page shows it.</li>

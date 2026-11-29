@@ -42,6 +42,7 @@ import { createRoot } from 'react-dom/client';
 import { loadHistory, H, RATING_LABELS, shownOvr as ovrOf, shownFromRaw, shownFromBpm, ratingOf, seasonInfo, bpmOf, LAST_SEASON, attrOf } from '../data';
 import { setEraCal } from '../engine/game';
 import { teamChem } from '../league/chemistry';
+import { NewsToasts, NewsBell, NewsPanel, POP_LEVELS, newsPopLevel, setNewsPopLevel } from './newsfeed';
 import { newLeague, standings, playoffFormat, realChampion, simDayWatching, commitWatched, watchableToday, playedToday, seasonGames, applySettings, startClutch, finishClutch, todayIndex, awaitingPlayoffs } from '../league/league';
 import { AwardsStep } from './awardsstep';
 import { TeamMgmt } from './mgmt';
@@ -336,6 +337,7 @@ function App() {
   }
 
   const [more, setMore] = useState(false);
+  const [showNews, setShowNews] = useState(false);
   const [tradeSeed, setTradeSeed] = useState<{ pid: string; n: number } | null>(null);
   if (!ready) return <div className="loading">Loading league…</div>;
   const switchTo = async (id: string, host = false) => {
@@ -398,8 +400,11 @@ function App() {
           </div>
           <PlayingAs lg={lg} onChange={async () => { if (lg.userTid) setTeam(lg.userTid); bump(); setSaved((await saveLeague(lg)) ? 'ok' : 'fail'); }} />
         </div>
+        <NewsBell lg={lg} onClick={() => setShowNews(true)} />
         <Controls lg={lg} busy={busy} run={run} stop={() => (stop.current = true)} saved={saved} />
       </header>
+      <NewsToasts lg={lg} hidden={showNews} openPanel={() => setShowNews(true)} />
+      {showNews && <NewsPanel lg={lg} close={() => { setShowNews(false); bump(); }} />}
       {octx && <OnlineBar lg={lg} openPanel={() => setShowOnline(true)} onLeave={() => { setSlot(newSlotId()); toMenu(); }} />}
       <nav className="tabs" aria-label="Sections">
         <div className="side-brand"><span className="ball" aria-hidden="true"></span><span>Basketball<br />Simulator</span></div>
@@ -773,6 +778,10 @@ function PrefsScreen({ onBack }: any) {
         <div className="field"><span>Ratings in tables</span>
           <div className="seg">{([['letters', 'Letters (A+ … F)'], ['numbers', 'Numbers (0–99)']] as const).map(([k, t]) => <button key={k} className={gradeMode() === k ? 'on' : ''} onClick={() => { setGradeMode(k); bump(x => x + 1); }}>{t}</button>)}</div>
           <small>Draft, free agency, team and ranking tables. A player's profile always shows the numbers.</small>
+        </div>
+        <div className="field"><span>News pop-ups</span>
+          <div className="seg">{POP_LEVELS.map(([k, t]) => <button key={k} className={newsPopLevel() === k ? 'on' : ''} onClick={() => { setNewsPopLevel(k); bump(x => x + 1); }}>{t}</button>)}</div>
+          <small>{POP_LEVELS.find(x => x[0] === newsPopLevel())?.[2]} Your own team's stories pop up a level earlier.</small>
         </div>
         <div className="field"><span>Heights</span>
           <div className="seg">{([['m', 'Metres (2.01 m)'], ['ft', 'Feet and inches (6′7″)']] as const).map(([k, t]) => <button key={k} className={htUnit() === k ? 'on' : ''} onClick={() => { setHtUnit(k); bump(x => x + 1); }}>{t}</button>)}</div>
@@ -1745,7 +1754,7 @@ function HistoryMain({ lg, openPlayer, tabs }: any) {
     <AwardsExplorer lg={lg} openPlayer={openPlayer} />
     <div className="panel">
       <h2>Seasons</h2>
-      <p className="note">Most titles: {Object.entries(titles).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([t, n]) => `${lg.teams[t].abbr} ${n}`).join(', ')}.{topMvp.length ? <> Most MVPs: {topMvp.map(([pid, n], i) => <span key={pid}>{i ? ', ' : ''}{P(pid)} {n}</span>)}.</> : null}</p>
+      <p className="note">Most titles: {Object.entries(titles).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([t, n], i) => <span key={t}>{i ? ', ' : ''}<TL tid={t} abbr /> {n}</span>)}.{topMvp.length ? <> Most MVPs: {topMvp.map(([pid, n], i) => <span key={pid}>{i ? ', ' : ''}{P(pid)} {n}</span>)}.</> : null}</p>
       <div className="tbl-wrap">
         <table className="tbl">
           <thead><tr><th>Season</th><th className="l">Champion</th><th className="l">Finals MVP</th><th className="l">Best record</th><th className="l">MVP</th><th className="l">DPOY</th><th className="l">ROY</th><th className="l">6MOY</th><th className="l">MIP</th></tr></thead>
@@ -1786,7 +1795,7 @@ function Games({ lg, openPlayer }: any) {
         <ul className="game-list">
           {games.slice(0, 60).map((x: any) => (
             <li key={x.id}><button className={x.id === g.id ? 'on' : ''} onClick={() => setGid(x.id)}>
-              <span>{lg.teams[x.away.tid].abbr} {x.away.pts} @ {lg.teams[x.home.tid].abbr} {x.home.pts}{x.ot ? ' (OT)' : ''}</span>
+              <span><TL tid={x.away.tid} abbr /> {x.away.pts} @ <TL tid={x.home.tid} abbr /> {x.home.pts}{x.ot ? ' (OT)' : ''}</span>
               <span className="dim">{x.po ? 'PO' : `day ${x.day + 1}`}</span>
             </button></li>
           ))}

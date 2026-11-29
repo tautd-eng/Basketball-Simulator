@@ -7,7 +7,7 @@ import { homeOfGame, seriesText, playoffFormat } from '../league/league';
 import { shownOvr as ovrOf } from '../data';
 import { teamRows } from './rankings';
 import { TLogo, PFace } from './art';
-import { PL, TL } from './nav';
+import { PL, TL, Linkify } from './nav';
 import { injName } from '../league/injuries';
 
 const HOME = 3;       // home court, points per 100 possessions
@@ -96,7 +96,7 @@ export function SeriesPreview({ lg, s, rows, openGame }: any) {
           <div className="dim">Home court: {ab(s.hi)}</div>
         </div>
       </div>
-      <div className="pv-story">{story.map((t: string, i: number) => <p key={i}>{i === 0 ? <b>{t}</b> : t}</p>)}</div>
+      <div className="pv-story">{story.map((t: string, i: number) => <p key={i}>{i === 0 ? <b><Linkify text={t} /></b> : <Linkify text={t} />}</p>)}</div>
       <SeriesGames lg={lg} s={s} openGame={openGame} />
     </div>
   );

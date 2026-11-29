@@ -4,6 +4,7 @@
 import { Fragment, useEffect, useState } from 'react';
 
 export const nav: { lg: any; player: (pid: string) => void; team: (tid: string) => void; remember?: () => void } = { lg: null, player: () => {}, team: () => {} };
+try { (globalThis as any).__nav = nav; } catch { /* */ }
 
 // ---- sub-sections (a team's tab, a ranking, a history page …) are part of where you are: Back returns to them
 let subs: Record<string, any> = {};

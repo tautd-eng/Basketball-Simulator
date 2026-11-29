@@ -9,6 +9,7 @@
 // rest days heal and long injuries can run into next season. Severe injuries
 // (ACL, Achilles, meniscus, fractures) leave a mark on the physical skills,
 // and every player has a hidden injury proneness that grows with serious injuries.
+import { feedInjury } from './feed';
 import { athOf } from '../athletic';
 import { K } from '../data';
 import { Rng, hash01 } from '../rng';
@@ -113,6 +114,7 @@ export function injure(lg: League, p: Player, cal: number, rng: Rng, where: 'gam
   if (team && (g >= 10 && (shownOvr(p.z, p.id) >= 81 || isHuman(lg, p.tid)) || (isHuman(lg, p.tid) && g >= 4))) {
     lg.news.push({ s: lg.season, t: `${tagOf(p, lg.season)}, ${team.abbr}: ${t.name}${where === 'off' ? ' (away from games)' : ''} – ${t.k === 'acl' || t.k === 'achilles' || seasonEnd ? 'out for the season' : `out ~${g} games`}.` });
   }
+  if (team) feedInjury(lg, p.id, `${t.name}${where === 'off' ? ' (away from games)' : ''}`, g, t.k === 'acl' || t.k === 'achilles' || seasonEnd, isHuman(lg, p.tid!));
 }
 
 function lastRegCal(lg: League) { return lg.schedule.length ? Math.max(...lg.schedule.map(g => g.day)) : 0; }

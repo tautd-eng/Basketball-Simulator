@@ -51,7 +51,7 @@ export function StandingsHistory({ lg, openTeam }: any) {
       <div className="panel">
         <StandHead lg={lg} seasons={seasons} y={y} setY={setY} tid={tid} setTid={setTid} />
         <SortTable cols={cols} rows={rows} initial="s" />
-        <p className="note">{lg.teams[tid]?.name}: {tot.w}–{tot.l} ({pctf(div(tot.w, tot.w + tot.l))}) over {rows.length} seasons, {rows.filter((r: any) => r.h.po?.[tid] > 0).length} playoff trips, {rows.filter((r: any) => r.h.champion === tid).length} titles.</p>
+        <p className="note"><TL tid={tid} />: {tot.w}–{tot.l} ({pctf(div(tot.w, tot.w + tot.l))}) over {rows.length} seasons, {rows.filter((r: any) => r.h.po?.[tid] > 0).length} playoff trips, {rows.filter((r: any) => r.h.champion === tid).length} titles.</p>
       </div>
     );
   }

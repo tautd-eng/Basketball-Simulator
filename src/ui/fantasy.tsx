@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Fantasy draft room.
+import { PL } from './nav';
 import { PosFilter } from './posfilter';
 import { useMemo, useState } from 'react';
 import { POS_FILTER, natural, posLabel, posOk } from './positions';
@@ -82,7 +83,7 @@ export function FantasyRoom({ lg, onChange, onTick = () => {}, openPlayer }: any
           <div className="panel">
             <h2>{lg.teams[lg.userTid].name}</h2>
             {mine.length ? (
-              <ul className="news">{mine.map((p: any, i: number) => <li key={p.id}><span className="yr">{f.picks.find((x: any) => x.pid === p.id)?.pick}</span><span>{p.name} <span className="dim">{posLabel(p)} · OVR {ovrOf(p.z, p.id)}</span></span></li>)}</ul>
+              <ul className="news">{mine.map((p: any, i: number) => <li key={p.id}><span className="yr">{f.picks.find((x: any) => x.pid === p.id)?.pick}</span><span><PL pid={p.id}>{p.name}</PL> <span className="dim">{posLabel(p)} · OVR {ovrOf(p.z, p.id)}</span></span></li>)}</ul>
             ) : <p className="note">You haven't picked anyone yet.</p>}
           </div>
         )}

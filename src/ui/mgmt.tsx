@@ -302,7 +302,7 @@ function Matchups({ lg, openPlayer, onChange }: any) {
           {teams.map((t: any) => <option key={t.tid} value={t.tid}>{t.name}{nx?.tid === t.tid ? ` – ${nx.why}` : ''}</option>)}
         </select>
       </div>
-      <p className="note">Pick who guards their players – in every game against the {lg.teams[opp].name}, playoffs included. When both are on the floor your man takes him (his defense, size and hands against that player's shots and drives); otherwise it goes by position. Auto: the defender at the same position – and your best perimeter defender on their top scoring guard or wing (unless you have set one of those two yourself).</p>
+      <p className="note">Pick who guards their players – in every game against the <TL tid={opp} />, playoffs included. When both are on the floor your man takes him (his defense, size and hands against that player's shots and drives); otherwise it goes by position. Auto: the defender at the same position – and your best perimeter defender on their top scoring guard or wing (unless you have set one of those two yourself).</p>
       <div className="tbl-wrap"><table className="tbl compact">
         <thead><tr><th className="l">Their player</th><th>Pos</th><th>OVR</th><th className="l">Role</th><th className="l">Guarded by</th></tr></thead>
         <tbody>{theirs.map((p: any) => {

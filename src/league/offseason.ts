@@ -1,4 +1,5 @@
 import { isHuman, handTo, humans } from './humans';
+import { feedSigning, pushFeed } from './feed';
 import { addRoster, cleanRosters } from '../roster';
 // Off-season: expansion, lottery and draft, retirements, development, contracts,
 // arrivals and free agency.
@@ -424,6 +425,7 @@ export function finishDraft(lg: League) {
   if (d.picks.length) {
     const first = lg.players[d.picks[0].pid];
     lg.news.push({ s: Y, t: `${Y} draft: No. 1 – ${tagOf(first, Y + 1)}, ${lg.teams[d.picks[0].tid].abbr}.` });
+    pushFeed(lg, { k: 'draft', lvl: 2, pid: first.id, tid: d.picks[0].tid, title: `${first.name} goes No. 1`, text: `The ${lg.teams[d.picks[0].tid].name} make him the first pick of the ${Y} draft.` });
   }
   ensurePicks(lg);
 }
@@ -926,6 +928,7 @@ export function lateMarket(lg: League, rng: Rng) {
     lg.fa?.log.push({ st: lg.phase === 'regular' ? 5 : 4, kind: 'sign', pid: p.id, tid: best.t.tid, from, sal: best.sal, exp: p.contract.exp, desc: 'late free agent' });
     if (!lg.fa) addTx(p, N, `Signed with ${best.t.name}: ${desc}`, -1);
     if (bpmOf(p.z) > NEWS_BPM) lg.news.push({ s: N, t: `${tagOf(p, N)} signs with the ${best.t.name} (${desc}).` });
+    feedSigning(lg, p.id, best.t.tid, `Free agency: ${desc}.`);
   }
 }
 
@@ -1589,7 +1592,7 @@ function retirements(lg: League, rng: Rng, notes: string[]): RetRow[] {
     else if (rk <= 40) pr *= 0.35;
     if (rng.chance(pr)) {
       (p as any).retWhy = uns >= Math.max(hist, base) ? 'unsigned' : hist > base ? 'history' : 'age';
-      if (bpmOf(p.z) > 3 || p.awards.some(a => a.includes('MVP'))) famous.push(tagOf(p, Y));
+      if (bpmOf(p.z) > 3 || p.awards.some(a => a.includes('MVP'))) { famous.push(tagOf(p, Y)); pushFeed(lg, { k: 'retire', lvl: p.awards.some(a => a.includes('MVP')) || p.awards.length >= 8 ? 3 : 2, pid: p.id, tid: p.tid ?? undefined, title: `${p.name} retires`, text: `After ${new Set(p.career.filter(c => !c.po).map(c => c.s)).size} seasons, at ${age}${p.awards.length ? ` – ${p.awards.length} honours, among them ${p.awards.slice(-1)[0].replace(/^\d{4} /, '')}` : ''}.` }); }
       const why = (p as any).retWhy, o = shownOvr(p.z, p.id);
       // would he come back if asked? a player who can still play and did not leave because nobody wanted him
       const back = why !== 'unsigned' && p.injury < 40 && ((why === 'history' && o >= 70 && age <= 38) || (o >= 74 && age <= 37));

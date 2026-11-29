@@ -3,7 +3,7 @@
 import { PosFilter } from './posfilter';
 import { posOk } from './positions';
 import { useMemo, useState } from 'react';
-import { useNavState } from './nav';
+import { useNavState, TL } from './nav';
 import { shownOvr as ovrOf, shownFromRaw, shownFromBpm } from '../data';
 import { ageIn } from '../players';
 import { seasonGames } from '../league/league';
@@ -106,7 +106,7 @@ export function StatsView({ lg, openPlayer, openTeam }: any) {
               return (
                 <div key={n} className="leader-col">
                   <h3>{n}</h3>
-                  <ol>{top.map(x => <li key={x.r.key}>{name(x.r)} <span className="dim">{tAbbr(x.r.tid)}</span><span className="v">{fmt(x.v)}</span></li>)}</ol>
+                  <ol>{top.map(x => <li key={x.r.key}>{name(x.r)} <span className="dim">{lg.teams[x.r.tid] ? <TL tid={x.r.tid}>{tAbbr(x.r.tid)}</TL> : tAbbr(x.r.tid)}</span><span className="v">{fmt(x.v)}</span></li>)}</ol>
                 </div>
               );
             })}
@@ -146,7 +146,7 @@ export function StatsView({ lg, openPlayer, openTeam }: any) {
     const sg = (x: any) => (x > 0 ? '+' : '') + f1(x);
     const cols = [
       { key: 'name', label: 'Player', left: true, asc: true, get: (r: any) => r.p.name, fmt: (_: any, r: any) => name(r) },
-      { key: 'tid', label: 'Team', left: true, asc: true, get: (r: any) => (r.tid === 'TOT' ? 'TOT' : tAbbr(r.tid)), fmt: (v: any, r: any) => (r.tid === 'TOT' ? <span title={`Played for ${r.tot.map(tAbbr).join(', ')} this season`}>TOT</span> : r.split ? <span className="dim">{v}</span> : v) },
+      { key: 'tid', label: 'Team', left: true, asc: true, get: (r: any) => (r.tid === 'TOT' ? 'TOT' : tAbbr(r.tid)), fmt: (v: any, r: any) => (r.tid === 'TOT' ? <span title={`Played for ${r.tot.map(tAbbr).join(', ')} this season`}>TOT</span> : r.split ? <span className="dim"><TL tid={r.tid}>{v}</TL></span> : <TL tid={r.tid}>{v}</TL>) },
       { key: 'gp', label: 'GP', get: (r: any) => r.l.gp },
       { key: 'mpg', label: 'MPG', title: 'Minutes per game', get: (r: any) => r.l.min / r.l.gp, fmt: f1 },
       a('per', 'PER', 'Player efficiency rating – per-minute production, league average 15'),
@@ -205,7 +205,7 @@ export function StatsView({ lg, openPlayer, openTeam }: any) {
     const rows = P.filter(r => (!team || r.tid === team) && r.l.gp >= minGp);
     const cols = [
       { key: 'name', label: 'Player', left: true, asc: true, get: (r: any) => r.p.name, fmt: (_: any, r: any) => name(r) },
-      { key: 'tid', label: 'Team', left: true, asc: true, get: (r: any) => tAbbr(r.tid) },
+      { key: 'tid', label: 'Team', left: true, asc: true, get: (r: any) => tAbbr(r.tid), fmt: (v: any, r: any) => <TL tid={r.tid}>{v}</TL> },
       { key: 'age', label: 'Age', get: (r: any) => r.age },
       { key: 'ovr', label: 'OVR', get: (r: any) => (S === lg.season ? ovrOf(r.p.z, r.p.id) : (r.l.ovr != null ? shownFromRaw(r.l.ovr) : null)) },
       { key: 'gp', label: 'GP', get: (r: any) => r.l.gp },

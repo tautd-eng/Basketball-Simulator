@@ -154,13 +154,13 @@ export function Reporter({ lg, sampler, busy, onSaved }: any) {
       <p className="eyebrow">Daily roundup · {dateLine}</p>
       {writing ? (
         <>
-          <h2 className="headline">{state!.status === 'thinking' ? 'Writing…' : state!.text.split('\n')[0]}</h2>
-          <p className="article">{state!.text.split('\n').slice(1).join(' ')}</p>
+          <h2 className="headline">{state!.status === 'thinking' ? 'Writing…' : <Linkify text={state!.text.split('\n')[0]} />}</h2>
+          <p className="article"><Linkify text={state!.text.split('\n').slice(1).join(' ')} /></p>
           <div className="def-row"><button className="ghost small" onClick={() => ctl.current?.abort()}>Stop</button></div>
         </>
       ) : (
         <>
-          <h2 className="headline">{shown!.title}</h2>
+          <h2 className="headline"><Linkify text={shown!.title} /></h2>
           <p className="article"><Linkify text={shown!.text} /></p>
           <div className="def-row">
             <span className="byline">{shown!.by === 'claude' ? 'Written by Claude' : 'Automatic summary'}</span>

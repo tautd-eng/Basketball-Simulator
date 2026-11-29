@@ -8,7 +8,7 @@ import { isHuman } from '../league/humans';
 import { ageIn } from '../players';
 import { money, usd } from './money';
 import { SortTable } from './sorttable';
-import { useNavState } from './nav';
+import { useNavState, PL, Linkify } from './nav';
 import { registerTable } from './export';
 
 const seasonLabel = (s: number) => `${s - 1}–${String(s).slice(2)}`;
@@ -115,7 +115,7 @@ function LeagueSalary({ lg, open }: any) {
     { key: 'dead', label: 'Dead money', get: (r: any) => r.dead, fmt: (v: any) => (v ? pc(v) : '–') },
     { key: 'next', label: `Committed ${seasonLabel(S + 1)}`, get: (r: any) => r.next, fmt: (v: any) => pc(v) },
     { key: 'n', label: 'Players', get: (r: any) => r.n },
-    { key: 'top', label: 'Highest paid', left: true, get: (r: any) => r.top?.contract.sal ?? 0, fmt: (_: any, r: any) => r.top ? `${r.top.name} – ${pc(r.top.contract.sal)}` : '–' },
+    { key: 'top', label: 'Highest paid', left: true, get: (r: any) => r.top?.contract.sal ?? 0, fmt: (_: any, r: any) => r.top ? <><PL pid={r.top.id}>{r.top.name}</PL> – {pc(r.top.contract.sal)}</> : '–' },
   ];
   return <div className="panel"><h2>All teams · {seasonLabel(S)}</h2><SortTable cols={cols} rows={rows} initial="pay" /></div>;
 }
@@ -181,7 +181,7 @@ function ReleaseView({ lg, openPlayer, onChange }: any) {
             <button className="ghost" onClick={() => setSel(null)}>Cancel</button>
           </div>}
         </>}
-        {msg && <p className="ok-msg" role="status">{msg}</p>}
+        {msg && <p className="ok-msg" role="status"><Linkify text={msg} /></p>}
       </div>
     </div>
   );

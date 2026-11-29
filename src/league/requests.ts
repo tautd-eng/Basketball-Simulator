@@ -2,6 +2,7 @@
 // season, ask out. He will not extend, and when his contract runs out he will not re-sign there – unless the team
 // turns it around (wins a playoff series), which can change his mind. Rare by design, and shaped by what he cares
 // about (winning matters, loyalty holds him back).
+import { pushFeed } from './feed';
 import { League, Player } from '../types';
 import { Rng } from '../rng';
 import { shownOvr } from '../data';
@@ -35,6 +36,7 @@ export function checkTradeRequests(lg: League, rng: Rng) {
       const chance = Math.min(0.8, REQ.base * (0.6 + 0.8 * tr.win) * (1 - 0.6 * tr.loyal));
       if (!rng.chance(chance)) continue;
       p.treq = { tid: t.tid, s: S };
+      pushFeed(lg, { k: 'request', lvl: 2, pid: p.id, tid: t.tid, title: `${p.name} wants out`, text: `He has asked the ${t.name} for a trade – after two years out of the playoffs he wants to play for a winner.` });
       lg.news.push({ s: S, t: `${p.name} has asked the ${t.name} for a trade – after two years out of the playoffs he wants to play for a winner.` });
     }
   }

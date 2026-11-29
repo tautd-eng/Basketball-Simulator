@@ -8,7 +8,7 @@ import { bpmOf, shownOvr as ovrOf } from '../data';
 import { seasonGames, activeTeams } from '../league/league';
 import { ageIn } from '../players';
 import { TLogo } from './art';
-import { PL, TL } from './nav';
+import { PL, TL, Linkify } from './nav';
 import { offRating, defRating } from './rankings';
 
 const short = (n: string) => { const p = n.split(' '); return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(' ')}` : n; };
@@ -162,7 +162,7 @@ function teamBlurb(lg: any, r: any, confRank: number, nConf: number, S: number) 
 }
 
 function Why({ r }: any) {
-  return <ul className="sp-why">{r.why.map((x: any, i: number) => <li key={i} className={x.good ? 'good' : 'bad'}>{x.good ? '+' : '−'} {x.t}</li>)}</ul>;
+  return <ul className="sp-why">{r.why.map((x: any, i: number) => <li key={i} className={x.good ? 'good' : 'bad'}>{x.good ? '+' : '−'} <Linkify text={x.t} /></li>)}</ul>;
 }
 
 export function SeasonPreview({ lg, openTeam }: any) {
@@ -224,7 +224,7 @@ export function SeasonPreview({ lg, openTeam }: any) {
             {pv.rows.filter((r: any) => r.conf === c).map((r: any, i: number, arr: any[]) => (
               <div key={r.tid} className={`sp-team ${r.tid === lg.userTid ? 'mine' : ''}`}>
                 <div className="sp-head"><TLogo lg={lg} tid={r.tid} size={22} /><b><TL tid={r.tid} /></b><span className="dim">proj. {r.w}–{r.l}{!early && cur(r.tid) ? ` · now ${cur(r.tid)}` : ''} · title {pct(r.odds)}</span></div>
-                <p>{teamBlurb(lg, r, i + 1, arr.length, pv.season)}</p>
+                <p><Linkify text={teamBlurb(lg, r, i + 1, arr.length, pv.season)} /></p>
               </div>
             ))}
           </div>

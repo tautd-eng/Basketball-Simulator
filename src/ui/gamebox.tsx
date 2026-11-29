@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Result of a finished game: line score by quarter and both box scores.
+import { TL } from './nav';
 import { useEffect, useRef } from 'react';
 import { BoxPair } from './court';
 import { colorsOf } from './art';
@@ -21,17 +22,17 @@ export function GameModal({ lg, res, close, openPlayer, hold }: any) {
     <div className="overlay live-overlay" onClick={close}>
       <div className="live gamebox" role="dialog" aria-label="Box score" onClick={e => e.stopPropagation()}>
         <div className="scoreboard">
-          <div className="sb-team away"><span className="sb-name"><span className="full">{away.name}</span><span className="abbr">{away.abbr}</span></span><span className="sb-pts">{res.away.pts}</span></div>
+          <div className="sb-team away"><span className="sb-name"><span className="full"><TL tid={away.tid} /></span><span className="abbr"><TL tid={away.tid} abbr /></span></span><span className="sb-pts">{res.away.pts}</span></div>
           <div className="sb-mid"><span className="sb-clock">Final</span><span className="sb-per">{res.season - 1}–{String(res.season).slice(2)} · {label}</span>{res.ser && <span className="sb-series">{res.ser}</span>}</div>
-          <div className="sb-team home"><span className="sb-pts">{res.home.pts}</span><span className="sb-name"><span className="full">{home.name}</span><span className="abbr">{home.abbr}</span></span></div>
+          <div className="sb-team home"><span className="sb-pts">{res.home.pts}</span><span className="sb-name"><span className="full"><TL tid={home.tid} /></span><span className="abbr"><TL tid={home.tid} abbr /></span></span></div>
         </div>
         <div className="live-controls">
           <div className="tbl-wrap">
             <table className="qtable light">
               <thead><tr><th></th>{Array.from({ length: n }, (_, i) => <th key={i}>{qn(i)}</th>)}<th>Total</th></tr></thead>
               <tbody>
-                <tr><td>{away.abbr}</td>{res.away.q.map((v: number, i: number) => <td key={i}>{v}</td>)}<td><b>{res.away.pts}</b></td></tr>
-                <tr><td>{home.abbr}</td>{res.home.q.map((v: number, i: number) => <td key={i}>{v}</td>)}<td><b>{res.home.pts}</b></td></tr>
+                <tr><td><TL tid={away.tid} abbr /></td>{res.away.q.map((v: number, i: number) => <td key={i}>{v}</td>)}<td><b>{res.away.pts}</b></td></tr>
+                <tr><td><TL tid={home.tid} abbr /></td>{res.home.q.map((v: number, i: number) => <td key={i}>{v}</td>)}<td><b>{res.home.pts}</b></td></tr>
               </tbody>
             </table>
           </div>

@@ -168,7 +168,7 @@ export function DraftRoom({ lg, onChange, onTick = () => {}, openPlayer, openTea
           <div className="eyebrow">Draft-day trade{fresh.length > 1 ? `s (${fresh.length})` : ''}</div>
           {fresh.map((t: any, i: number) => (
             <div key={i} className="trade-pop-row">
-              <h2>{lg.teams[t.up]?.name} trade up to No. {t.to}</h2>
+              <h2><TL tid={t.up} /> trade up to No. {t.to}</h2>
               <p><Linkify text={t.text} /></p>
             </div>
           ))}
@@ -391,7 +391,7 @@ export function FAHub({ lg, onChange, openPlayer, openTeam, goFA }: any) {
               {humans(lg).filter((t: string) => t !== u.tid).length > 0 && <span className="dim small-t"> · {humans(lg).filter((t: string) => t !== u.tid).map((t: string) => <span key={t} className={`chip tiny ${done.includes(t) ? 'past' : ''}`} title={done.includes(t) ? 'Done with free agency' : 'Still gets its turn each step'}>{lg.teams[t].abbr}{done.includes(t) ? ' ✓' : ''}</span>)}</span>}
             </div>;
           })()}
-          {msg && <p className="hint" role="status">{msg}</p>}
+          {msg && <p className="hint" role="status"><Linkify text={msg} /></p>}
         </div>
         <OthersWaiting lg={lg} onChange={onChange} />
         {fa.stage === 0 && <PlayerOptionResults lg={lg} openPlayer={openPlayer} />}
@@ -410,7 +410,7 @@ export function FAHub({ lg, onChange, openPlayer, openTeam, goFA }: any) {
               <tbody>{decisions.map((d: any) => {
                 const p = lg.players[d.pid];
                 const yes = d.choice ?? null;
-                if (d.kind === 'team' && p.tid !== lg.userTid && (d.tid ?? lg.userTid) === lg.userTid) return <tr key={d.pid}><td className="l">{p.name}</td><td colSpan={6} className="l dim">Traded – the option went with him; {p.tid ? lg.teams[p.tid].name : 'his new team'} decide{p.tid ? '' : 's'}.</td></tr>;
+                if (d.kind === 'team' && p.tid !== lg.userTid && (d.tid ?? lg.userTid) === lg.userTid) return <tr key={d.pid}><td className="l"><PL pid={p.id}>{p.name}</PL></td><td colSpan={6} className="l dim">Traded – the option went with him; {p.tid ? <TL tid={p.tid} /> : 'his new team'} decide{p.tid ? '' : 's'}.</td></tr>;
                 return <tr key={d.pid}>
                   <td className="l"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button> <span className="dim">{posLabel(p)}</span></td>
                   <td>{ageIn(p, N)}</td><td><Ovr v={ovrOf(p.z, p.id)} /></td>
@@ -689,7 +689,7 @@ function BidsDialog({ lg, pid, close }: any) {
     <div className="overlay center" onClick={close}>
       <div className="dialog bids-dlg" role="dialog" aria-label={`Offers for ${p.name}`} onClick={e => e.stopPropagation()}>
         <div className="team-head"><h2>{p.name} – the offers</h2><button className="ghost small" onClick={close}>Close</button></div>
-        <p className="lead">{why}</p>
+        <p className="lead"><Linkify text={why} /></p>
         <p className="note">{bids.length} team{bids.length > 1 ? 's' : ''} made an offer in {S}. Salary per season as a share of the cap, and the whole contract (Total).</p>
         {!same && <div className="bid-scale" aria-hidden="true">
           {bids.map((x: any, i: number) => { const near = bids.slice(0, i).filter((y: any) => Math.abs(y.sal - x.sal) / span < 0.08).length;
@@ -790,7 +790,7 @@ export function FreeAgentsView({ lg, onChange, openPlayer }: any) {
         {lg.phase === 'freeagency' && <BirdRights lg={lg} openPlayer={openPlayer} onPick={(pid: string) => { setSel(pid); setMsg(null); }} />}
         {sp && canSign && interest(sp) && <p className="hint">{interest(sp)!.length ? <>Competition for {sp.name}: <b>{interest(sp)!.length}</b> other team{interest(sp)!.length > 1 ? 's' : ''} interested – <button className="link-btn" onClick={() => setOffersOf(sp.id)}>see who</button>.</> : <>No other team is after {sp.name} right now.</>}</p>}
         {sp && canSign && <FAOfferBox key={sp.id} lg={lg} p={sp} onDone={(r: any) => { setMsg(r.msg); if (r.ok) setSel(null); onChange(); }} onCancel={() => setSel(null)} />}
-        {msg && <p className="hint" role="status">{msg}</p>}
+        {msg && <p className="hint" role="status"><Linkify text={msg} /></p>}
         <SortTable cols={cols} rows={rows} initial="ovr" limit={150} />
       </section>
       {u && (

@@ -88,7 +88,7 @@ export function ExpansionRoom({ lg, onChange, onTick, openPlayer, openTeam }: an
       <section className="panel accent">
         <div className="team-head">
           <h2>{Y} expansion draft</h2>
-          {on && <span className={`chip ${myTurn ? 'on-clock' : ''}`}>Round {on.round} · {lg.teams[on.nt].name} on the clock</span>}
+          {on && <span className={`chip ${myTurn ? 'on-clock' : ''}`}>Round {on.round} · <TL tid={on.nt} /> on the clock</span>}
         </div>
         <p className="note">Joining the league: {e.teams.map((t: string) => lg.teams[t].name).join(' and ')}. Every existing team protects {PROTECT_N} players, and the new teams take turns picking from the rest ({rounds} rounds). Only one player can be taken from each team – once a team loses one, its other players are safe.</p>
         {!e.confirmed ? (
@@ -136,7 +136,7 @@ export function ExpansionRoom({ lg, onChange, onTick, openPlayer, openTeam }: an
       <section className="col">
         {e.teams.map((nt: string) => (
           <div className="panel" key={nt}>
-            <h2><span className="swatch" style={{ background: colorsOf(nt, lg.teams[nt]?.abbr)[0] }}></span>{lg.teams[nt].name}</h2>
+            <h2><span className="swatch" style={{ background: colorsOf(nt, lg.teams[nt]?.abbr)[0] }}></span><TL tid={nt} /></h2>
             {lg.teams[nt].roster.length ? (
               <ul className="news">{e.picks.filter((x: any) => x.nt === nt).slice().reverse().map((x: any) => (
                 <li key={x.pid} className="pop-in"><span className="yr">{x.n}</span><span><button className="link" onClick={() => openPlayer(x.pid)}>{lg.players[x.pid].name}</button> <span className="dim">from {lg.teams[x.from].abbr} · {posLabel(lg.players[x.pid])} · OVR {ovrOf(lg.players[x.pid].z, lg.players[x.pid].id)}</span></span></li>
@@ -246,7 +246,7 @@ export function LotteryReveal({ lg, close, done }: any) {
               <span className="slot">{slot}</span>
               {open ? <>
                 <span className="swatch big-sw" style={{ background: colorsOf(owner(tid), lg.teams[owner(tid)]?.abbr)[0] }}></span>
-                <span className="tname">{owner(tid) !== tid ? <><b>{lg.teams[owner(tid)].name}</b><small className="dim"> (pick from {lg.teams[tid].abbr})</small></> : lg.teams[tid].name}<small className="dim"> · seed {was}{L.kind !== 'coin' ? ` · odds at No. 1 ${pct(odds1)}` : ''}</small></span>
+                <span className="tname">{owner(tid) !== tid ? <><b><TL tid={owner(tid)} /></b><small className="dim"> (pick from <TL tid={tid} abbr />)</small></> : <TL tid={tid} />}<small className="dim"> · seed {was}{L.kind !== 'coin' ? ` · odds at No. 1 ${pct(odds1)}` : ''}</small></span>
                 <span className={`mv ${mv > 0 ? 'up' : mv < 0 ? 'down' : ''}`}>{mv > 0 ? `▲ ${mv}` : mv < 0 ? `▼ ${-mv}` : '='}</span>
               </> : <span className="tname dim">{isNext ? 'Revealing…' : '?'}</span>}
             </li>
@@ -266,7 +266,7 @@ export function LotteryReveal({ lg, close, done }: any) {
             return (
               <li key={x.tid} className={o === lg.userTid || x.tid === lg.userTid ? 'mine' : ''}>
                 <span className="swatch" style={{ background: colorsOf(o, lg.teams[o]?.abbr)[0] }}></span>
-                <span className="ll-name"><b>{lg.teams[o].name}</b>{o !== x.tid ? <small className="dim"> (from {lg.teams[x.tid].abbr})</small> : null}<small className="dim"> · seed {lottery.indexOf(x.tid) + 1}</small></span>
+                <span className="ll-name"><b><TL tid={o} /></b>{o !== x.tid ? <small className="dim"> (from <TL tid={x.tid} abbr />)</small> : null}<small className="dim"> · seed {lottery.indexOf(x.tid) + 1}</small></span>
                 <span className="ll-picks">{slots.map(([k, v]) => <span key={k} className={`chip tiny ${v >= 0.5 ? 'on-clock' : ''}`} title={`${Math.round(v * 1000) / 10}% chance of No. ${k}`}>No. {k} · {v >= 0.995 ? 'sure' : `${Math.max(1, Math.round(v * 100))}%`}</span>)}</span>
               </li>
             );
