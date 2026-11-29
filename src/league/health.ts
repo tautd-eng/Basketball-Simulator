@@ -266,6 +266,16 @@ export function performanceShift(lg: League, Y: number) {
     ctx.set(p.id, sw ? sq / sw : 0);
   }
   /** take out the part of the residuals that the quality of the teammates explains */
+  /** teammates' minutes-weighted rating in one skill (z index), over the teams he played for this season */
+  const mateOf = (p: Player, zk: number) => {
+    let sw = 0, sq = 0;
+    for (const c of p.career) if (c.s === Y && !c.po && c.tid && c.min > 0) {
+      let tw = 0, tq = 0;
+      for (const m of byTeam.get(c.tid) ?? []) if (m.p !== p) { tw += m.min; tq += m.min * m.p.z[zk]; }
+      if (tw > 0) { sw += c.min; sq += c.min * tq / tw; }
+    }
+    return sw ? sq / sw : 0;
+  };
   const deCtx = (res: number[], who: Player[], ws: number[]) => {
     let W = 0, mx = 0, my = 0;
     who.forEach((p, i) => { W += ws[i]; mx += ws[i] * ctx.get(p.id)!; my += ws[i] * res[i]; });
@@ -353,7 +363,38 @@ export function performanceShift(lg: League, Y: number) {
     const reg = signedFit(fitIdx.map(i => feats(lines[i].l)), fitIdx.map(i => xs[i]), fitIdx.map(i => ws[i]));
     if (!reg) continue;
     fits[g] = { beta: reg.beta };
-    for (const i of idx) val[i] = reg.pred(feats(lines[i].l));
+    // role anomaly: a player whose shots were taken by a teammate (or who had to take a bad team's shots) is valued
+    // at the volume his own usage rating would give him, with his actual efficiency – the scoring block (points,
+    // missed shots, missed free throws) is scaled to that volume (by at most ×1.5 / ×0.67). Fewer shots next to a
+    // go-to star is his role, not a poorer season
+    const shots = (l: StatLine) => (l.fga + 0.44 * l.fta) * 36 / l.min;
+    const vf = wls(fitIdx.map(i => lines[i].p.z[K.usg]), fitIdx.map(i => shots(lines[i].l)), fitIdx.map(i => ws[i]));
+    // ...and the same for what teammates take off the glass and off the ball: a second big who eats the rebounds, a
+    // point guard who makes every pass. For rebounds at both ends and assists, what a player's per-36 count loses
+    // to teammates who are strong in that same thing (their minutes-weighted rating there) is measured across the
+    // group and given back – he is judged as if next to ordinary teammates
+    const comp: [number, number][] = [[3, K.orb], [4, K.drb], [5, K.ast]];
+    const adj = new Map<number, number[]>();
+    for (const [fi, zk] of comp) {
+      const T = fitIdx.map(i => mateOf(lines[i].p, zk));
+      const own = wls(fitIdx.map(i => lines[i].p.z[zk]), fitIdx.map(i => feats(lines[i].l)[fi]), fitIdx.map(i => ws[i]));
+      if (!own) continue;
+      const r = fitIdx.map(i => feats(lines[i].l)[fi] - own.fit(lines[i].p.z[zk]));
+      let W = 0, mx = 0, my = 0; fitIdx.forEach((i, j) => { W += ws[i]; mx += ws[i] * T[j]; my += ws[i] * r[j]; });
+      mx /= W; my /= W;
+      let c = 0, v = 0; fitIdx.forEach((i, j) => { c += ws[i] * (T[j] - mx) * (r[j] - my); v += ws[i] * (T[j] - mx) ** 2; });
+      const b = v > 1e-9 ? Math.min(0, c / v) : 0;   // only what teammates take away
+      for (const i of idx) { const a = adj.get(i) ?? new Array(10).fill(0); a[fi] = -MATE_K[fi] * b * (mateOf(lines[i].p, zk) - mx); adj.set(i, a); }
+    }
+    for (const i of idx) {
+      const x = feats(lines[i].l), sh = shots(lines[i].l);
+      const a = adj.get(i); if (a) for (let j = 0; j < x.length; j++) x[j] = Math.max(0, x[j] + a[j]);
+      if (vf && sh > 1) {
+        const k = Math.sqrt(Math.max(1 / ROLE_VOL, Math.min(ROLE_VOL, Math.max(1, vf.fit(lines[i].p.z[K.usg])) / sh)));   // half the gap (in log): the volume he lost is partly his own season
+        x[0] *= k; x[1] *= k; x[2] *= k;
+      }
+      val[i] = reg.pred(x);
+    }
     const fg = wls(idx.map(i => xs[i]), idx.map(i => val[i]), idx.map(i => ws[i]));
     const prof = profileFit(idx.map(i => lines[i].p.z), idx.map(i => val[i]), idx.map(i => ws[i]));
     for (const i of idx) {
@@ -433,6 +474,10 @@ export const minutesTrust = (mpg: number, up: boolean) => up
  *  hidden potential (per sd, exponent), a season above his rating, a jump the summer before. */
 export const BREAK = { p: [0, 0, 0, 0, 0.075, 0.03, 0.045, 0.04, 0.025, 0.006, 0.006, 0], min: 2.5, max: 4.5, pot: 0.35, elite: 86, played: 1.4, momentum: 1.5,
   skills: ['tp', 'ins', 'ast', 'def', 'ft', 'drb', 'tov'] };
+export const ROLE_VOL = 1.5;
+/** how much of what strong teammates take off the glass (3 orb, 4 drb) and off the ball (5 ast) is given back – a
+ *  little over the measured share: the measured one left a big next to another big ~0.2 a summer short */
+export const MATE_K: Record<number, number> = { 3: 1.6, 4: 1.6, 5: 1 };
 export const AWARD_BOOST = [2, 1.5, 1];
 export const BASE = { n: 3, near: 2, k: 0.6 };
 export const PCUM = { span: 8, floor: 0.15, fade: 0.8 };
