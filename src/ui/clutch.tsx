@@ -99,6 +99,9 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
     onFinish();
   }
 
+  // no stop before the game: it starts right away (the intro card was one click too many)
+  useEffect(() => { if (stage === 'intro') { const t = setTimeout(() => begin(), 150); return () => clearTimeout(t); } }, []);
+
   function begin() {
     setStage('play');
     setRev(r => r + 1);
@@ -185,6 +188,12 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
           <div className="sb-team home" style={{ ['--tc' as any]: colorsOf(home.tid, home.abbr)[0] }}><span className="sb-pts">{final && stage === 'final' ? final.home.pts : shownEv.hs}</span><span className="sb-name"><span className="full">{home.name}</span><span className="abbr">{home.abbr}</span>{recOf(home) && <span className="sb-rec">{recOf(home)}</span>}</span><span className="sb-logo"><TLogo lg={lg} tid={home.tid} size={44} /></span></div>
         </div>
 
+        {stage === 'final' && (
+          <div className="clutch-bar">
+            <span className="dim">{spect ? `${final.home.pts > final.away.pts ? home.name : away.name} win` : won ? 'Victory!' : 'Defeat'} – the result is recorded in the league.</span>
+            <button className="primary" onClick={close}>Close</button>
+          </div>
+        )}
         {stage === 'play' && (
           <div className="clutch-bar">
             <ViewSpeed mode={mode} setMode={setMode} speed={speed} setSpeed={setSpeed} full={full} paused={paused} setPaused={setPaused} simEnd={simEnd} />
@@ -197,7 +206,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
           {mode === 'chart' ? <ShotChart shown={log.slice(0, shownUpto)} names={maps.names} sides={maps.sides} abbr={{ h: home.abbr, a: away.abbr }} done={!!final && stage === 'final'} /> : <CourtCanvas key={courtKey} mode={mode} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos}
             events={log} upto={upto} speed={speed} paused={paused} onIdle={() => idleRef.current()} onShown={(n: number) => setShownN(n)} />}
           {mode === 'chart' && !paused && <ChartPump upto={upto} shown={shownN} speed={speed} onShown={setShownN} onIdle={() => idleRef.current()} />}
-          {stage === 'intro' && (
+          {stage === 'intro' && mode === 'chart' && (
             <div className="stage-card">
               <p className="eyebrow">{full ? (spect ? 'Live' : `Live · you coach the ${userTeam.name}`) : `Last 5 minutes · you coach the ${userTeam.name}`}</p>
               <h2>{away.abbr} {st.as} : {st.hs} {home.abbr}</h2>
@@ -210,7 +219,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
               <button className="primary big" onClick={begin}>Start</button>
             </div>
           )}
-          {stage === 'final' && (
+          {stage === 'final' && mode === 'chart' && (
             <div className="stage-card">
               <p className="eyebrow">Final</p>
               <h2>{spect ? `${final.home.pts > final.away.pts ? home.name : away.name} win` : won ? 'Victory!' : 'Defeat'}</h2>
