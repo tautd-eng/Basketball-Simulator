@@ -1,4 +1,5 @@
 import { capNow } from '../athletic';
+import { addRoster } from '../roster';
 import { H, seasonInfo, LAST_SEASON, bpmOf, ovrOf, K, OVR_VOLUME, agingIndex } from '../data';
 import { regMatrix } from './h2h';
 import { noteGms, gmBaseline, gmPlayoffs, gmOfYear } from './gms';
@@ -92,7 +93,7 @@ export function newLeague(destiny: number, seed: number, settings: Settings = { 
       sign(p);
       if (future && p.draft?.year === LAST_SEASON) p.contract = rookieContract(p.draft.pick, p.draft.round, LAST_SEASON);
       lg.players[pid] = p;
-      if (p.tid) lg.teams[tid].roster.push(pid);
+      if (p.tid) addRoster(lg.teams[tid].roster, pid);
     });
   }
   if (season > 1980) {
@@ -257,7 +258,7 @@ export function checkRosters(lg: League): number {
   for (const p of Object.values(lg.players)) {
     if (!p.tid || on.has(p.id)) continue;
     const t = lg.teams[p.tid];
-    if (t?.active && !p.retired) { t.roster.push(p.id); on.add(p.id); } else p.tid = null;
+    if (t?.active && !p.retired) { addRoster(t.roster, p.id); on.add(p.id); } else p.tid = null;
     fixed++;
   }
   const byName = new Map<string, Player[]>();

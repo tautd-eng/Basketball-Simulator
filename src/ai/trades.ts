@@ -2,6 +2,7 @@
 // (player value by strategy, draft picks by expected slot), looks at the whole
 // roster rather than single players (two decent players do not equal one star),
 // pays attention to money, and only agrees when the deal helps its own team.
+import { addRoster } from '../roster';
 import { expireAiOffers, coolingOff, declinedValue } from '../league/proposals';
 import { tradeLocked, lockLabel } from '../league/contracts';
 import { H, seasonInfo, LAST_SEASON, ovrOf, bpmOf } from '../data';
@@ -595,7 +596,7 @@ export function executeTrade(lg: League, a: string, b: string, aGets: TradeAsset
         const p = lg.players[x.pid];
         (p as any).acq = { s: lg.season, ph: lg.phase, day: lg.day, from };
         lg.teams[from].roster = lg.teams[from].roster.filter(id => id !== p.id);
-        lg.teams[to].roster.push(p.id);
+        addRoster(lg.teams[to].roster, p.id);
         p.tid = to;
       } else if (x.pick) {
         const pk = lg.picks!.find(p => pkKey(p) === pkKey(x.pick!));
@@ -650,7 +651,7 @@ export function fillRoster(lg: League, tid: string) {
     const sal = human ? MIN_SAL : Math.max(MIN_SAL, Math.min(askingSalary(fa, lg.season) * 0.7, hardCap(lg) - payroll(lg, tid)));
     let from = fa.bird ?? fa.rfa ?? '';
     for (let i = fa.career.length - 1; i >= 0 && !from; i--) from = fa.career[i].tid ?? '';
-    fa.tid = tid; t.roster.push(fa.id);
+    fa.tid = tid; addRoster(t.roster, fa.id);
     fa.contract = { sal, exp: lg.season };
     delete fa.bird; delete fa.rfa; delete fa.qo; delete fa.cut;
     if (lg.phase === 'regular' || lg.phase === 'playoffs') {

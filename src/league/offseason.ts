@@ -1,4 +1,5 @@
 import { isHuman, handTo, humans } from './humans';
+import { addRoster, cleanRosters } from '../roster';
 // Off-season: expansion, lottery and draft, retirements, development, contracts,
 // arrivals and free agency.
 import { athOf } from '../athletic';
@@ -163,7 +164,7 @@ export function expPick(lg: League, pid?: string) {
   from.roster = from.roster.filter(x => x !== choice.p.id);
   e.lost.push(from.tid);
   choice.p.tid = on.nt;
-  lg.teams[on.nt].roster.push(choice.p.id);
+  addRoster(lg.teams[on.nt].roster, choice.p.id);
   e.picks.push({ nt: on.nt, pid: choice.p.id, from: from.tid, n: on.n });
   addTx(choice.p, lg.season, `Taken in the expansion draft: ${from.name} → ${lg.teams[on.nt].name}`, 998);
   e.idx++;
@@ -369,7 +370,7 @@ export function draftPick(lg: League, pid?: string) {
     (best as any).stash = debut;
     best.tid = null;
     (best as any).rights = on.tid;
-  } else team.roster.push(best.id);
+  } else addRoster(team.roster, best.id);
   addTx(best, Y, `Drafted in ${Y}: No. ${on.pick} (round ${on.round}), ${team.name}${on.tid !== on.orig ? ` (pick via ${lg.teams[on.orig].abbr})` : ''}${(best as any).stash ? ' – stays overseas for now' : ''}`, 999);
   d.picks.push({ pick: on.pick, round: on.round, pid: best.id, tid: on.tid, realPick: best.draft!.realPick, realTid: best.draft!.realTid, ...(on.tid !== on.orig ? { via: on.orig } : {}) });
   d.idx++;
@@ -708,7 +709,7 @@ function signOffer(lg: League, o: FAOfferRec, mle: boolean): boolean {
     return true;
   }
   const from = prevTeam(p);
-  p.tid = tid; lg.teams[tid].roster.push(p.id);
+  p.tid = tid; addRoster(lg.teams[tid].roster, p.id);
   p.contract = { sal, exp: N - 1 + yrs };
   lockTrade(lg, p);
   delete p.rfa; delete p.qo;
@@ -899,7 +900,7 @@ function applyDecisions(lg: League) {
 const NEWS_BPM = -0.5; // every rotation-level signing makes the news
 
 function signWith(lg: League, p: Player, tid: string, sal: number, exp: number, rng?: Rng) {
-  p.tid = tid; lg.teams[tid].roster.push(p.id);
+  p.tid = tid; addRoster(lg.teams[tid].roster, p.id);
   p.contract = rng ? vetContract(p, lg.season, sal, exp - lg.season + 1, rng) : { sal, exp };
   lockTrade(lg, p);
   delete p.bird; delete p.rfa; delete p.qo; delete p.cut;
@@ -1114,7 +1115,7 @@ function resolvePendingFor(lg: League, rng: Rng, tid: string) {
     const worth = playerValue(p, N, t.strategy) / Math.max(MIN_SAL, ask);
     const budget = hardCap(lg); // every team wants to win: own players can be kept up to the hard cap
     if (rank < 9 && worth > 12 && pay + ask <= budget && t.roster.length < ROSTER_MAX && (rank < 3 || rng.chance(0.85))) {
-      p.tid = tid; t.roster.push(pid);
+      p.tid = tid; addRoster(t.roster, pid);
       p.contract = vetContract(p, N, ask, contractYears(p, N, () => rng.next()), rng);
       lockTrade(lg, p);
       pay += ask;
@@ -1384,7 +1385,7 @@ export function startSeason(lg: League) {
       const pool = Object.values(lg.players).filter(p => isFreeAgent(lg, p) && !(p.cut?.tid === t.tid && p.cut.s === N) && (!human || askingSalary(p, N) <= MIN_SAL * 1.5)).sort((a, b) => playerValue(b, N, t.strategy) - playerValue(a, N, t.strategy));
       const best = pool[0];
       if (!best) break;
-      best.tid = t.tid; t.roster.push(best.id);
+      best.tid = t.tid; addRoster(t.roster, best.id);
       const fair = human ? MIN_SAL : fillSalary(lg, best, t.tid, N);
       best.contract = { sal: fair, exp: N };
       lockTrade(lg, best);
@@ -1436,6 +1437,7 @@ export function startSeason(lg: League) {
 
 /** The whole off-season after the draft at once (simulations and tests). */
 export function startNewSeason(lg: League) {
+  cleanRosters(lg);
   if (lg.phase !== 'freeagency') enterFreeAgency(lg);
   if (lg.ended) return;
   while (lg.fa!.stage <= 3) faStage(lg);
@@ -1519,7 +1521,7 @@ export function unretire(lg: League, pid: string): { ok: boolean; msg: string } 
   delete p.retired; delete (p as any).retWhy;
   p.tx = (p.tx ?? []).filter(x => !(x.s === Y && x.t.startsWith('Retired')));
   const t = r.tid ? lg.teams[r.tid] : null;
-  if (t?.active && t.roster.length < ROSTER_MAX && p.contract.exp > Y) { p.tid = t.tid; t.roster.push(p.id); }
+  if (t?.active && t.roster.length < ROSTER_MAX && p.contract.exp > Y) { p.tid = t.tid; addRoster(t.roster, p.id); }
   else { p.tid = null; p.contract = { sal: MIN_SAL, exp: Y }; }
   r.undone = true;
   lg.news.push({ s: Y, t: `${tagOf(p, Y)} changes his mind and comes back for another season${p.tid ? ` with the ${lg.teams[p.tid].name}` : ' – as a free agent'}.` });
@@ -1739,7 +1741,7 @@ function arrivals(lg: League, rng: Rng) {
       const rights = (p as any).rights as string;
       delete (p as any).stash; delete (p as any).rights;
       if (lg.teams[rights] && lg.teams[rights].roster.length < ROSTER_MAX) {
-        p.tid = rights; lg.teams[rights].roster.push(p.id);
+        p.tid = rights; addRoster(lg.teams[rights].roster, p.id);
         p.contract = { sal: askingSalary(p, N), exp: N + 2 };
       }
     }
@@ -1763,7 +1765,7 @@ export function recallStash(lg: League, pid: string): { ok: boolean; msg: string
   const hc = hardCap(lg);
   if (payroll(lg, tid) + sal > hc + 1e-9) return { ok: false, msg: `His salary (${Math.round(sal * 100)}% of the cap) would put ${t.name} over the hard cap.` };
   delete p.stash; delete p.rights;
-  p.tid = tid; t.roster.push(pid);
+  p.tid = tid; addRoster(t.roster, pid);
   p.contract = rookie ? { ...rookie, sal } : { sal, exp: N + 2, rookie: true };
   lockTrade(lg, p);
   addTx(p, N, `Came over from overseas early to join the ${t.name}`, 5);

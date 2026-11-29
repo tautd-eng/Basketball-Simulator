@@ -1,5 +1,6 @@
 // Fantasy draft: every player of the starting season's league goes into one pool and the
 // teams build new rosters in a snake draft. AI teams pick by value and need.
+import { addRoster } from '../roster';
 import { League, Player } from '../types';
 import { hash01 } from '../rng';
 import { isHuman, handTo } from './humans';
@@ -72,7 +73,7 @@ function aiChoice(lg: League, tid: string): Player {
 function take(lg: League, tid: string, p: Player) {
   const on = fantasyOnClock(lg)!;
   p.tid = tid;
-  lg.teams[tid].roster.push(p.id);
+  addRoster(lg.teams[tid].roster, p.id);
   lg.fantasy!.picks.push({ round: on.round, pick: on.pick, tid, pid: p.id });
   addTx(p, lg.season, `Fantasy draft: No. ${on.pick} (round ${on.round}), ${lg.teams[tid].name}`, -3);
 }
