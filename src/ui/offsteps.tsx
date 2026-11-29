@@ -117,6 +117,8 @@ export function careerSummary(lg: any, p: any) {
   const ys = [...seasons].sort((a, b) => a - b);
   const aw = p.awards ?? [];
   const lastReal = hp?.s?.length ? hp.s[hp.s.length - 1][0] : undefined;
+  const realAll = new Set((hp?.s ?? []).map((r: any) => r[0])).size;
+  const hofShare = hp?.hof && realAll && !p.shift && !String(p.id).includes('~') ? new Set(realPre.map((r: any) => r[0])).size / realAll : 0;
   return {
     first: ys[0], last: ys[ys.length - 1], n: ys.length, gp, path, peak,
     ppg: gp ? pts / gp : 0, rpg: gp ? reb / gp : 0, apg: gp ? ast / gp : 0, pts: Math.round(pts),
@@ -124,7 +126,9 @@ export function careerSummary(lg: any, p: any) {
     mvp: aw.filter((a: string) => /\bMVP$/.test(a) && !/Finals/.test(a)).length,
     allLg: aw.filter((a: string) => /All-League/.test(a)).length,
     avg5: best5.reduce((a, b) => a + b, 0) / 5,
-    hof: !!hp?.hof, realPre: realPre.length ? new Set(realPre.map((r: any) => r[0])).size : 0, lastReal,
+    // his real Hall of Fame counts only for the part of that career he had really played before this league began:
+    // a player drafted after the start has none of it here – his Hall case is what he did in this league
+    hofShare, hof: hofShare >= 0.6, realPre: realPre.length ? new Set(realPre.map((r: any) => r[0])).size : 0, lastReal,
   };
 }
 // ---------------------------------------------------------------- Hall of Fame
@@ -133,14 +137,14 @@ export const HOF_LINE = 34;
 /** A career's Hall of Fame case: peak, a run of great seasons, longevity, points, and this league's honors. */
 export function hofScore(c: any) {
   return Math.max(0, c.peak - 84) * 1.2 + Math.max(0, c.avg5 - 80) * 1.5 + c.n * 0.4 + c.pts / 2500
-    + c.mvp * 8 + c.allLg * 2.5 + c.rings * 1.5 + (c.hof ? 10 : 0);
+    + c.mvp * 8 + c.allLg * 2.5 + c.rings * 1.5 + 10 * (c.hofShare ?? (c.hof ? 1 : 0));
 }
 /** Is this retired player in the Hall of Fame (by his career, or put in by hand)? */
 export function hofStatus(lg: any, p: any): { in: boolean; manual: boolean; score: number; c: any } {
   const c = careerSummary(lg, p);
   const score = hofScore(c);
   const manual = (lg.hofManual ?? []).includes(p.id);
-  // a Hall of Famer in reality goes in when he retires here too
+  // a Hall of Famer in reality goes in when he retires here too – if most of that real career came before this league
   return { in: !!p.retired && (manual || c.hof || score >= HOF_LINE), manual, score, c };
 }
 export function hofInduct(lg: any, pid: string, on = true) {
@@ -205,7 +209,7 @@ export function hofWhy(c: any) {
   if (c.avg5 >= 86) b.push(`five seasons at ~${Math.round(c.avg5)}`);
   if (c.n >= 15) b.push(`${c.n} seasons`);
   if (c.pts >= 20000) b.push(`${Math.round(c.pts / 1000)}k points`);
-  if (c.hof) b.unshift('a Hall of Famer in reality');
+  if (c.hof) b.unshift('a Hall of Famer in reality (most of that career before this league)');
   return b.length ? b.join(', ') : `career score ${Math.round(hofScore(c))}`;
 }
 export const jerseyWhy = (t: any) => [`${t.n} seasons`, t.best ? `best ${t.best} OVR there` : '', t.rings ? `${t.rings}× champion there` : '', t.mvp ? `${t.mvp}× MVP there` : '', t.allLg ? `${t.allLg}× All-League there` : ''].filter(Boolean).join(', ');

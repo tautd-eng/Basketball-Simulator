@@ -253,7 +253,7 @@ export function Guide({ onBack }: any) {
       <Sec id="season" title="Season, awards and history" open={all}>
         <ul>
           <li>Season length and playoff format follow history by default (or your settings: games, playoff teams, play-in, series lengths, hard cap, injuries).</li>
-          <li>Awards (MVP, DPOY, ROY, All-League teams…), the Hall of Fame and retired jerseys are decided in the league; History keeps champions, records, standings and every season's archive.</li>
+          <li>Awards (MVP, DPOY, ROY, All-League teams…), the Hall of Fame and retired jerseys are decided in the league. Hall of Fame: his career counts – real seasons before this league began plus his seasons here; being a Hall of Famer in reality helps only for the part of that career he had played before the league began (and puts him in by itself only if that was most of it), so a player drafted after the start gets in only for what he did here; History keeps champions, records, standings and every season's archive.</li>
           <li>Players retire in the offseason (age, decline, unsigned, or their real career ending); only the commissioner can talk one out of it.</li>
         </ul>
       </Sec>
