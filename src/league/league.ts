@@ -1,5 +1,6 @@
 import { capNow } from '../athletic';
 import { addRoster } from '../roster';
+import { chemMap, tickChem, seedChem } from './chemistry';
 import { H, seasonInfo, LAST_SEASON, bpmOf, ovrOf, K, OVR_VOLUME, agingIndex } from '../data';
 import { regMatrix } from './h2h';
 import { noteGms, gmBaseline, gmPlayoffs, gmOfYear } from './gms';
@@ -151,6 +152,7 @@ export function newLeague(destiny: number, seed: number, settings: Settings = { 
       (p.injHist ??= []).push({ s: LAST_SEASON, k, g, w: 'game' });
     }
   }
+  seedChem(lg, seasonGames(lg)); // chemistry: how long each was already with his team in reality
   beginFirstSeason(lg, rng);
   lg.news.push({ s: season, t: `The ${label} season begins. Destiny slider: ${Math.round(destiny * 100)}%.` });
   return lg;
@@ -421,7 +423,7 @@ export function teamIn(lg: League, t: Team, rng: Rng, opp?: string) {
     // AI coaches give the young minutes to develop – the more the team builds for later, the more (never in the playoffs)
     const youth = lg.phase === 'playoffs' ? 0 : aiYouth(t);
     for (const p of players) (p as any).rotQ = youth > 0 ? youthQ(ageIn(p, lg.season), youth) : 1;
-    return { tid: t.tid, players, paceZ: t.paceZ };
+    return { tid: t.tid, players, paceZ: t.paceZ, chem: chemMap(lg, players, seasonGames(lg)) };
   }
   if (m.mode === 'auto' && lg.phase !== 'playoffs' && m.youth > 0) {
     // more minutes for the young: the younger, the bigger the push
@@ -434,7 +436,7 @@ export function teamIn(lg: League, t: Team, rng: Rng, opp?: string) {
   (m.starters ?? []).forEach((pid, i) => { if (pid && here.has(pid)) pos[pid] = i + 1; }); // a starter plays the slot he was named to
   const mm = opp ? Object.fromEntries(Object.entries(m.mm?.[opp] ?? {}).filter(([, mine]) => here.has(mine))) : undefined;
   return { tid: t.tid, players, paceZ: t.paceZ, tac: m.tac, minutes: m.mode === 'manual' ? m.minutes : undefined, depth: m.mode === 'auto' && lg.phase !== 'playoffs' ? m.depth : undefined,
-    pos, starters: (m.starters ?? []).filter(pid => pid && here.has(pid)), mm, caps: staminaCaps(lg, players, m), boost: boosted(m) };
+    pos, starters: (m.starters ?? []).filter(pid => pid && here.has(pid)), mm, caps: staminaCaps(lg, players, m), boost: boosted(m), chem: chemMap(lg, players, seasonGames(lg)) };
 }
 
 export function availablePlayers(lg: League, tid: string, rng: Rng) {
@@ -527,6 +529,7 @@ export function todayIndex(lg: League) {
 
 function recordResult(lg: League, res: GameResult, rng: Rng) {
   applyBox(lg, res);
+  tickChem(lg, [res.home.tid, res.away.tid], seasonGames(lg));
   // the shot zones live in the season lines; the stored box scores stay small
   for (const b of [res.home, res.away]) for (const pl of b.players) delete pl.st.sz;
   injuries(lg, res, rng);

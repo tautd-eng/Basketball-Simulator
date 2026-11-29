@@ -6,7 +6,8 @@ import { League } from './types';
 import { bioOf } from './players';
 import { expireAiOffers } from './league/proposals';
 import { H } from './data';
-import { simDay, awaitingPlayoffs, currentRound, checkRosters } from './league/league';
+import { simDay, awaitingPlayoffs, currentRound, checkRosters, seasonGames } from './league/league';
+import { migrateChem } from './league/chemistry';
 import { initDraft, draftAdvance, enterFreeAgency, faStage, startSeason, offStep, offRetire, offDevelop, rosterProblems, softCapLeague } from './league/offseason';
 import { fantasyAdvance } from './league/fantasy';
 import { registerClones } from './league/classes';
@@ -217,6 +218,7 @@ function migrate(lg: League) {
   // lower hard caps are gone (they left no room to keep your own players): such leagues move to 150%
   if (lg.settings && typeof (lg.settings as any).hardCap === 'number' && (lg.settings as any).hardCap < 1.5) delete (lg.settings as any).hardCap;
   removeStrayCopies(lg); // older saves: copies of real players on the opening rosters
+  migrateChem(lg, seasonGames(lg)); // older saves: chemistry from the career lines
   expireAiOffers(lg); // offers left open past the trade deadline by older versions
   checkRosters(lg); // older saves: duplicate names, players on two rosters
   // older saves: the opening contracts marked every player as on his first (rookie) deal

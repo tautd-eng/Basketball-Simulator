@@ -33,7 +33,7 @@ export const C = {
   usgExp: 1.6,   // how strongly the ball goes to the high-usage players (statfit: top usage players' share vs real)
   pfTrouble: 0.45, pf5: 0.5, foulSit: 12,   // a player in foul trouble fouls this much less (on five, less still); and sits (lineup score)
   foulTrip: 0.976, andOne: 0.055, silentPf: 0.075,
-  home: 0.045, def: 0.22, stlDef: 0.22, usgEff: 0.35, insAmp: 0.9, tovAmp: 1.0, tpAmp: 0.6, drwAmp: 1.12, orbAmp: 1, drbAmp: 1.13, blkAmp: 1.07, tprAmp: 1.12, stlAmp: 0.95, // amps: how far a player's own finishing / ball security spreads from the era norm
+  home: 0.045, chem: 0.022, def: 0.22, stlDef: 0.22, usgEff: 0.35, insAmp: 0.9, tovAmp: 1.0, tpAmp: 0.6, drwAmp: 1.12, orbAmp: 1, drbAmp: 1.13, blkAmp: 1.07, tprAmp: 1.12, stlAmp: 0.95, // amps: how far a player's own finishing / ball security spreads from the era norm
   fatigue: 0.55, fatBase: 0.8, tpa: 0.104, drain: 0.00062, recover: 0.0011,
   possSec: 1.09, putback3: 0.45, zoneGap: 1.0, charge: 0.11,
   fbStl: 0.55, fbDrb: 0.15, fbMake: 0.45, fbThree: 0.6, lateClock: 0.2, // transition and shot-clock pressure
@@ -174,7 +174,7 @@ export interface Tactics { pace: number; three: number; crash: number; press: nu
   cover?: 'drop' | 'switch' | 'blitz';  // pick-and-roll coverage (undefined: the coach mixes it)
   dbl?: number;     // -1 never double the star … 1 double him whenever he has it
 }
-interface Side { tid: string; gps: GP[]; on: GP[]; pts: number; q: number[]; home: boolean; paceZ: number; tac: Tactics; minutes?: Record<string, number>; depth?: number; starters?: string[]; mm?: Record<string, string>; caps?: Record<string, number>; boost?: string[] }
+interface Side { tid: string; gps: GP[]; on: GP[]; pts: number; q: number[]; home: boolean; paceZ: number; tac: Tactics; minutes?: Record<string, number>; depth?: number; starters?: string[]; mm?: Record<string, string>; caps?: Record<string, number>; boost?: string[]; chem?: Record<string, number> }
 
 /** Shot-chart zones (feet on a half court, basket at 25, 5.25): restricted area, the rest of the paint, mid-range
  *  left / centre / right, corner threes left / right, threes above the break left / centre / right. */
@@ -430,7 +430,8 @@ type TeamIn = { tid: string; players: Player[]; paceZ: number; tac?: Tactics; mi
   starters?: string[];            // the coach's starting five
   mm?: Record<string, string>;    // defensive assignments against this opponent: their player → who guards him
   caps?: Record<string, number>;   // the user's coach plans nobody past his stamina (his legs' minutes) unless picked for much more
-  boost?: string[] };              // picked for much more (++): may be planned past the usual ceiling (up to 4 more minutes)
+  boost?: string[];               // picked for much more (++): may be planned past the usual ceiling (up to 4 more minutes)
+  chem?: Record<string, number> }; // team chemistry: each player's time together with this team, relative to the league's (−1 … 1)
 const NO_TAC: Tactics = { pace: 0, three: 0, crash: 0, press: 0 };
 export function simGame(home: TeamIn, away: TeamIn, o: GameOpts) {
   const g = gameGen(home, away, o);
@@ -445,8 +446,10 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   const ctl = o.ctl;
   const mk = (t: typeof home, isHome: boolean): Side => ({
     tid: t.tid, gps: t.players.map(p => { const g = prep(p, season); if (t.pos?.[p.id]) g.posNum = t.pos[p.id]; return g; }), on: [], pts: 0, q: [], home: isHome, paceZ: t.paceZ, tac: t.tac ?? NO_TAC, minutes: t.minutes, depth: t.depth,
-    starters: t.starters?.filter(Boolean), mm: t.mm, caps: t.caps, boost: t.boost,
+    starters: t.starters?.filter(Boolean), mm: t.mm, caps: t.caps, boost: t.boost, chem: t.chem,
   });
+  // the five on the floor: how long they have played together, against the league's usual
+  const chemOn = (s: Side) => { if (!s.chem) return 0; let x = 0; for (const g of s.on) x += s.chem[g.p.id] ?? 0; return x / 5; };
   const H = mk(home, true), A = mk(away, false);
   const E = getEraCal(season);
   const leagueTov = rate(K.tov, 0, season);
@@ -936,7 +939,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const fb = fastBreak && !afterOrb, lc = lateClock && !afterOrb;
     const tag: Partial<PbpEv> = { ...(fb ? { fb: 1 as const } : {}), ...(offCall !== 'auto' && !afterOrb ? { call: offCall } : {}), ...(dsc !== 'man' && !fb ? { dsc } : {}) };
     const fat = C.fatigue * Math.max(0, C.fatBase - actor.e) + STAX.shot * legs(actor);
-    const homeAdv = (off.home ? C.home : -C.home) * homeK;
+    const homeAdv = (off.home ? C.home : -C.home) * homeK + (off.chem || def.chem ? C.chem * (chemOn(off) - chemOn(def)) : 0);
     const md = guard(actor);
     const stlZ = dOn.reduce((a, g) => a + g.stlZ, 0) / 5;
     const usgShift = C.usgEff * (usgSum - 1);
