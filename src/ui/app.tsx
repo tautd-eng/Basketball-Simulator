@@ -1347,7 +1347,11 @@ function Today({ lg, watch, clutch, busy, playable = () => true, replay, openGam
 }
 
 function TodayGames({ lg, openGame }: any) {
-  const games = lg.recent.slice(-8).reverse();
+  // every game of the last day played (however many), topped up to eight with the day before
+  const rec = lg.recent, last = rec[rec.length - 1];
+  const sameDay = (g: any) => last && g.season === last.season && g.day === last.day && g.po === last.po;
+  let n = 0; while (n < rec.length && sameDay(rec[rec.length - 1 - n])) n++;
+  const games = rec.slice(-Math.max(8, n)).reverse();
   if (!games.length) return null;
   return (
     <div className="panel">
