@@ -32,7 +32,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   const [autoOff, setAutoOff] = useState(full);
   const [defCall, setDefCall] = useState<'auto' | 'normal' | 'pressure' | 'foul'>(full ? 'auto' : 'normal');
   const [speed, setSpeed] = useState(full ? 4 : 2);
-  const [mode, setMode] = useState<'arena' | 'classic' | 'chart'>(full ? 'classic' : 'arena');
+  const [mode, setMode] = useState<'arena' | 'classic' | 'chart'>('arena');
   const [ownFive, setOwnFive] = useState(false);
   const [auto5, setAuto5] = useState(false);
   const [courtKey, setCourtKey] = useState(0);

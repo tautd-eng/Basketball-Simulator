@@ -25,7 +25,7 @@ export function LiveGame({ lg, data, close, openPlayer, hold }: any) {
   const [v, setV] = useState(() => Math.min(tl.vOfGame(data.startAt ?? 0), endV));
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(late ? 2 : 4);
-  const [view, setView] = useState<'court' | 'arena' | 'chart'>(() => late ? 'arena' : 'court');
+  const [view, setView] = useState<'court' | 'arena' | 'chart'>('arena');
   const [replays, setReplays] = useState(() => { try { return localStorage.getItem('replays') !== '0'; } catch { return true; } });
   const toon = false;   // true-to-life proportions: heights and builds read clearly (the big-head look is gone)
   const t = tl.gameAt(v);
