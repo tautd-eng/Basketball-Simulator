@@ -32,6 +32,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   const [mode, setMode] = useState<'arena' | 'classic' | 'chart'>(full ? 'classic' : 'arena');
   const [ownFive, setOwnFive] = useState(false);
   const [auto5, setAuto5] = useState(false);
+  const [courtKey, setCourtKey] = useState(0);
   const fivePer = useRef(0);
   const [shownN, setShownN] = useState<number>(cs.state?.logLen ?? 0);
   const [five, setFive] = useState<string[] | null>(null);
@@ -96,6 +97,20 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
     else setTimeout(() => step({}), 300);
   }
 
+  /** jump to `left` seconds in the 4th quarter: the coach (AI) plays the possessions up to there, the court picks up from that moment */
+  const canSkip = (left: number) => full && !cs.result && cs.state && (cs.state.period < 4 || (cs.state.period === 4 && cs.state.rem > left + 5));
+  function skipTo(left: number) {
+    if (!canSkip(left)) return;
+    while (cs.state && !(cs.state.period >= 4 && cs.state.rem <= left)) clutchStep(cs, { defAuto: true });
+    setFive(null); setPick(null); setWaiting(false); setOwnFive(false);
+    setShownN(cs.result ? cs.result.pbp.length : cs.state.logLen);
+    setCourtKey(k => k + 1);
+    setRev(r => r + 1);
+    if (cs.result) return;
+    if (!spect && cs.state.off === userSide && !autoOff) setWaiting(true);
+    else setTimeout(() => step({}), 400);
+  }
+
   function closeNow() {
     if (stage === 'final' || cs.result) { if (!recorded) { clutchAuto(cs); onFinish(); } close(); return; }
     setConfirmClose(true);
@@ -146,7 +161,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
         </div>
 
         <div className="clutch-stage">
-          {mode === 'chart' ? <ShotChart shown={log.slice(0, shownUpto)} names={maps.names} sides={maps.sides} abbr={{ h: home.abbr, a: away.abbr }} done={!!final && stage === 'final'} /> : <CourtCanvas mode={mode} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos}
+          {mode === 'chart' ? <ShotChart shown={log.slice(0, shownUpto)} names={maps.names} sides={maps.sides} abbr={{ h: home.abbr, a: away.abbr }} done={!!final && stage === 'final'} /> : <CourtCanvas key={courtKey} mode={mode} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos}
             events={log} upto={upto} speed={speed} onIdle={() => idleRef.current()} onShown={(n: number) => setShownN(n)} />}
           {mode === 'chart' && <ChartPump upto={upto} shown={shownN} speed={speed} onShown={setShownN} onIdle={() => idleRef.current()} />}
           {stage === 'intro' && (
@@ -176,6 +191,8 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
         {stage === 'play' && spect && (
           <div className="coach"><div className="coach-main"><div className="def-row">
             <button onClick={() => { clutchAuto(cs); setWaiting(false); setSpeed(8); setRev(r => r + 1); }}>Play to the end ⏭</button>
+            {canSkip(300) && <button onClick={() => skipTo(300)}>Skip to last 5:00</button>}
+            {canSkip(120) && <button onClick={() => skipTo(120)}>Skip to last 2:00</button>}
             <ViewSpeed mode={mode} setMode={setMode} speed={speed} setSpeed={setSpeed} full={full} />
           </div></div></div>
         )}
@@ -210,6 +227,8 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
               <div className="def-row">
                 <button disabled={!st || st.timeouts <= 0 || toReq} onClick={() => setToReq(true)}>{toReq ? 'Timeout requested' : `Timeout (${st?.timeouts ?? 0})`}</button>
                 <button onClick={() => { clutchAuto(cs); setWaiting(false); setSpeed(8); setRev(r => r + 1); }}>Play to the end ⏭</button>
+                {canSkip(300) && <button onClick={() => skipTo(300)}>Skip to last 5:00</button>}
+                {canSkip(120) && <button onClick={() => skipTo(120)}>Skip to last 2:00</button>}
                 <label className="chk" htmlFor="auto-off"><input id="auto-off" type="checkbox" checked={autoOff} onChange={e => { setAutoOff(e.target.checked); if (e.target.checked && waiting) step({ off: 'auto' }); }} /> AI runs the offense</label>
                 <ViewSpeed mode={mode} setMode={setMode} speed={speed} setSpeed={setSpeed} full={full} />
               </div>

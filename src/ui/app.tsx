@@ -301,7 +301,7 @@ function App() {
     // at any moment). Online leagues and a half-watched game from an older version keep the recorded replay
     if (show && !lg.online && humans(lg).length <= 1 && !(lg.watching?.pending && lg.watching.home === home && lg.watching.away === away)) {
       const side = isHuman(lg, home) ? 'h' : isHuman(lg, away) ? 'a' : null;
-      const cs = startClutch(lg, home, away, side, { full: true, ...(startAt >= 2580 ? { skipTo: 300 } : {}) });
+      const cs = startClutch(lg, home, away, side, { full: true, ...(startAt >= 2760 ? { skipTo: 120 } : startAt >= 2580 ? { skipTo: 300 } : {}) });
       if (cs) { bump(); setClutch(cs); return; }
     }
     // a watched game is recorded only when the viewer closes: no spoilers in profiles, standings or the bracket
@@ -1307,6 +1307,7 @@ function Today({ lg, watch, clutch, busy, playable = () => true, replay, openGam
               <button disabled={busy} onClick={() => watch(g.home, g.away)}>Watch live</button>
               <button disabled={busy} title="Play this game now and see the result" onClick={() => watch(g.home, g.away, 0, false)}>Sim game</button>
               <button disabled={busy} title="Watch from 5:00 left in the 4th quarter" onClick={() => watch(g.home, g.away, 2580)}>Go to last 5 min</button>
+              <button disabled={busy} title="Watch from 2:00 left in the 4th quarter" onClick={() => watch(g.home, g.away, 2760)}>Go to last 2 min</button>
               {clutch && g.label !== 'Play-in' && (g.home === lg.userTid || g.away === lg.userTid) &&
                 <button className="primary" disabled={busy} title="Coach the last five minutes yourself" onClick={() => clutch(g.home, g.away, g.home === lg.userTid ? 'h' : 'a')}>Coach last 5 min</button>}
               </> : <span className="dim small-t">{lg.online && (g.home === lg.userTid || g.away === lg.userTid) ? 'You can play it once the other side is done' : lg.online ? 'The host plays it – watch the replay after' : ''}</span>}

@@ -1,3 +1,4 @@
+import { capNow } from '../athletic';
 import { H, seasonInfo, LAST_SEASON, bpmOf, ovrOf, K, OVR_VOLUME, agingIndex } from '../data';
 import { regMatrix } from './h2h';
 import { noteGms, gmBaseline, gmPlayoffs, gmOfYear } from './gms';
@@ -384,7 +385,7 @@ export function rotationPreview(lg: League, tid: string, m: NonNullable<Team['mg
   const players = lg.teams[tid].roster.map(pid => lg.players[pid]).filter(p => !p.injury);
   const save = players.map(p => (p as any).rotQ);
   for (const p of players) { const a = ageIn(p, lg.season); (p as any).rotQ = (m.mode === 'auto' && !po ? youthQ(a, m.youth) : 1) * (m.mode === 'auto' ? moreQ(m.more?.[p.id]) : 1); }
-  const r = planPreview(players, lg.season, { minutes: m.mode === 'manual' ? m.minutes : undefined, depth: m.mode === 'auto' && !po ? m.depth : undefined, po, starters: (m.starters ?? []).filter(Boolean) });
+  const r = planPreview(players, lg.season, { minutes: m.mode === 'manual' ? m.minutes : undefined, depth: m.mode === 'auto' && !po ? m.depth : undefined, po, starters: (m.starters ?? []).filter(Boolean), caps: staminaCaps(lg, players, m) });
   players.forEach((p, i) => ((p as any).rotQ = save[i]));
   return r;
 }
@@ -401,6 +402,11 @@ export const aiYouth = (t: Team) => {
   return t.strategy === 'contend' ? 0.01 : 0.04;
 };
 /** Your rotation: players picked for fewer (−1) or more minutes (1, 2) – a weight in the coach's minutes plan. */
+/** The user's coach (auto minutes): each player's stamina limit – except those picked for much more (++), who may go past it. */
+export function staminaCaps(lg: League, players: Player[], m: NonNullable<Team['mgmt']>) {
+  if (m.mode !== 'auto') return undefined;
+  return Object.fromEntries(players.filter(p => m.more?.[p.id] !== 2).map(p => [p.id, capNow(p, lg.season)]));
+}
 export const moreQ = (v: number | undefined) => (v === -1 ? 0.55 : v === 1 ? 1.35 : v === 2 ? 1.75 : 1);
 export const youthQ = (age: number, youth: number) => 1 + youth * 2.5 * (age <= 21 ? 1 : age <= 22 ? 0.75 : age <= 23 ? 0.5 : age <= 25 ? 0.2 : 0);
 export function teamIn(lg: League, t: Team, rng: Rng, opp?: string) {
@@ -424,7 +430,7 @@ export function teamIn(lg: League, t: Team, rng: Rng, opp?: string) {
   (m.starters ?? []).forEach((pid, i) => { if (pid && here.has(pid)) pos[pid] = i + 1; }); // a starter plays the slot he was named to
   const mm = opp ? Object.fromEntries(Object.entries(m.mm?.[opp] ?? {}).filter(([, mine]) => here.has(mine))) : undefined;
   return { tid: t.tid, players, paceZ: t.paceZ, tac: m.tac, minutes: m.mode === 'manual' ? m.minutes : undefined, depth: m.mode === 'auto' && lg.phase !== 'playoffs' ? m.depth : undefined,
-    pos, starters: (m.starters ?? []).filter(pid => pid && here.has(pid)), mm };
+    pos, starters: (m.starters ?? []).filter(pid => pid && here.has(pid)), mm, caps: staminaCaps(lg, players, m) };
 }
 
 export function availablePlayers(lg: League, tid: string, rng: Rng) {

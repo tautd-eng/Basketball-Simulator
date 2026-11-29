@@ -174,7 +174,7 @@ export interface Tactics { pace: number; three: number; crash: number; press: nu
   cover?: 'drop' | 'switch' | 'blitz';  // pick-and-roll coverage (undefined: the coach mixes it)
   dbl?: number;     // -1 never double the star … 1 double him whenever he has it
 }
-interface Side { tid: string; gps: GP[]; on: GP[]; pts: number; q: number[]; home: boolean; paceZ: number; tac: Tactics; minutes?: Record<string, number>; depth?: number; starters?: string[]; mm?: Record<string, string> }
+interface Side { tid: string; gps: GP[]; on: GP[]; pts: number; q: number[]; home: boolean; paceZ: number; tac: Tactics; minutes?: Record<string, number>; depth?: number; starters?: string[]; mm?: Record<string, string>; caps?: Record<string, number> }
 
 /** Shot-chart zones (feet on a half court, basket at 25, 5.25): restricted area, the rest of the paint, mid-range
  *  left / centre / right, corner threes left / right, threes above the break left / centre / right. */
@@ -333,11 +333,23 @@ function planMinutes0(side: Side, po = false) {
     const tot = bench.reduce((a, g) => a + g.target, 0);
     if (tot > 0) for (const g of bench) g.target = Math.max(0, g.target - need * g.target / tot);
   }
+  // the user's coach: nobody planned past his stamina unless picked for much more – what is over goes to the others
+  if (side.caps) {
+    for (let it = 0; it < 4; it++) {
+      let over = 0;
+      for (const g of side.gps) { const c = side.caps[g.p.id]; if (c != null && g.target > c) { over += g.target - c; g.target = c; } }
+      if (over < 0.05) break;
+      const room = side.gps.filter(g => g.target > 0 && g.target < Math.min(maxMin, side.caps![g.p.id] ?? maxMin));
+      const tot = room.reduce((a, g) => a + g.target, 0);
+      if (tot <= 0) break;
+      for (const g of room) g.target += over * g.target / tot;
+    }
+  }
 }
 
 /** The minutes a coach would plan for these players (the same plan the game starts from). */
-export function planPreview(players: Player[], season: number, o: { minutes?: Record<string, number>; depth?: number; po?: boolean; starters?: string[] } = {}) {
-  const side = { tid: '', gps: players.map(p => prep(p, season)), on: [], pts: 0, q: [], home: true, paceZ: 0, tac: NO_TAC, minutes: o.minutes, depth: o.depth, starters: o.starters } as Side;
+export function planPreview(players: Player[], season: number, o: { minutes?: Record<string, number>; depth?: number; po?: boolean; starters?: string[]; caps?: Record<string, number> } = {}) {
+  const side = { tid: '', gps: players.map(p => prep(p, season)), on: [], pts: 0, q: [], home: true, paceZ: 0, tac: NO_TAC, minutes: o.minutes, depth: o.depth, starters: o.starters, caps: o.caps } as Side;
   planSeason = season;
   planMinutes(side, o.po);
   return Object.fromEntries(side.gps.map(g => [g.p.id, g.target]));
@@ -414,7 +426,8 @@ function chooseLineup(side: Side, period: number, rem: number, margin: number, s
 type TeamIn = { tid: string; players: Player[]; paceZ: number; tac?: Tactics; minutes?: Record<string, number>; depth?: number;
   pos?: Record<string, number>;   // the coach's positions: who plays the 1 … 5 (decides matchups and the floor balance)
   starters?: string[];            // the coach's starting five
-  mm?: Record<string, string> };  // defensive assignments against this opponent: their player → who guards him
+  mm?: Record<string, string>;    // defensive assignments against this opponent: their player → who guards him
+  caps?: Record<string, number> }; // the user's coach plans nobody past his stamina (his legs' minutes) unless picked for much more
 const NO_TAC: Tactics = { pace: 0, three: 0, crash: 0, press: 0 };
 export function simGame(home: TeamIn, away: TeamIn, o: GameOpts) {
   const g = gameGen(home, away, o);
@@ -429,7 +442,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   const ctl = o.ctl;
   const mk = (t: typeof home, isHome: boolean): Side => ({
     tid: t.tid, gps: t.players.map(p => { const g = prep(p, season); if (t.pos?.[p.id]) g.posNum = t.pos[p.id]; return g; }), on: [], pts: 0, q: [], home: isHome, paceZ: t.paceZ, tac: t.tac ?? NO_TAC, minutes: t.minutes, depth: t.depth,
-    starters: t.starters?.filter(Boolean), mm: t.mm,
+    starters: t.starters?.filter(Boolean), mm: t.mm, caps: t.caps,
   });
   const H = mk(home, true), A = mk(away, false);
   const E = getEraCal(season);
