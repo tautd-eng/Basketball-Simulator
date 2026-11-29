@@ -69,7 +69,7 @@ export function looksFor(names: Record<string, string>) {
  * The pixel court. Live viewer: pass `v` (broadcast time from the timeline). Clutch mode: pass `upto`
  * (events to play) and the court plays forward on its own at `speed`, calling onIdle when it catches up.
  */
-export function CourtCanvas({ home, away, names, sides, pos, events, v, upto, speed = 1, onIdle, onShown, mode = 'classic', replays = true, toon = false }: any) {
+export function CourtCanvas({ home, away, names, sides, pos, events, v, upto, speed = 1, onIdle, onShown, mode = 'classic', replays = true, toon = false, paused = false }: any) {
   const ref = useRef<HTMLCanvasElement>(null);
   const court = useRef<PixelCourt | null>(null);
   const idle = useRef(onIdle);
@@ -97,6 +97,7 @@ export function CourtCanvas({ home, away, names, sides, pos, events, v, upto, sp
   useEffect(() => { const c = court.current; if (c && upto != null) { if (c.tl?.items.length !== events.length) c.setEvents(events); c.setUpto(upto); } }, [upto]);
   useEffect(() => { if (court.current && upto == null) court.current.ext = v ?? 0; }, [v]);
   useEffect(() => { if (court.current) court.current.speed = speed; }, [speed]);
+  useEffect(() => { if (court.current) court.current.paused = paused; }, [paused, court.current]);
   useEffect(() => { if (court.current) { court.current.replays = replays; if (!replays) court.current.pending = null; } }, [replays]);
   useEffect(() => { if (court.current) { court.current.toon = toon; court.current.benchCache.clear(); court.current.setStyle(mode, looksFor(names)); } }, [toon]);
   useEffect(() => { court.current?.setStyle(mode, looksFor(names)); }, [mode]);

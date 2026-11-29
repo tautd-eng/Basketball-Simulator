@@ -300,6 +300,7 @@ export class PixelCourt {
   }
 
   update(dt: number) {
+    if (this.paused) return;   // the viewer pressed pause: everything stands still
     // how fast the viewer is playing (replays only make sense at watching speed)
     if (this.ext != null && dt > 0) { const r = (this.ext - (this.lastExt ?? this.ext)) / dt; this.extRate = this.extRate * 0.92 + Math.max(0, Math.min(50, r)) * 0.08; this.lastExt = this.ext; }
     if (this.replay) {
@@ -848,6 +849,7 @@ export class PixelCourt {
   // ---------------------------------------------------------------- the referee
   /** Corrections the rules made (for checks): out of bounds, 3 seconds at both ends, the lane on free throws,
    *  the ball going back over half court, more than five on the floor. */
+  paused = false;
   readonly rules = { bounds: 0, off3: 0, def3: 0, ftLane: 0, ftLine: 0, back: 0, five: 0, longPass: 0, hold: 0, late: 0, threeIn: 0, twoOut: 0, offSpot: 0, facing: 0, eightSec: 0, unguarded: 0, holderOut: 0, speed: 0, behind: 0, dunkFar: 0, staleMark: 0, wrongMan: 0, flyLoose: 0, shotFar: 0, waits: 0, underRim: 0, thruNet: 0, bigDribble: 0, rebBeat: 0, crossPass: 0, crowd: 0, blkFar: 0, teleport: 0, ifoul: 0, ifoulAt: 0 };
   readonly ruleLog: string[] = [];
   private ruleSeen = new Set<string>();
