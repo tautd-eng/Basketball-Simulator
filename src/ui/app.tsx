@@ -42,6 +42,7 @@ import { createRoot } from 'react-dom/client';
 import { loadHistory, H, RATING_LABELS, shownOvr as ovrOf, shownFromRaw, shownFromBpm, ratingOf, seasonInfo, bpmOf, LAST_SEASON, attrOf } from '../data';
 import { setEraCal } from '../engine/game';
 import { teamChem } from '../league/chemistry';
+import { gameStakes } from '../league/stakes';
 import { NewsToasts, NewsBell, NewsPanel, POP_LEVELS, newsPopLevel, setNewsPopLevel, useNewsEvent } from './newsfeed';
 import { newLeague, standings, playoffFormat, realChampion, simDayWatching, commitWatched, watchableToday, playedToday, seasonGames, applySettings, startClutch, finishClutch, todayIndex, awaitingPlayoffs } from '../league/league';
 import { AwardsStep } from './awardsstep';
@@ -1293,7 +1294,10 @@ function Today({ lg, watch, clutch, busy, playable = () => true, replay, openGam
   const done = [...done0, ...(lg.replays ? lg.recent.filter((r: any) => lg.replays.games[r.id] && !ids.has(r.id)) : [])];
   if (!games.length && !done.length) return null;
   const mine = (g: any) => g.home === lg.userTid || g.away === lg.userTid;
-  const sorted = [...games].sort((x, y) => Number(mine(y)) - Number(mine(x)));
+  // late in the season: games where a loss ends a season, a win clinches, or two teams race for the same line
+  const stakes = gameStakes(lg, games);
+  const big = (g: any) => (stakes[g.home + g.away] ?? []).length;
+  const sorted = [...games].sort((x, y) => Number(mine(y)) - Number(mine(x)) || Number(big(y) > 0) - Number(big(x) > 0));
   const rec = (tid: string) => `${lg.teams[tid].w}–${lg.teams[tid].l}`;
   const b2b = (tid: string, day?: number) => lg.phase === 'regular' && day !== undefined && lg.schedule.some((x: any) => x.day === day - 1 && (x.home === tid || x.away === tid));
   const [ser, setSer] = useState<any>(null);
@@ -1307,11 +1311,12 @@ function Today({ lg, watch, clutch, busy, playable = () => true, replay, openGam
       </div>
       <ul className="watch-list">
         {sorted.map((g: any) => (
-          <li key={g.home + g.away} className={mine(g) ? 'mine' : ''}>
+          <li key={g.home + g.away} className={`${mine(g) ? 'mine' : ''}${big(g) ? ' big-game' : ''}`}>
             <span className="wl-teams">
               <span><TLogo lg={lg} tid={g.away} /><TL tid={g.away} /> <span className="dim">{lg.phase === 'regular' ? rec(g.away) : ''}</span>{b2b(g.away, g.day) && <span className="chip tiny b2b" title="Played yesterday – second game in a row">B2B</span>}</span>
               <span className="at">@</span>
               <span><TLogo lg={lg} tid={g.home} /><TL tid={g.home} /> <span className="dim">{lg.phase === 'regular' ? rec(g.home) : ''}</span>{b2b(g.home, g.day) && <span className="chip tiny b2b" title="Played yesterday – second game in a row">B2B</span>}</span>
+              {(stakes[g.home + g.away] ?? []).map((x: any, i: number) => <span key={i} className={`chip tiny stake-${x.k}`} title={x.tip}>{x.k === 'out' ? '⚠ ' : x.k === 'clinch' ? '✓ ' : '⚔ '}{x.text}</span>)}
               {g.label && (seriesOf(g) ? <button className="chip tiny series-chip" title="Series: preview and games so far" onClick={() => setSer(seriesOf(g))}>{g.label} ›</button> : <span className="chip tiny">{g.label}</span>)}
             </span>
             <span className="wl-actions">

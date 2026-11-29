@@ -1430,3 +1430,8 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .ev-inj p, .ev-champ p { margin: 4px 0; }
 .ev-list { display: flex; flex-direction: column; }
 .score-btn .rec { font-weight: 400; color: var(--muted); font-size: 0.78em; }
+/* late-season stakes on today's games */
+.watch-list li.big-game { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: inset 3px 0 0 var(--accent); }
+.chip.stake-out { background: color-mix(in srgb, var(--neg) 22%, transparent); color: var(--neg); border-color: var(--neg); }
+.chip.stake-clinch { background: color-mix(in srgb, var(--pos) 20%, transparent); color: var(--pos); border-color: var(--pos); }
+.chip.stake-race { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); border-color: var(--accent); }
