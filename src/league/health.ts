@@ -447,7 +447,8 @@ export function performanceShift(lg: League, Y: number) {
     const gap = Math.max(-4, Math.min(4, ores[i] / slope[i]));
     // a reserve's per-36 numbers rest on few minutes: his season counts less (benchW under ROT.min minutes) and by his
     // minutes per game (a step up only from ~15 mpg, in full from ~30) – a hot 400 minutes is not a new player
-    const trust = (l.min < ROT.min * SL ? ROT.benchW : 1) * minutesTrust(l.min / Math.max(1, l.gp), gap > 0);
+    // (a reserve by his minutes per game – a starter who missed half the season is not a reserve; his missed games count below)
+    const trust = (l.min < ROT.min * SL && l.min / Math.max(1, l.gp) < 22 ? ROT.benchW : 1) * minutesTrust(l.min / Math.max(1, l.gp), gap > 0);
     // a season cut short (injury, a late signing) is a small sample: under ~50 games it counts in proportion
     const gpTrust = Math.min(1, Math.max(0.3, l.gp / (50 * SL)));
     // …but a short season is still a smaller sample (more of it is luck): it counts a little less overall
