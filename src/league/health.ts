@@ -10,7 +10,7 @@
 // in any skill, or a talent spread that is too wide or too flat, is pulled back
 // part of the way. With the destiny slider at 100% the sim already follows the
 // real careers, so the guard does almost nothing there.
-import { H, NK, K, agingIndex, bpmOf, LAST_SEASON, FIRST_SEASON, era, shownOvr, shownFromRaw, histShown } from '../data';
+import { H, NK, K, agingIndex, bpmOf, LAST_SEASON, FIRST_SEASON, era, shownOvr, shownFromRaw, histShown, seasonInfo } from '../data';
 import { Rng } from '../rng';
 import { League, Player, StatLine, emptyLine, addLine } from '../types';
 import { ageIn, realTarget, snapRatings } from '../players';
@@ -246,7 +246,10 @@ function signedFit(X: number[][], y: number[], w: number[], lam = 0.15) {
 export function performanceShift(lg: League, Y: number) {
   if (!OVR_DIR.length) initDev();
   const lines: { p: Player; l: StatLine }[] = [];
-  for (const p of Object.values(lg.players)) { const l = seasonLine(p, Y); if (l && l.min >= 60) lines.push({ p, l }); }
+  // season length: a 50-game (1999), 66-game (2012) or custom-length season has fewer minutes for everyone – every minutes
+  // and games yardstick below is scaled to it, so a starter in a short season is trusted like a starter in a long one
+  const SL = Math.min(1.2, Math.max(0.2, seasonLen(lg, Y) / 82));
+  for (const p of Object.values(lg.players)) { const l = seasonLine(p, Y); if (l && l.min >= 60 * SL) lines.push({ p, l }); }
   const out = new Map<string, { dz: number[]; ovrGain: number }>();
   for (const { p } of lines) out.set(p.id, { dz: new Array(NK).fill(0), ovrGain: 0 });
   // team context: how good the teammates he shared the ball with were (minutes-weighted). On a stacked team
@@ -359,7 +362,7 @@ export function performanceShift(lg: League, Y: number) {
   const ores0 = new Array(lines.length).fill(0), slope = new Array(lines.length).fill(1);
   for (let g = 0; g < 3; g++) {
     const idx = lines.map((_, i) => i).filter(i => grp[i] === g);
-    const fitIdx = idx.filter(i => lines[i].l.min >= ROT.bench);
+    const fitIdx = idx.filter(i => lines[i].l.min >= ROT.bench * SL);
     const reg = signedFit(fitIdx.map(i => feats(lines[i].l)), fitIdx.map(i => xs[i]), fitIdx.map(i => ws[i]));
     if (!reg) continue;
     fits[g] = { beta: reg.beta };
@@ -430,7 +433,7 @@ export function performanceShift(lg: League, Y: number) {
   // predicts (and the league filled up with 90s) – within each group the trend of the signal on the rating is taken out
   const ores = ores2.slice();
   for (let g = 0; g < 3; g++) {
-    const idx = lines.map((_, i) => i).filter(i => grp[i] === g && lines[i].l.min >= ROT.bench);
+    const idx = lines.map((_, i) => i).filter(i => grp[i] === g && lines[i].l.min >= ROT.bench * SL);
     let W = 0, mx = 0, my = 0; for (const i of idx) { W += ws[i]; mx += ws[i] * xs[i]; my += ws[i] * ores2[i]; }
     if (W <= 0) continue; mx /= W; my /= W;
     let c = 0, v = 0; for (const i of idx) { c += ws[i] * (xs[i] - mx) * (ores2[i] - my); v += ws[i] * (xs[i] - mx) ** 2; }
@@ -440,14 +443,15 @@ export function performanceShift(lg: League, Y: number) {
   // the season moves his rating by what it showed (in rating points, up to ±4, counting more the more he played) –
   // and a good season builds on what he already does well: his strengths take the larger part of the step
   lines.forEach(({ p, l }, i) => {
-    if (l.min < ROT.bench) return;
+    if (l.min < ROT.bench * SL) return;
     const gap = Math.max(-4, Math.min(4, ores[i] / slope[i]));
     // a reserve's per-36 numbers rest on few minutes: his season counts less (benchW under ROT.min minutes) and by his
     // minutes per game (a step up only from ~15 mpg, in full from ~30) – a hot 400 minutes is not a new player
-    const trust = (l.min < ROT.min ? ROT.benchW : 1) * minutesTrust(l.min / Math.max(1, l.gp), gap > 0);
+    const trust = (l.min < ROT.min * SL ? ROT.benchW : 1) * minutesTrust(l.min / Math.max(1, l.gp), gap > 0);
     // a season cut short (injury, a late signing) is a small sample: under ~50 games it counts in proportion
-    const gpTrust = Math.min(1, Math.max(0.3, l.gp / 50));
-    const step = PERF.overall * ROT.k * gap * trust * gpTrust * l.min / (l.min + 900);
+    const gpTrust = Math.min(1, Math.max(0.3, l.gp / (50 * SL)));
+    // …but a short season is still a smaller sample (more of it is luck): it counts a little less overall
+    const step = PERF.overall * ROT.k * gap * trust * gpTrust * l.min / (l.min + 900 * SL) * Math.min(1, Math.pow(SL, 0.25));
     if (Math.abs(step) < 1e-3) return;
     const dir = OVR_DIR.map((v, k) => {
       if (step < 0 || TENDENCY.has(k)) return v;
@@ -500,6 +504,13 @@ export const MATE_K: Record<number, number> = { 3: 1.6, 4: 1.6, 5: 1 };
 export const AWARD_BOOST = [2, 1.5, 1];
 export const BASE = { n: 3, near: 2, k: 0.6 };
 export const PCUM = { span: 8, floor: 0.15, fade: 0.8 };
+/** Games in season Y (the league's own setting, else that real season's length). */
+function seasonLen(lg: League, Y: number) {
+  const rr = (lg as any).settings?.rr;
+  if (rr) return rr * (Object.values(lg.teams).filter(t => t.active !== false).length - 1);
+  return (lg as any).settings?.games ?? seasonInfo(Y).games;
+}
+
 export const ROT = { min: 1200, bench: 300, benchCap: 15, benchW: 0.6, k: 0.85 };
 export const MPG = { upFrom: 15, upMin: 0.35, upFull: 30, downFrom: 10, downMin: 0.25, downFull: 26 };
 const gameScore = (l: StatLine) => l.pts + 0.4 * l.fgm - 0.7 * l.fga - 0.4 * (l.fta - l.ftm) + 0.7 * l.orb + 0.3 * l.drb + l.stl + 0.7 * l.ast + 0.7 * l.blk - 0.4 * l.pf - l.tov;
@@ -621,7 +632,8 @@ export function develop(lg: League, rng: Rng) {
     // playing time develops the young: minutes against NBA players count on top of growing up
     if (age <= 24) {
       const ln = seasonLine(p, Y);
-      const play = atAge(AGE.play, age) * playShare(ln?.min ?? 0);
+      // minutes as a share of a full-length season (a 50-game season's starter played as much as he could)
+      const play = atAge(AGE.play, age) * playShare((ln?.min ?? 0) * 82 / Math.min(98, Math.max(16, seasonLen(lg, Y))));
       if (play > 0) for (let i = 0; i < NK; i++) nat[i] += play * OVR_DIR[i];
     }
     // the age curve by the player's own clock (some peak early, some late): no natural decline before 28,
