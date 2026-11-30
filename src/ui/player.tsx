@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Player card: ratings, progression year by year, and sortable career statistics.
+import { injTime } from '../league/calendar';
 import { ProfileTags } from './profile';
 import { athRating, athPhase, staRating, staCap, capNow } from '../athletic';
 import { htStr, htCol, htDiff } from './units';
@@ -326,7 +327,7 @@ export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades }: 
           <div>
             <h2>{p.name}</h2>
             <p className="dim">{posLabel(p)} · {htStr(p.ht)} · age {ageIn(p, lg.season)} · {p.tid ? <button className="link" onClick={() => openTeam(p.tid)}>{status}</button> : status}</p>
-            {p.tid && (lg.phase === 'regular' || lg.phase === 'playoffs') && <p className="dim">Status: {p.injury > 0 ? `injured – ${p.inj ? injName(p.inj.k) : 'injury'}, out ~${p.injury} more games` : fatigueLabel(fatigueAt(lg, p, nextCal(lg, todayIndex(lg)))).toLowerCase()}</p>}
+            {p.tid && (lg.phase === 'regular' || lg.phase === 'playoffs') && <p className="dim">Status: {p.injury > 0 ? `injured – ${p.inj ? injName(p.inj.k) : 'injury'}, ${injTime(lg, p)?.long ?? `out ~${p.injury} more games`} (~${p.injury} games)` : fatigueLabel(fatigueAt(lg, p, nextCal(lg, todayIndex(lg)))).toLowerCase()}</p>}
             {p.tid && !p.retired && !p.prospect && p.contract && <ContractLine lg={lg} p={p} />}
             <p className="edit-row"><EditButton lg={lg} p={p} onSaved={() => { bump(x => x + 1); onChange?.(); }} /> <EditedChip lg={lg} p={p} /></p>
             {(p as any).treq && (p as any).treq.tid === p.tid && <p><span className="chip neg-chip" title="He will not extend or re-sign with this team">Has asked for a trade</span></p>}

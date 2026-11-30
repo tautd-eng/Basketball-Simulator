@@ -1,6 +1,7 @@
 // @ts-nocheck
 // News pop-ups and the news panel: the league's feed (trades, star injuries, power rankings, big games, streaks,
 // signings, awards) as cards with a face or a logo. Pop-ups can be turned off or limited to the bigger stories.
+import { injTime, calDate, fmtDate } from '../league/calendar';
 import { useEffect, useRef, useState } from 'react';
 import { PFace, TLogo } from './art';
 import { Linkify, nav, PL, TL } from './nav';
@@ -23,7 +24,7 @@ const KIND: Record<string, string> = { trade: 'Trade', injury: 'Injury', power: 
 const feedOf = (lg: any): any[] => lg?.feed ?? [];
 const when = (lg: any, it: any) => {
   const s = `${it.s - 1}–${String(it.s).slice(2)}`;
-  if (it.ph === 'regular') return `${s} · day ${it.day + 1}`;
+  if (it.ph === 'regular') return `${s} · ${fmtDate(calDate(it.day, it.s))}`;
   if (it.ph === 'playoffs') return `${s} · playoffs`;
   return `${s} · off-season`;
 };
@@ -207,7 +208,7 @@ function PowerView({ lg, it }: any) {
 function InjuryView({ lg, it }: any) {
   const p = lg.players[it.pid]; const d = it.d ?? {};
   if (!p) return null;
-  const left = p.injury > 0 ? `still out – about ${p.injury} more game${p.injury === 1 ? '' : 's'}` : (p.tid === it.tid ? 'back on the court' : 'healthy');
+  const left = p.injury > 0 ? `still ${injTime(lg, p)?.long ?? `out – about ${p.injury} more games`}` : (p.tid === it.tid ? 'back on the court' : 'healthy');
   const c = p.cur;
   return (
     <div className="ev-inj">

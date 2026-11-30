@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { injTime, todayLabel } from '../league/calendar';
 import { NOW } from '../athletic';
 import { rosterProblems } from '../league/offseason';
 import { startVisits, visitStats, onVisitStats } from '../online/visits';
@@ -555,9 +556,9 @@ function TabIcon({ k }: { k: string }) {
 function phaseLabel(lg: any) {
   if (lg.ended) return 'history complete';
   if (lg.phase === 'fantasy') return 'fantasy draft';
-  if (lg.phase === 'regular') { const dl = deadlineDay(lg); return `regular season, day ${lg.day + 1} · ${lg.day < dl ? `trade deadline in ${dl - lg.day} day${dl - lg.day === 1 ? '' : 's'}` : lg.day === dl ? 'trade deadline today' : 'past the trade deadline'}`; }
+  if (lg.phase === 'regular') { const dl = deadlineDay(lg); return `regular season, ${todayLabel(lg)} (day ${lg.day + 1}) · ${lg.day < dl ? `trade deadline in ${dl - lg.day} day${dl - lg.day === 1 ? '' : 's'}` : lg.day === dl ? 'trade deadline today' : 'past the trade deadline'}`; }
   if (awaitingPlayoffs(lg)) return 'regular season over · awards';
-  if (lg.phase === 'playoffs') return 'playoffs';
+  if (lg.phase === 'playoffs') return `playoffs, ${todayLabel(lg)}`;
   if (lg.phase === 'draft' && offStep(lg) === 'recap') return 'season over';
   if (lg.phase === 'draft' && offStep(lg) === 'retire') return 'offseason · retirements';
   if (lg.phase === 'draft' && offStep(lg) === 'dev') return 'offseason · player development';
@@ -1446,7 +1447,7 @@ function TeamView({ lg, tid, setTid, openPlayer, openGame }: any) {
   const calNow = inSeason ? nextCal(lg, todayIndex(lg)) : 0;
   const RT = (p: any, i: number) => attrOf(p.z, RATING_LABELS[i]);
   const attrCols = grouped([
-    { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <><PFace lg={lg} p={r.p} /><button className="link" onClick={() => openPlayer(r.p.id)}>{v}</button>{r.p.injury > 0 && <span className="inj" title={r.p.inj ? `${injName(r.p.inj.k)} – out ~${r.p.injury} more games` : 'Injured'}>+{r.p.injury}</span>}</> },
+    { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <><PFace lg={lg} p={r.p} /><button className="link" onClick={() => openPlayer(r.p.id)}>{v}</button>{r.p.injury > 0 && <span className="inj" title={r.p.inj ? `${injName(r.p.inj.k)} – ${injTime(lg, r.p)?.long ?? ''} (~${r.p.injury} games)` : 'Injured'}>{injTime(lg, r.p)?.short ?? `+${r.p.injury}`}</span>}</> },
     { key: 'pos', label: 'Pos', get: (r: any) => r.p.pos, fmt: (v: any) => <span className="dim">{v}</span> },
     { key: 'role', label: 'Role', left: true, asc: true, get: (r: any) => roleOf(r.p.z, r.p.pos).arch.name, fmt: (_: any, r: any) => { const ro = roleOf(r.p.z, r.p.pos); return <><RoleBadge id={ro.arch.id} />{ro.second && <RoleBadge id={ro.second.id} small />}</>; } },
     htCol((r: any) => r.p.ht),
@@ -1501,7 +1502,7 @@ function TeamView({ lg, tid, setTid, openPlayer, openGame }: any) {
             <tbody>
               {roster.map((p: any) => (
                 <tr key={p.id}>
-                  <td className="l"><PFace lg={lg} p={p} /><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button>{plan?.core.includes(p.id) && <span className="chip tiny" title="Core player – the team builds around him">core</span>}{plan?.rising.includes(p.id) && <span className="chip tiny" title="Young piece – he gets minutes and is not shopped">young</span>}{p.injury > 0 && <span className="inj" title={p.inj ? `${injName(p.inj.k)} – out ~${p.injury} more games` : 'Injured'}>+{p.injury}</span>}{p.entered === (lg.phase === 'regular' || lg.phase === 'playoffs' || lg.phase === 'freeagency' ? lg.season : lg.season + 1) && <span className="chip tiny">R</span>}</td>
+                  <td className="l"><PFace lg={lg} p={p} /><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button>{plan?.core.includes(p.id) && <span className="chip tiny" title="Core player – the team builds around him">core</span>}{plan?.rising.includes(p.id) && <span className="chip tiny" title="Young piece – he gets minutes and is not shopped">young</span>}{p.injury > 0 && <span className="inj" title={p.inj ? `${injName(p.inj.k)} – ${injTime(lg, p)?.long ?? ''} (~${p.injury} games)` : 'Injured'}>{injTime(lg, p)?.short ?? `+${p.injury}`}</span>}{p.entered === (lg.phase === 'regular' || lg.phase === 'playoffs' || lg.phase === 'freeagency' ? lg.season : lg.season + 1) && <span className="chip tiny">R</span>}</td>
                   <td className="dim">{posLabel(p)}</td>
                   <td className="l role-col">{(() => {
                     const ro = roleOf(p.z, p.pos);

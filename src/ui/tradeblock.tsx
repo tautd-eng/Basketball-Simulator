@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Trade block: each team lists the players it would move and what it is after. People set their own (it goes to the
 // host online like any move); computer teams show what their front office would part with.
+import { injTime } from '../league/calendar';
 import { useState } from 'react';
 import { run } from '../league/commands';
 import { keeps, planOf } from '../ai/plan';
@@ -42,7 +43,7 @@ function BlockTable({ lg, tid, picked, toggle, openPlayer }: any) {
         const c = p.contract ?? {};
         return <tr key={p.id} className={on ? 'on' : ''} onClick={e => { if ((e.target as any).closest('button,input')) return; toggle(p.id, !on); }}>
           <td><input type="checkbox" aria-label={`Put ${p.name} on the block`} checked={on} onChange={e => toggle(p.id, e.target.checked)} /></td>
-          <td className="l"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button>{p.injury > 0 ? <span className="chip tiny neg" title={p.inj?.k ?? "Injured"}> out {p.injury}</span> : null}</td>
+          <td className="l"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button>{p.injury > 0 ? <span className="chip tiny neg" title={injTime(lg, p)?.long ?? "Injured"}> out {injTime(lg, p)?.short ?? p.injury}</span> : null}</td>
           <td className="dim">{posLabel(p)}</td><td>{ageIn(p, S)}</td><td><b>{shownOvr(p.z, p.id)}</b></td><td><PotOf p={p} s={S} /></td>
           <td className="dim">{l ? l.gp : '–'}</td><td>{l ? f1(l.min / l.gp) : '–'}</td><td>{l ? f1(l.pts / l.gp) : '–'}</td><td>{l ? f1((l.orb + l.drb) / l.gp) : '–'}</td><td>{l ? f1(l.ast / l.gp) : '–'}</td>
           <td className="dim">{l?.fga ? (100 * l.fgm / l.fga).toFixed(0) : '–'}</td><td className="dim">{l?.tpa ? (100 * l.tpm / l.tpa).toFixed(0) : '–'}</td>

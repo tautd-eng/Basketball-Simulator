@@ -2,6 +2,7 @@
 // The offseason, step by step: a bar showing where the league is (season recap → retirements →
 // development → expansion draft → lottery → draft → contract decisions → free agency → season preview →
 // new season), and the screens of the steps that have no room of their own elsewhere.
+import { injTime } from '../league/calendar';
 import { guardMove } from './guard';
 import { useState } from 'react';
 import { posLabel, natural } from './positions';
@@ -317,7 +318,7 @@ export function RetireStep({ lg, onChange, openPlayer }: any) {
     { key: 'rpg', label: 'RPG', get: (r: any) => r.c.rpg, fmt: (v: any) => v.toFixed(1) },
     { key: 'apg', label: 'APG', get: (r: any) => r.c.apg, fmt: (v: any) => v.toFixed(1) },
     { key: 'hon', label: 'Honors', left: true, get: (r: any) => r.c.rings * 100 + r.c.mvp * 10 + r.c.allLg, fmt: (_: any, r: any) => <span className="dim small-t">{[r.c.rings ? `🏆 ${r.c.rings}` : '', r.c.mvp ? `${r.c.mvp}× MVP` : '', r.c.allLg ? `${r.c.allLg}× All-League` : ''].filter(Boolean).join(' · ') || '–'}</span> },
-    { key: 'why', label: 'Why / history', left: true, get: (r: any) => r.why, fmt: (v: any, r: any) => <>{WHY[v] ?? v}{r.p.injury > 0 ? <span className="neg"> · injured ({r.p.injury} games left)</span> : null}<br /><span className="dim small-t">{vsReality(r.c, Y)}</span></> },
+    { key: 'why', label: 'Why / history', left: true, get: (r: any) => r.why, fmt: (v: any, r: any) => <>{WHY[v] ?? v}{r.p.injury > 0 ? <span className="neg"> · injured ({injTime(lg, r.p)?.long ?? `${r.p.injury} games left`})</span> : null}<br /><span className="dim small-t">{vsReality(r.c, Y)}</span></> },
     { key: 'act', label: '', get: (r: any) => (r.undone ? 2 : r.back ? 1 : 0), fmt: (_: any, r: any) => r.undone ? <span className="chip tiny">coming back</span> : r.back ? (lg.commish && canRun(lg) ? <button className="small" onClick={() => { const x = unretire(lg, r.pid); setMsg(x.msg); onChange(); }}>Talk him out of it</button> : <span className="dim small-t" title="Only the commissioner can bring a player back – turn on Commissioner mode">could return</span>) : <span className="dim small-t">final</span> },
   ];
   const mine = rows.filter((r: any) => r.tid && r.tid === lg.userTid);

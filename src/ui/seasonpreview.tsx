@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Season preview: projected records, title favourites and the reasons behind them. Made once before the
 // season (stored in the league) so it can be checked against what happened.
+import { injTime } from '../league/calendar';
 import { useState } from 'react';
 import { teamStrength } from '../ai/value';
 import { rosterFit } from '../archetypes';
@@ -76,7 +77,7 @@ export function makePreview(lg: any) {
     if (age >= 30.5) why.push({ w: 2.5, good: false, t: `Veteran rotation (avg age ${age.toFixed(1)}) – can the legs hold up?` });
     else if (age <= 24.3) why.push({ w: 2.5, good: true, t: `Young rotation (avg age ${age.toFixed(1)}) – should improve as the season goes` });
     const hurt = top8.filter((p: any) => p.injury >= 10).slice(0, 1);
-    for (const p of hurt) why.push({ w: 4, good: false, t: `${p.name} starts the season injured (out ~${p.injury} games)` });
+    for (const p of hurt) why.push({ w: 4, good: false, t: `${p.name} starts the season injured (${injTime(lg, p)?.long ?? `out ~${p.injury} games`})` });
     why.sort((a, b) => b.w - a.w);
     // material for the team-by-team write-up
     const xf = ps.filter((p: any) => p !== star && p !== second && ageIn(p, S) <= 23).sort(byB)[0];

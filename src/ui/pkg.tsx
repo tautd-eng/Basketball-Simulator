@@ -1,6 +1,7 @@
 // @ts-nocheck
 // A trade package in detail: each player with position, age, OVR, the scouts' potential grade, salary and contract
 // length; picks with where they project; and the package's total salary. Used by offers, the finder and the builder.
+import { injTime } from '../league/calendar';
 import { shownOvr } from '../data';
 import { ageIn } from '../players';
 import { money } from './money';
@@ -31,7 +32,7 @@ export function Pkg({ lg, xs, openPlayer, total = true, compact = false }: any) 
           if (!p) return <tr key={i}><td className="l" colSpan={7}>{x.pid}</td></tr>;
           const c = p.contract ?? {};
           return <tr key={i}>
-            <td className="l"><button className="link" onClick={() => openPlayer?.(x.pid)}>{p.name}</button>{p.injury > 0 && <span className="inj" title="Injured – games he will still miss">+{p.injury}</span>}</td>
+            <td className="l"><button className="link" onClick={() => openPlayer?.(x.pid)}>{p.name}</button>{p.injury > 0 && <span className="inj" title={`Injured – ${injTime(lg, p)?.long ?? ""} (~${p.injury} games)`}>{injTime(lg, p)?.short ?? `+${p.injury}`}</span>}</td>
             <td className="dim">{posLabel(p)}</td><td>{ageIn(p, S)}</td><td><b>{shownOvr(p.z, p.id)}</b></td><td><PotOf p={p} s={S} /></td>
             <td>{money(c.sal ?? 0, S)}</td>
             <td className="l dim">{c.exp ? <>{yrsTxt(lg, c)}{compact ? ` ’${String(c.exp).slice(2)}` : <span className="small-t"> (’{String(c.exp).slice(2)})</span>}</> : '–'}{optLabel(c) ? <span className="chip tiny" title="TO – team option, PO – player option">{optLabel(c)}</span> : null}{c.rookie ? <span className="chip tiny" title="Rookie deal – restricted free agent when it ends">RFA</span> : null}{p.ext ? <span className="chip tiny ext" title={`Extension: ${money(p.ext.sal, S + 1)} per season through ${p.ext.exp}`}>ext. ’{String(p.ext.exp).slice(2)}</span> : null}</td>

@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Playoff series previews: how the teams compare, who to watch, the season
 // series and a prediction (series odds from team strength and home court).
+import { injTime } from '../league/calendar';
 import { useMemo, useState } from 'react';
 import { posLabel, natural } from './positions';
 import { homeOfGame, seriesText, playoffFormat } from '../league/league';
@@ -63,7 +64,7 @@ function TeamSide({ lg, tid, seed, row }: any) {
       <ul className="pv-players">{stars.map((p: any) => (
         <li key={p.id}><PFace lg={lg} p={p} size={24} /><span><PL pid={p.id} /> <span className="dim">{posLabel(p)} · OVR {ovrOf(p.z, p.id)}</span><br /><span className="dim small-t">{per(p, 'pts')} pts · {per(p, 'reb')} reb · {per(p, 'ast')} ast</span></span></li>
       ))}</ul>
-      {hurt.length > 0 && <p className="pv-inj">Injured: {hurt.map((p: any, i: number) => <span key={p.id}>{i ? ', ' : ''}<PL pid={p.id} /> <span className="dim">({p.inj ? injName(p.inj.k) : 'injury'}, ~{p.injury} g)</span></span>)}</p>}
+      {hurt.length > 0 && <p className="pv-inj">Injured: {hurt.map((p: any, i: number) => <span key={p.id}>{i ? ', ' : ''}<PL pid={p.id} /> <span className="dim">({p.inj ? injName(p.inj.k) : 'injury'}, {injTime(lg, p)?.short ?? `~${p.injury} g`})</span></span>)}</p>}
     </div>
   );
 }

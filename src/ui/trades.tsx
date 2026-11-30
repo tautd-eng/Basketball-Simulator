@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Trade screen: build a proposal with another team and see the AI's answer before sending it.
+import { injTime } from '../league/calendar';
 import { TL } from './nav';
 import { run } from '../league/commands';
 import { money, usd } from './money';
@@ -288,7 +289,7 @@ function AskedOut({ lg, openPlayer, offer, mine }: any) {
     {rows.length ? <div className="tbl-wrap"><table className="tbl">
       <thead><tr><th className="l">Player</th><th className="l">Team</th><th>Pos</th><th>Age</th><th>OVR</th><th>Pot.</th><th>Salary</th><th className="l">Contract</th><th title="Season he asked">Asked</th><th></th></tr></thead>
       <tbody>{rows.map((p: any) => <tr key={p.id}>
-        <td className="l"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button>{p.injury > 0 && <span className="inj"> out {p.injury}</span>}</td>
+        <td className="l"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button>{p.injury > 0 && <span className="inj" title={injTime(lg, p)?.long}> out {injTime(lg, p)?.short ?? p.injury}</span>}</td>
         <td className="l"><TL tid={p.tid} abbr /></td><td className="dim">{posLabel(p)}</td><td>{ageIn(p, lg.season)}</td><td><b>{ovrOf(p.z, p.id)}</b></td><td><PotOf p={p} s={lg.season} /></td>
         <td>{money(p.contract?.sal ?? 0, lg.season)}</td><td className="l dim">{p.contract ? `${yrsTxt(lg, p.contract)} (’${String(p.contract.exp).slice(2)})` : '–'}</td><td className="dim">{p.treq.s}</td>
         <td>{mine.includes(p.tid) ? <span className="chip tiny">yours</span> : <button className="small" onClick={() => offer(p.tid, p.id)}>Make an offer</button>}</td>
