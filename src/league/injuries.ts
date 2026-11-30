@@ -73,7 +73,13 @@ export function seasonScale(lg: League) {
   return Math.max(0.25, Math.min(1.5, G / 82));
 }
 function gamesOut(rng: Rng, t: InjType, age: number, scale: number) {
-  const g = t.med * Math.exp(t.sd * rng.normal()) * (1 + Math.max(0, age - 30) * 0.03) * scale;
+  const g82 = t.med * Math.exp(t.sd * rng.normal()) * (1 + Math.max(0, age - 30) * 0.03);
+  // In a shorter (or longer) season a short injury still costs its few games – a sprained ankle is a sprained ankle –
+  // while a long one keeps its share of the season (a torn Achilles is "the rest of this season", not three seasons).
+  // Scaling everything by the season's length made players in a 29-game season miss only half the share of games
+  // they miss in a full one; blending by length keeps that share about the same.
+  const w = Math.min(1, g82 / 30);
+  const g = g82 * ((1 - w) + w * scale);
   return Math.max(1, Math.round(g));
 }
 
