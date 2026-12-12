@@ -14,11 +14,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ping Supabase
+        # a real database call (the visit counter, as one fixed "visitor"), so it counts as activity
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' "https://axzufnymxyzpnoxzpnxe.supabase.co/rest/v1/" -H "apikey: sb_publishable_x3c19tB_3UtkxKb-Ntw3fA_I86MOvcf")
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "https://axzufnymxyzpnoxzpnxe.supabase.co/rest/v1/rpc/site_visit" \
+            -H "apikey: sb_publishable_x3c19tB_3UtkxKb-Ntw3fA_I86MOvcf" -H "Authorization: Bearer sb_publishable_x3c19tB_3UtkxKb-Ntw3fA_I86MOvcf" -H "Content-Type: application/json" -d '{"p_id":"keepalive-bot"}')
           echo "Supabase answered $code"
-          code2=$(curl -s -o /dev/null -w '%{http_code}' "https://axzufnymxyzpnoxzpnxe.supabase.co/auth/v1/health" -H "apikey: sb_publishable_x3c19tB_3UtkxKb-Ntw3fA_I86MOvcf")
-          echo "Auth answered $code2"
       - uses: actions/checkout@v4
       - name: Keep the repository active
         run: |
