@@ -17,7 +17,7 @@ jobs:
         # a real database call (the visit counter, as one fixed "visitor"), so it counts as activity
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "https://axzufnymxyzpnoxzpnxe.supabase.co/rest/v1/rpc/site_visit" \
-            -H "apikey: sb_publishable_x3c19tB_3UtkxKb-Ntw3fA_I86MOvcf" -H "Authorization: Bearer sb_publishable_x3c19tB_3UtkxKb-Ntw3fA_I86MOvcf" -H "Content-Type: application/json" -d '{"p_id":"keepalive-bot"}')
+            -H "apikey: sb_publishable_x3c19tB_3UtkxKb-Ntw3fA_I86MOvcf" -H "Authorization: Bearer sb_publishable_x3c19tB_3UtkxKb-Ntw3fA_I86MOvcf" -H "Content-Type: application/json" -d '{"p_id":"00000000-0000-4000-8000-0000000a11ee"}')
           echo "Supabase answered $code"
       - uses: actions/checkout@v4
       - name: Keep the repository active
