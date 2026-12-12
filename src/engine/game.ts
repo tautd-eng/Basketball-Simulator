@@ -645,7 +645,9 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
    * drive from the three-point line; ball-dominant stars isolate; shooters come off screens or spot up.
    */
   const playOf = (actor: GP, mates: GP[], three: boolean, spot: { rim: boolean; sk: string }, fb: boolean, afterOrb: boolean, passer: GP | null): { pl: string; cr?: string } => {
-    const big = actor.posNum >= 4, handler = actor.ast >= 0.2 && actor.usg >= 0.22, star = actor.usg >= 0.27;
+    const big = actor.posNum >= 4, handler = actor.ast >= 0.2 && actor.usg >= 0.22;
+    // isolations (NBA ~7–8% of plays): the stars most, but any lead scorer clears out now and then
+    const star = actor.usg >= 0.27 || (actor.usg >= 0.22 && !big && cr.chance(0.3));
     const pick = (opts: [string, number][]) => { let r = cr.next() * opts.reduce((a, o) => a + o[1], 0); for (const [k, w] of opts) if ((r -= w) <= 0) return k; return opts[0][0]; };
     const passed = !!passer, by = passer?.p.id;
     // the passer decides how the shot came: a post-up big who draws a double team kicks it out to the open man;
@@ -655,22 +657,27 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     // a star handler draws a blitz on the pick and roll: two on the ball, he gets it out, 4-on-3 behind it
     const starPasser = !!passer && passer.usg >= 0.27 && passer.posNum <= 3.5;
     const P = (pl: string) => ({ pl, cr: by });
-    if (afterOrb) return { pl: spot.rim ? 'putback' : 'kick', cr: spot.rim ? undefined : by };
+    // after an offensive rebound: a putback only when he goes straight back up – otherwise it is a reset and a new play
+    if (afterOrb && (!spot.rim || cr.chance(0.6))) return { pl: spot.rim ? 'putback' : 'kick', cr: spot.rim ? undefined : by };
     if (fb) return P('fb');
-    if (spot.sk === 'hook' || spot.sk === 'turnaround') return { pl: 'post' };
+    if (spot.sk === 'turnaround') return { pl: 'post' };
+    // a hook is the post-up big's shot – but bigs also hook on the roll or off a cut
+    if (spot.sk === 'hook') { const k = pick([['post', 0.55], ['roll', 0.25], ['cut', 0.2]]); return k === 'post' ? { pl: k } : P(k); }
     if (three) {
-      if (passed) return P(big ? 'pop' : postBig ? pick([['double', 0.7], ['kick', 0.3]]) : starPasser ? pick([['blitz', 0.35], ['kick', 0.4], ['offscreen', 0.25]]) : driver ? pick([['kick', 0.6], ['offscreen', 0.4]]) : pick([['kick', 0.5], ['offscreen', 0.5]]));
+      // spot-ups are the league's most common play; coming off screens is a shooter's specialty, not the norm
+      if (passed) return P(big ? 'pop' : postBig ? pick([['double', 0.7], ['kick', 0.3]]) : starPasser ? pick([['blitz', 0.35], ['kick', 0.5], ['offscreen', 0.15]]) : driver ? pick([['kick', 0.8], ['offscreen', 0.2]]) : pick([['kick', 0.7], ['offscreen', 0.3]]));
       if (big && !handler) return { pl: 'pop' };
       return { pl: star && cr.chance(0.5) ? 'iso' : pick([['pnrPull', 0.5], ['pullup', 0.5]]) };
     }
     if (spot.rim) {
-      if (big && !handler) return passed ? P(pick([['roll', 0.55], ['cut', 0.25], ['post', 0.2]])) : { pl: pick([['post', 0.6], ['roll', 0.25], ['cut', 0.15]]) };
+      // bigs score at the rim mostly as roll men and cutters (NBA: rolls ~7%, cuts ~8%, post-ups ~4–5% of plays)
+      if (big && !handler) return passed ? P(pick([['roll', 0.55], ['cut', 0.35], ['post', 0.1]])) : { pl: pick([['post', 0.35], ['roll', 0.35], ['cut', 0.3]]) };
       if (big) return passed ? P(pick([['roll', 0.4], ['cut', 0.3], ['drive', 0.3]])) : { pl: pick([['iso', 0.4], ['drive', 0.3], ['post', 0.3]]) };
-      if (passed) return P(postBig ? pick([['double', 0.45], ['cut', 0.55]]) : pick([['cut', 0.4], ['kickdrive', 0.4], ['drive', 0.2]]));
+      if (passed) return P(postBig ? pick([['double', 0.35], ['cut', 0.65]]) : pick([['cut', 0.55], ['kickdrive', 0.3], ['drive', 0.15]]));
       return { pl: star && cr.chance(0.55) ? 'iso' : pick([['drive', 0.5], ['pnrDrive', 0.5]]) };
     }
     if (big && !handler) return passed ? P('pop') : { pl: 'post' };
-    if (passed) return P(postBig ? pick([['double', 0.6], ['kick', 0.4]]) : starPasser ? pick([['blitz', 0.3], ['offscreen', 0.35], ['kick', 0.35]]) : pick([['offscreen', 0.45], ['kick', 0.4], ['kickdrive', 0.15]]));
+    if (passed) return P(postBig ? pick([['double', 0.6], ['kick', 0.4]]) : starPasser ? pick([['blitz', 0.3], ['offscreen', 0.2], ['kick', 0.5]]) : pick([['offscreen', 0.25], ['kick', 0.45], ['kickdrive', 0.3]]));
     return { pl: star && cr.chance(0.45) ? 'iso' : pick([['pullup', 0.5], ['pnrPull', 0.5]]) };
   };
   /** a teammate who could have made the pass (for misses, which have no assist): the playmakers most often */
