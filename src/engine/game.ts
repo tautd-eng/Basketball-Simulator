@@ -51,6 +51,8 @@ export const C = {
  * orb: the offensive glass (lineups' gap); fat: athleticism lost per unit of fatigue past the free level (fatigue runs
  * 0–25: ~5 for a typical regular, 12+ for a tired veteran – at 0.5 it had cost a 36-year-old 6–9 sd of burst).
  */
+/** Shot timing: share of early-offense shots, and the spread of the rest around the middle of the clock. */
+export const SHOTCLK = { early: 0.12, spread: 0.4 };
 export const ATHX = { rim: 0.12, mid: 0.05, fb: 0.15, fbFreq: 0.3, drw: 0.12, blk: 0.18, tov: 0.06, orb: 0.12, fat: 0.04,
   // the mismatches' net effect on the league's totals (a bigger gap counts more than a smaller one): taken back
   drwN: -0.075, blkN: -0.076, tovN: -0.041, p2N: 0.013 };
@@ -752,7 +754,14 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
         // clock is short, rather than watch them dribble it out), and the offence again whether to milk it
         if (!first && period >= 4 && rem <= 60) aiCalls(off, def, period, rem);
         // possession length: most shots come mid-clock, few with the clock nearly gone
-        let dur = first ? T0 * (0.3 + 0.6 * (rng.next() + rng.next())) : T0 * (0.25 + 0.5 * rng.next());
+        // possession length (the shot clock as the NBA tracks it): a share are early-offense shots – pushed up the floor
+        // and taken before the defence is set (not quite a break) – the rest come mid-clock, fewer with the clock
+        // nearly gone; the average length is kept, so the pace stays as calibrated
+        let dur: number;
+        if (first) {
+          const early = SHOTCLK.early, eMean = 5.75, mMean = Math.max(0.5 * T0, (0.9 * T0 - early * eMean) / (1 - early));
+          dur = rng.chance(early) ? 3.5 + 4.5 * rng.next() : (mMean / 0.9) * (0.9 - SHOTCLK.spread + SHOTCLK.spread * (rng.next() + rng.next()));
+        } else dur = T0 * (0.25 + 0.5 * rng.next());
         // after an offensive rebound the shot clock resets – unless the shot was blocked and never hit the rim
         if (first) scLeft = 24; else if (!lastBlocked) scLeft = orbClock;
         if (first && fastBreak) dur = 2 + 4 * rng.next();
