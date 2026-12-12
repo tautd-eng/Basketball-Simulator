@@ -1,0 +1,31 @@
+# Keeps the free Supabase project (online leagues, sign-in, visit counter) awake: Supabase pauses a free project
+# after about a week without activity. Every 3 days this makes one small read with the public (publishable) key
+# the game itself ships with. GitHub stops scheduled workflows in a repository with no commits for 60 days,
+# so when the repository has been quiet for 45 days it also commits a one-line timestamp.
+name: Supabase keep-alive
+on:
+  schedule:
+    - cron: '17 6 */3 * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://axzufnymxyzpnoxzpnxe.supabase.co/rest/v1/" -H "apikey: sb_publishable_x3c19tB_3UtkxKb-Ntw3fA_I86MOvcf")
+          echo "Supabase answered $code"
+          code2=$(curl -s -o /dev/null -w '%{http_code}' "https://axzufnymxyzpnoxzpnxe.supabase.co/auth/v1/health" -H "apikey: sb_publishable_x3c19tB_3UtkxKb-Ntw3fA_I86MOvcf")
+          echo "Auth answered $code2"
+      - uses: actions/checkout@v4
+      - name: Keep the repository active
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt $(( 45 * 86400 )) ]; then
+            date -u +%FT%TZ > .github/keepalive
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add .github/keepalive && git commit -m "Keep-alive" && git push
+          fi
