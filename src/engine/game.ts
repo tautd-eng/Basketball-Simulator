@@ -662,7 +662,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const starPasser = !!passer && passer.usg >= 0.27 && passer.posNum <= 3.5;
     const P = (pl: string) => ({ pl, cr: by });
     // a handoff: the big (or a team-mate) hands it to a guard or wing coming at him, who shoots or attacks off it
-    const dho = passed && !big && actor.usg >= 0.17 && !postBig && cr.chance(passer!.posNum >= 4 ? 0.3 : 0.08);
+    const dho = passed && !big && actor.usg >= 0.17 && !postBig && cr.chance(passer!.posNum >= 4 ? 0.55 : 0.14);
     // after an offensive rebound: a putback only when he goes straight back up – otherwise it is a reset and a new play
     if (afterOrb && (!spot.rim || cr.chance(0.6))) return { pl: spot.rim ? 'putback' : 'kick', cr: spot.rim ? undefined : by };
     if (fb) return P('fb');
