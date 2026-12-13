@@ -51,6 +51,8 @@ export const C = {
  * orb: the offensive glass (lineups' gap); fat: athleticism lost per unit of fatigue past the free level (fatigue runs
  * 0–25: ~5 for a typical regular, 12+ for a tired veteran – at 0.5 it had cost a 36-year-old 6–9 sd of burst).
  */
+/** How much a shooter creates his own shot (lower = fewer of his baskets are assisted). */
+export const CREATE = { k0: 1.02, usg: 3.0, ast: 0.9 };
 /** Shot timing: share of early-offense shots, and the spread of the rest around the middle of the clock. */
 export const SHOTCLK = { early: 0.12, spread: 0.4 };
 export const ATHX = { rim: 0.12, mid: 0.05, fb: 0.15, fbFreq: 0.3, drw: 0.12, blk: 0.18, tov: 0.06, orb: 0.12, fat: 0.04,
@@ -659,6 +661,8 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     // a star handler draws a blitz on the pick and roll: two on the ball, he gets it out, 4-on-3 behind it
     const starPasser = !!passer && passer.usg >= 0.27 && passer.posNum <= 3.5;
     const P = (pl: string) => ({ pl, cr: by });
+    // a handoff: the big (or a team-mate) hands it to a guard or wing coming at him, who shoots or attacks off it
+    const dho = passed && !big && actor.usg >= 0.17 && !postBig && cr.chance(passer!.posNum >= 4 ? 0.3 : 0.08);
     // after an offensive rebound: a putback only when he goes straight back up – otherwise it is a reset and a new play
     if (afterOrb && (!spot.rim || cr.chance(0.6))) return { pl: spot.rim ? 'putback' : 'kick', cr: spot.rim ? undefined : by };
     if (fb) return P('fb');
@@ -666,18 +670,21 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     // a hook is the post-up big's shot – but bigs also hook on the roll or off a cut
     if (spot.sk === 'hook') { const k = pick([['post', 0.4], ['roll', 0.35], ['cut', 0.25]]); return k === 'post' ? { pl: k } : P(k); }
     if (three) {
+      if (dho) return P('dho');
       // spot-ups are the league's most common play; coming off screens is a shooter's specialty, not the norm
       if (passed) return P(big ? pick([['pop', 0.55], ['kick', 0.45]]) : postBig ? pick([['double', 0.7], ['kick', 0.3]]) : starPasser ? pick([['blitz', 0.35], ['kick', 0.5], ['offscreen', 0.15]]) : driver ? pick([['kick', 0.8], ['offscreen', 0.2]]) : pick([['kick', 0.7], ['offscreen', 0.3]]));
       if (big && !handler) return { pl: 'pop' };
       return { pl: star && cr.chance(0.55) ? 'iso' : pick([['pnrPull', 0.75], ['pullup', 0.25]]) };
     }
     if (spot.rim) {
+      if (dho && cr.chance(0.6)) return P('dho');
       // bigs score at the rim mostly as roll men and cutters (NBA: rolls ~7%, cuts ~8%, post-ups ~4–5% of plays)
       if (big && !handler) return passed ? P(pick([['roll', 0.55], ['cut', 0.35], ['post', 0.1]])) : { pl: pick([['post', 0.25], ['roll', 0.4], ['cut', 0.35]]) };
       if (big) return passed ? P(pick([['roll', 0.4], ['cut', 0.3], ['drive', 0.3]])) : { pl: pick([['iso', 0.4], ['drive', 0.3], ['post', 0.3]]) };
       if (passed) return P(postBig ? pick([['double', 0.35], ['cut', 0.65]]) : pick([['cut', 0.55], ['kickdrive', 0.3], ['drive', 0.15]]));
       return { pl: star && cr.chance(0.55) ? 'iso' : pick([['drive', 0.3], ['pnrDrive', 0.7]]) };
     }
+    if (dho) return P('dho');
     if (big && !handler) return passed ? P(pick([['pop', 0.6], ['cut', 0.2], ['kick', 0.2]])) : { pl: pick([['post', 0.7], ['pnrPull', 0.3]]) };
     if (passed) return P(postBig ? pick([['double', 0.6], ['kick', 0.4]]) : starPasser ? pick([['blitz', 0.3], ['offscreen', 0.2], ['kick', 0.5]]) : pick([['offscreen', 0.25], ['kick', 0.45], ['kickdrive', 0.3]]));
     return { pl: star && cr.chance(0.5) ? 'iso' : pick([['pullup', 0.25], ['pnrPull', 0.75]]) };
@@ -1097,7 +1104,14 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       inc(actor, 'fgm'); if (three) inc(actor, 'tpm'); md.st.dfgm++;
       inc(actor, 'pts', pts); score(off, pts);
       const mates = on.filter(g => g !== actor);
-      const pAst = Math.min(0.95, C.ast * E.ast * mates.reduce((a, g) => a + g.ast, 0) * (three ? 1.18 : 0.94));
+      // who made the shot decides how often it was set up for him: a high-usage creator with the ball in his hands
+      // (the playmakers too) scores off his own dribble far more often; a low-usage spot-up man or a big finishing at
+      // the rim scores off a pass. NBA: stars ~35–55% assisted, role shooters and bigs ~80–90%. Mean kept about 1.
+      const sm = (g: GP) => Math.max(0.35, Math.min(1.45, CREATE.k0 - CREATE.usg * (g.usg - 0.2) - CREATE.ast * (g.ast - 0.15)));
+      // relative to the five on the floor (weighted by who shoots), so a team's – and an era's – assist rate stays as calibrated
+      let smW = 0, smU = 0; for (const g of on) { smW += g.usg * sm(g); smU += g.usg; }
+      const selfMake = sm(actor) / Math.max(0.3, smW / Math.max(1e-6, smU));
+      const pAst = Math.min(0.97, C.ast * E.ast * mates.reduce((a, g) => a + g.ast, 0) * (three ? 1.18 : 0.94) * selfMake);
       let astTxt = '';
       let asG: GP | null = null;
       if (rng.chance(pAst)) { const as = mates[rng.weighted(mates.map(g => g.ast))]; inc(as, 'ast'); astTxt = ` (assist ${short(as.p.name)})`; asG = as; }
