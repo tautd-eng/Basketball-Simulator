@@ -505,7 +505,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   // how the last possession ended decides whether the next one can be a fast break
   let ended: 'make' | 'drb' | 'stl' | 'dead' = 'dead';
   let stopped = false; // the ball went dead during the possession (free throws, a timeout)
-  let fastBreak = false, lateClock = false;
+  let fastBreak = false, lateClock = false, earlyOff = false;
   let userFive: string[] | null = null;
   let timeoutsLeft = ctl?.timeouts ?? 0;
   let orbBy: GP | null = null, lastBlocked = false, scLeft = 24;
@@ -649,7 +649,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   const playOf = (actor: GP, mates: GP[], three: boolean, spot: { rim: boolean; sk: string }, fb: boolean, afterOrb: boolean, passer: GP | null): { pl: string; cr?: string } => {
     const big = actor.posNum >= 4, handler = actor.ast >= 0.2 && actor.usg >= 0.22;
     // isolations (NBA ~7–8% of plays): the stars most, but any lead scorer clears out now and then
-    const star = actor.usg >= 0.27 || (actor.usg >= 0.22 && !big && cr.chance(0.3));
+    const star = actor.usg >= 0.27 || (actor.usg >= 0.21 && !big && cr.chance(0.45));
     const pick = (opts: [string, number][]) => { let r = cr.next() * opts.reduce((a, o) => a + o[1], 0); for (const [k, w] of opts) if ((r -= w) <= 0) return k; return opts[0][0]; };
     const passed = !!passer, by = passer?.p.id;
     // the passer decides how the shot came: a post-up big who draws a double team kicks it out to the open man;
@@ -664,23 +664,23 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     if (fb) return P('fb');
     if (spot.sk === 'turnaround') return { pl: 'post' };
     // a hook is the post-up big's shot – but bigs also hook on the roll or off a cut
-    if (spot.sk === 'hook') { const k = pick([['post', 0.55], ['roll', 0.25], ['cut', 0.2]]); return k === 'post' ? { pl: k } : P(k); }
+    if (spot.sk === 'hook') { const k = pick([['post', 0.4], ['roll', 0.35], ['cut', 0.25]]); return k === 'post' ? { pl: k } : P(k); }
     if (three) {
       // spot-ups are the league's most common play; coming off screens is a shooter's specialty, not the norm
-      if (passed) return P(big ? 'pop' : postBig ? pick([['double', 0.7], ['kick', 0.3]]) : starPasser ? pick([['blitz', 0.35], ['kick', 0.5], ['offscreen', 0.15]]) : driver ? pick([['kick', 0.8], ['offscreen', 0.2]]) : pick([['kick', 0.7], ['offscreen', 0.3]]));
+      if (passed) return P(big ? pick([['pop', 0.55], ['kick', 0.45]]) : postBig ? pick([['double', 0.7], ['kick', 0.3]]) : starPasser ? pick([['blitz', 0.35], ['kick', 0.5], ['offscreen', 0.15]]) : driver ? pick([['kick', 0.8], ['offscreen', 0.2]]) : pick([['kick', 0.7], ['offscreen', 0.3]]));
       if (big && !handler) return { pl: 'pop' };
-      return { pl: star && cr.chance(0.5) ? 'iso' : pick([['pnrPull', 0.5], ['pullup', 0.5]]) };
+      return { pl: star && cr.chance(0.55) ? 'iso' : pick([['pnrPull', 0.75], ['pullup', 0.25]]) };
     }
     if (spot.rim) {
       // bigs score at the rim mostly as roll men and cutters (NBA: rolls ~7%, cuts ~8%, post-ups ~4–5% of plays)
-      if (big && !handler) return passed ? P(pick([['roll', 0.55], ['cut', 0.35], ['post', 0.1]])) : { pl: pick([['post', 0.35], ['roll', 0.35], ['cut', 0.3]]) };
+      if (big && !handler) return passed ? P(pick([['roll', 0.55], ['cut', 0.35], ['post', 0.1]])) : { pl: pick([['post', 0.25], ['roll', 0.4], ['cut', 0.35]]) };
       if (big) return passed ? P(pick([['roll', 0.4], ['cut', 0.3], ['drive', 0.3]])) : { pl: pick([['iso', 0.4], ['drive', 0.3], ['post', 0.3]]) };
       if (passed) return P(postBig ? pick([['double', 0.35], ['cut', 0.65]]) : pick([['cut', 0.55], ['kickdrive', 0.3], ['drive', 0.15]]));
-      return { pl: star && cr.chance(0.55) ? 'iso' : pick([['drive', 0.5], ['pnrDrive', 0.5]]) };
+      return { pl: star && cr.chance(0.55) ? 'iso' : pick([['drive', 0.3], ['pnrDrive', 0.7]]) };
     }
-    if (big && !handler) return passed ? P('pop') : { pl: 'post' };
+    if (big && !handler) return passed ? P(pick([['pop', 0.6], ['cut', 0.2], ['kick', 0.2]])) : { pl: pick([['post', 0.7], ['pnrPull', 0.3]]) };
     if (passed) return P(postBig ? pick([['double', 0.6], ['kick', 0.4]]) : starPasser ? pick([['blitz', 0.3], ['offscreen', 0.2], ['kick', 0.5]]) : pick([['offscreen', 0.25], ['kick', 0.45], ['kickdrive', 0.3]]));
-    return { pl: star && cr.chance(0.45) ? 'iso' : pick([['pullup', 0.5], ['pnrPull', 0.5]]) };
+    return { pl: star && cr.chance(0.5) ? 'iso' : pick([['pullup', 0.25], ['pnrPull', 0.75]]) };
   };
   /** a teammate who could have made the pass (for misses, which have no assist): the playmakers most often */
   const passerOf = (mates: GP[]): GP | null => {
@@ -760,7 +760,9 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
         let dur: number;
         if (first) {
           const early = SHOTCLK.early, eMean = 5.75, mMean = Math.max(0.5 * T0, (0.9 * T0 - early * eMean) / (1 - early));
-          dur = rng.chance(early) ? 3.5 + 4.5 * rng.next() : (mMean / 0.9) * (0.9 - SHOTCLK.spread + SHOTCLK.spread * (rng.next() + rng.next()));
+          const isEarly = rng.chance(early);
+          dur = isEarly ? 3.5 + 4.5 * rng.next() : (mMean / 0.9) * (0.9 - SHOTCLK.spread + SHOTCLK.spread * (rng.next() + rng.next()));
+          earlyOff = isEarly && !fastBreak;
         } else dur = T0 * (0.25 + 0.5 * rng.next());
         // after an offensive rebound the shot clock resets – unless the shot was blocked and never hit the rim
         if (first) scLeft = 24; else if (!lastBlocked) scLeft = orbClock;
@@ -770,6 +772,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
         else if (defCall === 'foul') dur = Math.min(dur, 1 + 2 * rng.next());   // they grabbed the offensive board: the trailing side fouls again
         dur = Math.max(first ? 2 : 1, Math.min(dur, first ? 23.7 : Math.min(orbClock - 0.3, scLeft - 0.3))); // within the shot clock
         lateClock = first && !fastBreak && dur >= 19;
+        if (!first) earlyOff = false;
         const runOut = offCall === 'milk' && off.pts > def.pts && rem <= (first ? 24 : scLeft) && defCall !== 'foul' && period >= 4;   // ahead, and the shot clock cannot run out first (an offensive board too)
         if (runOut) dur = rem; // run it all out
         if (dur > rem) dur = rem;
@@ -955,7 +958,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       if (iso && cr.chance(0.85)) actor = iso;
     }
     const callShift = offCall === 'quick' ? -0.12 : offCall === 'milk' ? -0.03 : offCall === 'inside' ? 0.04 : 0;
-    const fb = fastBreak && !afterOrb, lc = lateClock && !afterOrb;
+    const fb = fastBreak && !afterOrb, lc = lateClock && !afterOrb, fbLab = fb || (earlyOff && !afterOrb && cr.chance(0.7));
     const tag: Partial<PbpEv> = { ...(fb ? { fb: 1 as const } : {}), ...(offCall !== 'auto' && !afterOrb ? { call: offCall } : {}), ...(dsc !== 'man' && !fb ? { dsc } : {}) };
     const fat = C.fatigue * Math.max(0, C.fatBase - actor.e) + STAX.shot * legs(actor);
     const homeAdv = (off.home ? C.home : -C.home) * homeK + (off.chem || def.chem ? C.chem * (chemOn(off) - chemOn(def)) : 0);
@@ -1098,7 +1101,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       let astTxt = '';
       let asG: GP | null = null;
       if (rng.chance(pAst)) { const as = mates[rng.weighted(mates.map(g => g.ast))]; inc(as, 'ast'); astTxt = ` (assist ${short(as.p.name)})`; asG = as; }
-      const play = log ? playOf(actor, mates, three, spot, fb, afterOrb, asG) : undefined;
+      const play = log ? playOf(actor, mates, three, spot, fbLab, afterOrb, asG) : undefined;
       const pl = play?.pl;
       ended = 'make';
       ev(three ? 'make3' : 'make2', off, three ? `${an} hits a ${spot.sk === 'stepback' && !astTxt ? 'step-back ' : ''}three${astTxt}` : `${an} ${MADE[spot.sk] ?? `scores ${fb ? 'on the break' : what}`}${astTxt}`, { x: spot.x, y: spot.y, sk: spot.sk || undefined, pl, cr: play?.cr, m: md.p.id, ...meta, ...tag });
@@ -1109,7 +1112,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       }
       return 'end';
     }
-    ev(three ? 'miss3' : 'miss2', off, blocker ? `${short(blocker.p.name)} blocks ${an}${spot.sk ? `'s ${({ dunk: 'dunk attempt', stepback: 'step-back' } as Record<string, string>)[spot.sk] ?? spot.sk}` : ''}` : three ? `${an} misses a three` : `${an} ${MISS[spot.sk] ?? `misses ${what === 'at the rim' ? 'at the rim' : what === 'a putback' ? 'the putback' : 'a mid-range jumper'}`}`, { x: spot.x, y: spot.y, sk: spot.sk || undefined, ...(blocker ? { bk: 1 as const } : {}), ...(log ? (() => { const ms = on.filter(g => g !== actor); const pp = playOf(actor, ms, three, spot, fb, afterOrb, cr.chance(three ? 0.55 : spot.rim ? 0.4 : 0.35) ? passerOf(ms) : null); return { pl: pp.pl, cr: pp.cr }; })() : {}), m: md.p.id, ...meta, ...tag });
+    ev(three ? 'miss3' : 'miss2', off, blocker ? `${short(blocker.p.name)} blocks ${an}${spot.sk ? `'s ${({ dunk: 'dunk attempt', stepback: 'step-back' } as Record<string, string>)[spot.sk] ?? spot.sk}` : ''}` : three ? `${an} misses a three` : `${an} ${MISS[spot.sk] ?? `misses ${what === 'at the rim' ? 'at the rim' : what === 'a putback' ? 'the putback' : 'a mid-range jumper'}`}`, { x: spot.x, y: spot.y, sk: spot.sk || undefined, ...(blocker ? { bk: 1 as const } : {}), ...(log ? (() => { const ms = on.filter(g => g !== actor); const pp = playOf(actor, ms, three, spot, fbLab, afterOrb, cr.chance(three ? 0.55 : spot.rim ? 0.4 : 0.35) ? passerOf(ms) : null); return { pl: pp.pl, cr: pp.cr }; })() : {}), m: md.p.id, ...meta, ...tag });
     return rebound(off, def, false);
   }
 
