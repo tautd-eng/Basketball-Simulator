@@ -53,6 +53,8 @@ export const C = {
  */
 /** How much a shooter creates his own shot (lower = fewer of his baskets are assisted). */
 export const CREATE = { k0: 1.02, usg: 3.0, ast: 0.9 };
+/** Rebounds by situation (who is near the ball; team rebound rates themselves are unchanged). */
+export const REBX = { fbBig: 0.35, fbGuard: 1.3, fbShooter: 2.2, threeBig: 0.8, threeGuard: 1.3, rimBig: 1.15 };
 /** Shot timing: share of early-offense shots, and the spread of the rest around the middle of the clock. */
 export const SHOTCLK = { early: 0.12, spread: 0.4 };
 export const ATHX = { rim: 0.12, mid: 0.05, fb: 0.15, fbFreq: 0.3, drw: 0.12, blk: 0.18, tov: 0.06, orb: 0.12, fat: 0.04,
@@ -1127,7 +1129,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       return 'end';
     }
     ev(three ? 'miss3' : 'miss2', off, blocker ? `${short(blocker.p.name)} blocks ${an}${spot.sk ? `'s ${({ dunk: 'dunk attempt', stepback: 'step-back' } as Record<string, string>)[spot.sk] ?? spot.sk}` : ''}` : three ? `${an} misses a three` : `${an} ${MISS[spot.sk] ?? `misses ${what === 'at the rim' ? 'at the rim' : what === 'a putback' ? 'the putback' : 'a mid-range jumper'}`}`, { x: spot.x, y: spot.y, sk: spot.sk || undefined, ...(blocker ? { bk: 1 as const } : {}), ...(log ? (() => { const ms = on.filter(g => g !== actor); const pp = playOf(actor, ms, three, spot, fbLab, afterOrb, cr.chance(three ? 0.55 : spot.rim ? 0.4 : 0.35) ? passerOf(ms) : null); return { pl: pp.pl, cr: pp.cr }; })() : {}), m: md.p.id, ...meta, ...tag });
-    return rebound(off, def, false);
+    return rebound(off, def, false, { three, rim: spot.rim, fb, shooter: actor });
   }
 
   function ftTrip(off: Side, def: Side, actor: GP, n: number): 'end' | 'orb' {
@@ -1159,16 +1161,31 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     if (curRem > 0) logSubs(ph, pa);
   }
 
-  function rebound(off: Side, def: Side, ft: boolean): 'end' | 'orb' {
+  /** Who is near the ball when it comes off: on a break the bigs are still trailing (both ends) and the shooter is
+   *  right there to follow his miss; a long three bounces out to the guards; a miss at the rim drops among the bigs. */
+  function rebW(g: GP, isOff: boolean, cx?: { three: boolean; rim: boolean; fb: boolean; shooter: GP }) {
+    let w0 = 1;
+    if (!cx) { const q = g as any; q.rbS = (q.rbS ?? 0) + 1; q.rbN = (q.rbN ?? 0) + 1; return w0 / Math.max(0.2, q.rbS / q.rbN); }
+    const big = g.posNum >= 4, guard = g.posNum <= 2;
+    let w = 1;
+    if (cx.fb) { w *= big ? REBX.fbBig : guard ? REBX.fbGuard : 1; if (isOff && g === cx.shooter) w *= REBX.fbShooter; }
+    else if (cx.three) { w *= big ? REBX.threeBig : guard ? REBX.threeGuard : 1; if (isOff && g === cx.shooter) w *= 0.6; }
+    else if (cx.rim) w *= big ? REBX.rimBig : 1;
+    // relative to his own average over the game: the situation moves his rebounds between plays, it does not change
+    // how many he gets (his rebounding rate is his, and calibrated) – a big still gets his boards, on the half-court misses
+    const q = g as any; q.rbS = (q.rbS ?? 0) + w; q.rbN = (q.rbN ?? 0) + 1;
+    return w / Math.max(0.2, q.rbS / q.rbN);
+  }
+  function rebound(off: Side, def: Side, ft: boolean, cx?: { three: boolean; rim: boolean; fb: boolean; shooter: GP }): 'end' | 'orb' {
     const O = off.on.reduce((a, g) => a + g.orb * Math.max(0.4, 1 - STAX.reb * legs(g)), 0) * C.orb * E.orb * (ft ? C.orbFt : 1) * (1 + (off.tac.crash > 0 ? 0.11 : 0.07) * off.tac.crash) * Math.exp(ATHX.orb * (avgAth(off.on) - avgAth(def.on)));
     const D = def.on.reduce((a, g) => a + g.drb * Math.max(0.4, 1 - STAX.reb * legs(g)), 0) * (1 + 0.09 * (def.tac.dreb ?? 0));
     if (rng.chance(O / (O + D))) {
-      const g = off.on[rng.weighted(off.on.map(g => g.orb))];
+      const g = off.on[rng.weighted(off.on.map(g => g.orb * rebW(g, true, cx)))];
       inc(g, 'orb'); orbBy = g;
       ev('orb', off, `${log ? short(g.p.name) : ''} grabs the offensive rebound`);
       return 'orb';
     }
-    const g = def.on[rng.weighted(def.on.map(g => g.drb))];
+    const g = def.on[rng.weighted(def.on.map(g => g.drb * rebW(g, false, cx)))];
     inc(g, 'drb');
     ended = 'drb';
     ev('drb', def, `${log ? short(g.p.name) : ''} grabs the rebound`);
