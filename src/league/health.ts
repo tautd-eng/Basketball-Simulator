@@ -19,7 +19,7 @@ import { zClamp } from '../ai/value';
 import { roleOf } from '../archetypes';
 import { posNum } from '../engine/game';
 
-export const DEV = { idio: 0.4, noise: 0.21, ar: 0.55, maxOvrStep: 8, soft: 2.7, maxSkillStep: 0.5, primeDrop: 2.5, maxUp: 6, rookieUp: 5, primeLuck: 0.55, luck: 0 };
+export const DEV = { idio: 0.4, noise: 0.21, ar: 0.55, maxOvrStep: 8, soft: 2.7, maxSkillStep: 0.5, primeDrop: 2.5, maxUp: 6, rookieUp: 5, primeLuck: 0.55, luck: 0, ageOff: 0.22 };
 /**
  * Leniency for young players: up to maxAge, a season slightly below expectations
  * (performance signal above -deadZone OVR) does not hurt, a flop (below `flop`)
@@ -43,9 +43,9 @@ export const VET_TREND = 0.5;
 export const YOUNG_TREND = [0.8, 0.8, 0.65, 0.35, 0.25, 0.25, 0.3];
 export const AGE = {
   //         19    20    21    22    23    24    25    26    27    28    29    30    31    32    33    34    35    36    37    38    39
-  grow:   [0.06, 0.055, 0.05, 0.12, 0.11, 0.04, 0.03, 0.02, 0.01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  grow:   [0.06, 0.055, 0.05, 0.2, 0.18, 0.07, 0.03, 0.02, 0.01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   minDrop:[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.15, 0.13, 0.17, 0.21, 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.86],
-  neg:    [0, 0, 0, 0, 0.20, 0.55, 0.75, 0.85, 0.90, 1.05, 1.05, 1.00, 1.05, 1.10, 1.10, 1.10, 1.10, 1.10, 1.10, 1.10, 1.10],
+  neg:    [0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.75, 0.85, 0.90, 1.05, 1.05, 1.00, 1.05, 1.10, 1.10, 1.10, 1.10, 1.10, 1.10, 1.10, 1.10],
   pos:    [1.20, 1.20, 1.20, 1.25, 1.30, 1.45, 1.45, 1.40, 1.15, 0.95, 0.90, 0.85, 0.75, 0.65, 0.60, 0.55, 0.55, 0.55, 0.55, 0.55, 0.55],
   lgDown: [0.60, 0.60, 0.60, 0.60, 0.55, 0.50, 0.45, 0.45, 0.50, 0.75, 1.00, 0.80, 0.80, 0.80, 0.80, 0.80, 0.80, 0.80, 0.80, 0.80, 0.80],
   lgUp:   [1.30, 1.30, 1.30, 1.30, 1.30, 1.30, 1.30, 1.30, 1.30, 1.20, 1.00, 0.80, 0.65, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50],
@@ -470,17 +470,21 @@ export function performanceShift(lg: League, Y: number) {
   // them – so as a group the 30+ underperform the line every season, and charging that again on top of the aging
   // curve made every veteran decline twice (−2.2 a summer at 33+ against −1.55 in the data). Each age group's mean
   // signal is taken out; who beat or missed his group still counts in full.
-  const grpA = (p: Player) => { const a = Y - (p.born ?? Y); return a >= 33 ? 2 : a >= 30 ? 1 : -1; };
-  const gm = [[0, 0], [0, 0], [0, 0]];
+  // The prime (24–29) likewise: as a group they beat the line a little every season (the line is fitted on everyone),
+  // which lifted the whole league each summer – and the league's recalibration then took it back from everybody
+  // ("league −1" on a third of all players). Centring the prime group's signal keeps it where it belongs.
+  const grpA = (p: Player) => { const a = Y - (p.born ?? Y); return a >= 33 ? 2 : a >= 30 ? 1 : a >= 24 ? 3 : -1; };
+  const gm = [[0, 0], [0, 0], [0, 0], [0, 0]];
   for (const { p, l } of lines) { const g = grpA(p); if (g < 0) continue; gm[g][0] += l.min * out.get(p.id)!.ovrGain; gm[g][1] += l.min; }
   for (const { p } of lines) {
     const g = grpA(p); if (g < 0 || gm[g][1] < 5000) continue;
-    const m = gm[g][0] / gm[g][1]; if (m >= 0) continue;
+    const m = gm[g][0] / gm[g][1]; if (g < 3 ? m >= 0 : Math.abs(m) < 0.05) continue;
     const d = out.get(p.id)!, z0 = ovrOf(p.z);
     // shift along the OVR direction until his gain is up by −m
+    const sg = m < 0 ? 1 : -1;
     let lo = 0, hi = 3 * Math.abs(m) + 1;
-    for (let it = 0; it < 20; it++) { const mid = (lo + hi) / 2; const g1 = ovrOf(p.z.map((v, i) => v + d.dz[i] + mid * OVR_DIR[i])) - z0; if (g1 - d.ovrGain < -m) lo = mid; else hi = mid; }
-    for (let k = 0; k < NK; k++) d.dz[k] += lo * OVR_DIR[k];
+    for (let it = 0; it < 20; it++) { const mid = (lo + hi) / 2; const g1 = ovrOf(p.z.map((v, i) => v + d.dz[i] + sg * mid * OVR_DIR[i])) - z0; if (Math.abs(g1 - d.ovrGain) < Math.abs(m)) lo = mid; else hi = mid; }
+    for (let k = 0; k < NK; k++) d.dz[k] += sg * lo * OVR_DIR[k];
     d.ovrGain = ovrOf(p.z.map((v, i) => v + d.dz[i])) - z0;
   }
   return out;
@@ -560,8 +564,9 @@ export function develop(lg: League, rng: Rng) {
     (dev as any).flop = flop;
     const cur = new Array(NK).fill(0);
     if (pf) {
-      // a season below his rating: up to 22 it costs nothing (the young grow into their game), from 23 the bill
-      // comes in step by step, and a veteran who no longer delivers pays in full (he will not grow back into it).
+      // a season below his rating: the young pay about half of it (they still grow – a poor year slows that growth,
+      // a very poor one can stall it; costing nothing let a 20-year-old grow just as fast after a dreadful season), the bill
+      // grows step by step, and a veteran who no longer delivers pays in full (he will not grow back into it).
       // A good season counts most for the young – and right away (below).
       // the signal moves his overall, not the skills behind it – so a profile the engine keeps over- (or under-)
       // rating would push him the same way every year without end. What earlier seasons already moved him is
@@ -621,6 +626,13 @@ export function develop(lg: League, rng: Rng) {
       const m = a.mean[ai] > 0 && age <= 25 ? a.mean[ai] * atAge(YOUNG_TREND, age) : a.mean[ai] < 0 && age - dev.peak >= 29 ? a.mean[ai] * VET_TREND : a.mean[ai];
       nat[i] = m + pot + (eNew[i] - dev.e[i]);
     }
+    // the league as a whole would otherwise creep up a little every summer (the young grow faster than the veterans
+    // fade), and the yearly league recalibration took that back from everyone – a "league −1" on a third of all
+    // players that had nothing to do with how they played. Part of the aging curve itself now: every player is
+    // DEV.ageOff shown points lower each summer, so the recalibration rarely has anything left to do
+    // (not for the young, who are still growing, nor for veterans, whose decline already carries most of the
+    // recalibration – see normalizeLeague; mostly the late twenties)
+    { const off = age <= 23 || age >= 30 ? 0 : age <= 26 ? DEV.ageOff * 0.6 : DEV.ageOff; for (let i = 0; i < NK; i++) nat[i] -= off * RAWK / 5.5 * OVR_DIR[i]; }
     // the young grow by themselves until about 23 – the more talented (hidden potential, and already good for his
     // age) the faster; no box score needed for that
     // (and keep filling out a little until 26, so careers peak at 25–27 as in the real league)
