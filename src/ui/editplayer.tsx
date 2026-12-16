@@ -14,7 +14,8 @@ import { maxSalary } from '../ai/value';
 const GROUPS: [string, string[]][] = [
   ['Offense', ATTR_ORDER.slice(0, ATTR_ORDER.indexOf('r6'))],
   ['Rebounding', ['r6', 'r7']],
-  ['Defense', ATTR_ORDER.slice(ATTR_ORDER.indexOf('r10'))],
+  // (athleticism and stamina come from age and conditioning – not edited here)
+  ['Defense', ATTR_ORDER.slice(ATTR_ORDER.indexOf('r10')).filter(k => k !== 'ath' && k !== 'sta')],
 ];
 const sl = (s: number) => `${s - 1}–${String(s).slice(2)}`;
 
@@ -78,6 +79,7 @@ function PlayerEditor({ lg, p, close, onSaved }: any) {
             {keys.map(k => {
               if (!/^r\d+$/.test(k)) {
                 const face: any = { perd: ['Perimeter defense', perD], postd: ['Post defense', postD], rimp: ['Rim protection', rimD] }[k];
+                if (!face) return null;
                 return <div key={k} className="rating derived" title="Follows from defense, steals, blocks and height"><span className="rl">{face[0]}</span><span className="bar"><span style={{ width: `${ratingOf(face[1](z, d.ht))}%` }}></span></span><span className="rv">{ratingOf(face[1](z, d.ht))}</span></div>;
               }
               const i = +k.slice(1), L = RATING_LABELS[i], v = shown[i];
