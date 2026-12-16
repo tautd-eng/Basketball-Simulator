@@ -58,6 +58,8 @@ export interface Player {
   shift?: number;        // years between his real draft and this league's (shuffled or mixed classes)
   fat?: number; fatDay?: number; // fatigue after his last game and its calendar day
   fatNow?: number;       // fatigue at tip-off of the game being played (set before each game)
+  /** the latest games of this season (newest last): [season, game id, playoffs 0/1, day, opponent, home 0/1, team pts, opp pts, ot, min, pts, reb, ast, stl, blk, tov, fgm, fga, tpm, tpa, ftm, fta, +/-, started 0/1] */
+  gl?: (number | string)[][];
   inj?: { k: string; until: number };  // current injury: type and calendar day it heals
   injHist?: { s: number; k: string; g: number; w: 'game' | 'off'; lasting?: boolean }[];
   injAt?: number;        // set before a game: gets hurt after this many of his minutes

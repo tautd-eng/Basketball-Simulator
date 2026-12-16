@@ -1,6 +1,6 @@
 // @ts-nocheck
 // Player card: ratings, progression year by year, and sortable career statistics.
-import { injTime } from '../league/calendar';
+import { injTime, dayLabel } from '../league/calendar';
 import { ProfileTags } from './profile';
 import { athRating, athPhase, staRating, staCap, capNow } from '../athletic';
 import { htStr, htCol, htDiff } from './units';
@@ -242,7 +242,7 @@ function Ovr({ v, small }: any) {
   return <span className={`ovr ${tier}${small ? ' sm' : ''}`}>{v}</span>;
 }
 
-export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades }: any) {
+export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades, openGame }: any) {
   const p = lg.players[pid];
   const [tab, setTab] = useState<'stats' | 'prog' | 'inj' | 'hist' | 'shots'>('stats');
   const [po, setPo] = useState(false);
@@ -428,6 +428,7 @@ export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades }: 
               <button className={!pg ? 'on' : ''} onClick={() => setMode('tot')}>Totals</button>
             </div>
           </div>
+          <GameLog lg={lg} p={p} openGame={openGame} />
           {rows.length ? <SortTable cols={cols} rows={rows} initial="s" initialAsc={false} footer={footer} /> : <p className="note">{po ? 'No playoff games yet.' : 'Hasn\'t played in this league yet.'}</p>}
           <p className="note">Click a column header to sort. * – current season.</p>
         </> : <>
@@ -490,5 +491,38 @@ function ContractLine({ lg, p }: any) {
       {opts.map((o: any) => <span key={o.s} className="chip tiny" title={o.k === 'team' ? 'The team decides whether to keep him that season' : 'He decides whether to stay that season'}>{o.k} option {lbl(o.s)}</span>)}
       {p.ext ? <span className="dim"> · extension signed: {money(p.ext.sal, S)} through {lbl(p.ext.exp)}</span> : null}
     </p>
+  );
+}
+
+/** His latest games this season, newest first (tap one for the box score while it is still kept). */
+function GameLog({ lg, p, openGame }: any) {
+  const gl = (p.gl ?? []).filter((g: any[]) => g[0] === lg.season);
+  if (!gl.length) return null;
+  const ab = (t: string) => lg.teams[t]?.abbr ?? t;
+  const have = (id: number) => !!openGame && lg.recent?.some((r: any) => r.id === id);
+  const pct = (m: number, a: number) => `${m}-${a}`;
+  const rows = [...gl].reverse();
+  const avg = (i: number) => (gl.reduce((s: number, g: any[]) => s + (g[i] as number), 0) / gl.length).toFixed(1);
+  return (
+    <div className="gamelog">
+      <h4>Last {gl.length} game{gl.length === 1 ? '' : 's'} <span className="dim small-t">this season</span></h4>
+      <div className="tbl-wrap"><table className="tbl gl-table">
+        <thead><tr><th className="l">Date</th><th className="l">Opp</th><th className="l">Result</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TOV</th><th>FG</th><th>3P</th><th>FT</th><th>+/-</th></tr></thead>
+        <tbody>{rows.map((g: any[]) => {
+          const [, id, po, day, opp, home, tp, op, ot] = g;
+          const win = tp > op;
+          return (
+            <tr key={id} className={have(id) ? 'clickable' : ''} onClick={have(id) ? () => openGame(id) : undefined} title={have(id) ? 'Box score' : undefined}>
+              <td className="l dim">{dayLabel(lg, day, !!po)}{po ? ' · PO' : ''}</td>
+              <td className="l">{home ? 'vs' : '@'} <TL tid={opp}>{ab(opp)}</TL></td>
+              <td className={`l ${win ? 'pos' : 'neg'}`}>{win ? 'W' : 'L'} {tp}–{op}{ot ? (ot > 1 ? ` ${ot}OT` : ' OT') : ''}</td>
+              <td>{Math.round(g[9])}</td><td><b>{g[10]}</b></td><td>{g[11]}</td><td>{g[12]}</td><td>{g[13]}</td><td>{g[14]}</td><td>{g[15]}</td>
+              <td>{pct(g[16], g[17])}</td><td>{pct(g[18], g[19])}</td><td>{pct(g[20], g[21])}</td><td>{g[22] > 0 ? '+' + g[22] : g[22]}</td>
+            </tr>
+          );
+        })}</tbody>
+        <tfoot><tr className="tot"><td className="l" colSpan={3}>Average</td><td>{avg(9)}</td><td>{avg(10)}</td><td>{avg(11)}</td><td>{avg(12)}</td><td>{avg(13)}</td><td>{avg(14)}</td><td>{avg(15)}</td><td colSpan={4}></td></tr></tfoot>
+      </table></div>
+    </div>
   );
 }

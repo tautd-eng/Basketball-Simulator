@@ -569,7 +569,7 @@ export class PixelCourt {
     if (this.dbgTele) (b.fly as any).src = (new Error().stack ?? '').split('\n').slice(2, 4).map(l => l.replace(/.*pixel\.ts:(\d+).*/, '$1')).join('<');
   }
   /** a pass (homes in on the receiver) */
-  private pass(to: string | null | undefined, bounce = false, lob = false, force = false) {
+  private pass(to: string | null | undefined, bounce = false, lob = false, force = false, keepFront = true) {
     const r = this.P(to);
     if (!r || this.ball.holder === to) return;
     // nobody has the ball (it is lying on the floor): somebody picks it up first, then the pass – it never flies off the floor by itself
@@ -592,6 +592,16 @@ export class PixelCourt {
         this.go(passer, passer.x + s2 * Math.min(ahead - 18, 30), passer.d + (r.d - passer.d) * 0.4, RUN);
         this.pendPass = { to: to!, bounce, lob, until: this.v + 2.2, from: passer.pid };
         return;
+      }
+    }
+    // over half court the ball stays there: a team-mate still behind the line (a trailer) steps into the front court
+    // before he gets it – never a pass back over the line, and none to a man standing right on it
+    if (keepFront && passer && passer.pid !== this.inbPid && passer.side === r.side) {
+      const s2 = this.dir(passer.side), pFront = (passer.x - 47) * s2 > 1 || this.crossed === passer.side;
+      if (pFront && (r.x - 47) * s2 < 3) {
+        this.flag('backPass', r, `rx=${r.x.toFixed(1)} px=${passer.x.toFixed(1)} force=${force} how=${this.curHow}`);
+        if (r.beh.k === 'spot' || r.beh.k === 'arrive') { r.tx = 47 + s2 * Math.max(7, (r.tx - 47) * s2); r.ax = r.tx; r.spd = Math.max(r.spd, RUN); }
+        if (!this.pendPass) { this.pendPass = { to: to!, bounce, lob, until: this.v + 1.6, from: passer.pid, front: true }; return; }
       }
     }
     // a crisp chest pass travels flat and fast; bounce passes skip off the floor; lobs float
@@ -623,7 +633,7 @@ export class PixelCourt {
   }
   defOf(pid: string | null | undefined) { return pid ? this.P(this.match.get(pid)) : null; }
   /** a pass held back until the dribbler is close enough (see pass) */
-  private pendPass: { to: string; bounce: boolean; lob: boolean; until: number; from: string } | null = null;
+  private pendPass: { to: string; bounce: boolean; lob: boolean; until: number; from: string; front?: boolean } | null = null;
   fbOn = false;
   /** broadcast time the scripted final action starts (before it, closeouts are tight and nobody is left open) */
   private finalAt = -1;
@@ -632,16 +642,28 @@ export class PixelCourt {
   private relAt = -1;
   private relBy: string | null = null;
   private stillT = 0;
+  private backStill = 0;
   /** every step: the held-back pass goes when he is close enough; a man with the ball does not stand still */
   private liveBall(h: number) {
     const pp = this.pendPass;
     if (pp) {
       const ps = this.P(this.ball.holder), r = this.P(pp.to);
       if (!ps || ps.pid !== pp.from || !r || this.ball.fly) this.pendPass = null;
-      else if (hyp(r.x - ps.x, r.d - ps.d) < 26 || this.v > pp.until) { this.pendPass = null; this.pass(pp.to, pp.bounce, pp.lob, true); }
+      else if (pp.front ? (r.x - 47) * this.dir(r.side) >= 3 || this.v > pp.until : hyp(r.x - ps.x, r.d - ps.d) < 26 || this.v > pp.until) { this.pendPass = null; this.pass(pp.to, pp.bounce, pp.lob, true, !pp.front); }
     }
     const it = this.tl?.items?.[this.cur];
     const hd = this.P(this.ball.holder);
+    // in the back court a man with the ball brings it up: he never stands there waiting (the clock is running)
+    if (it && hd && !this.ball.fly && hd.pid !== this.inbPid && hd.x > 0 && hd.x < LEN && hd.pt <= 0 && hd.z <= 0.2 && hd.beh.k === 'spot' && !this.ff
+      && ['make2', 'make3', 'miss2', 'miss3', 'tov', 'blk', 'foul', 'hold'].includes(it.e.k) && (hd.x - 47) * this.dir(hd.side) < -1) {
+      if (hyp(hd.vx, hd.vd) > 1.2 || hyp(hd.tx - hd.x, hd.td - hd.d) > 1.5) { this.backStill = 0; }
+      else if ((this.backStill += h) > 0.6) {
+        this.backStill = 0;
+        const s2 = this.dir(hd.side), slow = it.e.k === 'hold' || (it.e as any).call === 'milk';
+        this.go(hd, 47 + s2 * 8, Math.max(8, Math.min(42, hd.d + (25 - hd.d) * 0.5)), slow ? WALK + 2 : RUN * 0.8);
+        if (this.pendPass && this.pendPass.from === hd.pid) this.pendPass.until = Math.max(this.pendPass.until, this.v + 0.4);
+      }
+    } else this.backStill = 0;
     if (!it || !hd || this.ball.fly || !['make2', 'make3', 'miss2', 'miss3', 'tov', 'blk', 'foul'].includes(it.e.k) || hd.pid === this.inbPid
       || hd.x < 0 || hd.x > LEN || hd.d < 0 || hd.d > WID || hd.pt > 0 || hd.z > 0.2 || hd.beh.k !== 'spot' || this.pendPass
       || (this.relBy === hd.pid && this.relAt - this.v < 1.6 && this.relAt > this.v - 0.5)) { this.stillT = 0; return; }
@@ -804,7 +826,8 @@ export class PixelCourt {
       const at = this.tableSpot(side, w >= 0 ? this.waiting[w].i : n[side]++);
       const p = this.addPlayer(pid, side, at.x, at.d);
       p.slap = false; p.inFor = rep?.pid;
-      this.go(p, rep ? rep.x : 47, rep ? rep.d : 25, JOG);
+      // he hurries to his spot (on a trip to the line he must be set before the shot goes up)
+      { const tx = rep ? rep.x : 47, td = rep ? rep.d : 25; this.go(p, tx, td, Math.max(JOG, Math.min(RUN, hyp(p.x - tx, p.d - td) / 1.6))); }
     }
     this.waiting = this.waiting.filter(x => !this.players.has(x.pid));
     if (this.ball.holder && !this.players.has(this.ball.holder)) this.ball.holder = null;
@@ -850,7 +873,7 @@ export class PixelCourt {
   /** Corrections the rules made (for checks): out of bounds, 3 seconds at both ends, the lane on free throws,
    *  the ball going back over half court, more than five on the floor. */
   paused = false;
-  readonly rules = { bounds: 0, off3: 0, def3: 0, ftLane: 0, ftLine: 0, back: 0, five: 0, longPass: 0, hold: 0, late: 0, threeIn: 0, twoOut: 0, offSpot: 0, facing: 0, eightSec: 0, unguarded: 0, holderOut: 0, speed: 0, behind: 0, dunkFar: 0, staleMark: 0, wrongMan: 0, flyLoose: 0, shotFar: 0, waits: 0, underRim: 0, thruNet: 0, bigDribble: 0, rebBeat: 0, crossPass: 0, crowd: 0, blkFar: 0, teleport: 0, ifoul: 0, ifoulAt: 0 };
+  readonly rules = { bounds: 0, off3: 0, def3: 0, ftLane: 0, ftLine: 0, back: 0, five: 0, longPass: 0, hold: 0, late: 0, threeIn: 0, twoOut: 0, offSpot: 0, facing: 0, eightSec: 0, unguarded: 0, holderOut: 0, speed: 0, behind: 0, dunkFar: 0, staleMark: 0, wrongMan: 0, flyLoose: 0, shotFar: 0, waits: 0, underRim: 0, thruNet: 0, bigDribble: 0, rebBeat: 0, crossPass: 0, backPass: 0, crowd: 0, blkFar: 0, teleport: 0, ifoul: 0, ifoulAt: 0 };
   readonly ruleLog: string[] = [];
   private ruleSeen = new Set<string>();
   /** one count per player, play and rule (not per frame) */
@@ -3132,7 +3155,7 @@ export class PixelCourt {
       add(0.05, () => {
         const p = this.P(sh); if (!p) return;
         const mate = this.on(side).filter(q => q.pid !== sh).sort((a, b) => hyp(a.x - p.x, a.d - p.d) - hyp(b.x - p.x, b.d - p.d))[0];
-        if (mate && hyp(mate.x - p.x, mate.d - p.d) < 16 && r() < 0.8) { mate.five = { pid: p.pid, until: this.v + Math.max(0.6, L - 1.4), x: mate.x, d: mate.d }; this.go(mate, p.x - s * 1.5, p.d + (mate.d < p.d ? -1.5 : 1.5), RUN); }
+        if (mate && hyp(mate.x - p.x, mate.d - p.d) < 9 && L > 2.4 && r() < 0.6) { mate.five = { pid: p.pid, until: this.v + Math.max(0.6, L - 1.4), x: mate.x, d: mate.d }; this.go(mate, p.x - s * 1.5, p.d + (mate.d < p.d ? -1.5 : 1.5), RUN); }
       });
     }
     // his routine: a couple of dribbles, then he sets the ball, eyes on the rim
@@ -3158,7 +3181,7 @@ export class PixelCourt {
         // the shooting team gets back on defence, each to his place: the guards stop the ball, the bigs protect the rim
         const back = other(side), Bb = this.basket(back), sb = this.dir(back);
         const spots = [[34, 25], [27, 12], [27, 38], [14, 15.5], [11, 34.5]];
-        this.ord(side).forEach((p, i) => { const q = spots[Math.min(i, spots.length - 1)]; this.go(p, Bb.x - sb * q[0], q[1], JOG); });
+        this.ord(side).forEach((p, i) => { const q = spots[Math.min(i, spots.length - 1)]; this.go(p, Bb.x - sb * q[0], q[1], RUN); });
       }
     });
   }

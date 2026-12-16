@@ -97,6 +97,7 @@ export function SeriesPreview({ lg, s, rows, openGame }: any) {
           <div className="dim">Home court: {ab(s.hi)}</div>
         </div>
       </div>
+      <PlayoffH2H lg={lg} a={s.hi} b={s.lo} />
       <div className="pv-story">{story.map((t: string, i: number) => <p key={i}>{i === 0 ? <b><Linkify text={t} /></b> : <Linkify text={t} />}</p>)}</div>
       <SeriesGames lg={lg} s={s} openGame={openGame} />
     </div>
@@ -262,3 +263,48 @@ export function PlayoffPreviews({ lg, openGame }: any) {
   );
 }
 
+
+// ------------------------------------------------------------------ playoff head-to-head
+type PoRow = { y: number; rl: number; w: string; l: string; ww: number; lw: number; fin?: [number, number, number?]; end?: string };
+const RL_NAME = ['Finals', 'Conference finals', 'Conference semifinals', 'First round'];
+const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Every playoff series between two franchises in this league (its own seasons only). */
+export function playoffMeetings(lg: any, a: string, b: string): PoRow[] {
+  const pair = (x: string, y: string) => (x === a && y === b) || (x === b && y === a);
+  const out: PoRow[] = [];
+  for (const h of lg.history ?? []) {
+    const ss = h.bracket?.series ?? []; const R = Math.max(0, ...ss.map((x: any) => x.round));
+    for (const x of ss) if (x.winner && pair(x.hi, x.lo)) {
+      const hiW = x.winner === x.hi;
+      out.push({ y: h.season, rl: x.conf === 'F' ? 0 : Math.min(3, R - x.round), w: x.winner, l: hiW ? x.lo : x.hi, ww: hiW ? x.hw : x.lw, lw: hiW ? x.lw : x.hw, fin: x.fin, end: x.end });
+    }
+  }
+  return out.sort((p, q) => p.y - q.y || q.rl - p.rl);
+}
+
+/** The all-time playoff record of the two teams and how their last series ended. */
+export function PlayoffH2H({ lg, a, b }: any) {
+  const [open, setOpen] = useState(false);
+  const ms = useMemo(() => playoffMeetings(lg, a, b), [lg, a, b, lg.history?.length]);
+  const ab = (t: string) => lg.teams[t]?.abbr ?? t;
+  if (!ms.length) return <div className="pv-h2h dim">Playoff history: <b>{ab(a)}</b> and <b>{ab(b)}</b> have not met in the playoffs in this league yet.</div>;
+  const sa = ms.filter(m => m.w === a).length, sb = ms.length - sa;
+  const ga = ms.reduce((s, m) => s + (m.w === a ? m.ww : m.lw), 0), gb = ms.reduce((s, m) => s + (m.w === b ? m.ww : m.lw), 0);
+  const last = ms[ms.length - 1];
+  const yr = (y: number) => `${y - 1}–${String(y % 100).padStart(2, '0')}`;
+  const games = last.ww + last.lw;
+  const date = last.end ? (() => { const [m, d] = last.end!.split('/').map(Number); return `${MON3[m - 1]} ${d}, ${last.y}`; })() : null;
+  const how = last.ww - last.lw === last.ww ? 'a sweep' : last.lw === last.ww - 1 && games >= 5 ? `the full ${games}` : `${games} games`;
+  const lead = sa === sb ? `Tied ${sa}–${sb}` : `${ab(sa > sb ? a : b)} lead ${Math.max(sa, sb)}–${Math.min(sa, sb)}`;
+  return (
+    <div className="pv-h2h">
+      <div><b>Playoff history:</b> {lead} in {ms.length} series <span className="dim">(games {ab(a)} {ga}–{gb})</span></div>
+      <div className="dim">Last meeting: {yr(last.y)} {RL_NAME[last.rl]} – <b><TL tid={last.w} /></b> won {last.ww}–{last.lw}{last.ww + last.lw > 1 ? ` (${how})` : ''}{last.fin ? `, clinching Game ${games} ${last.fin[0]}–${last.fin[1]}${last.fin[2] ? (last.fin[2] > 1 ? ` (${last.fin[2]}OT)` : ' (OT)') : ''}` : ''}{date ? ` on ${date}` : ''}.</div>
+      {ms.length > 1 && <button className="link small-t" onClick={() => setOpen(o => !o)}>{open ? 'Hide' : 'All'} {ms.length} series {open ? '▴' : '▾'}</button>}
+      {open && <ul className="pv-h2h-list">{[...ms].reverse().map((m, i) => (
+        <li key={i}><span className="dim">{yr(m.y)}</span> {RL_NAME[m.rl]}: <b>{ab(m.w)}</b> {m.ww}–{m.lw}{m.fin ? <span className="dim"> · last game {m.fin[0]}–{m.fin[1]}</span> : null}</li>
+      ))}</ul>}
+    </div>
+  );
+}

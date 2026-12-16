@@ -19,6 +19,7 @@ import { checkTradeRequests, REQ } from './requests';
 import { ROSTERS_2027, INACTIVE_2027, OUT_2027, RETIRED_2027, EXPERT_2027, EXPERT_PULL, registerNew2027 } from '../rosters2027';
 import { rookieContract } from './contracts';
 import { nextCal, fatigueAt, addLoad, fatigueExcess, calDay } from './fatigue';
+import { calDate } from './calendar';
 import { rollGameInjury, injure, refreshInjuries, offDayInjuries } from './injuries';
 import { aiExtensions } from './extensions';
 import { aiRecallStash, announceClass, lateMarket, resolveOffersInSeason } from './offseason';
@@ -528,6 +529,18 @@ export function todayIndex(lg: League) {
   return left.some(g => g.day === lg.day) ? lg.day : Math.min(...left.map(g => g.day));
 }
 
+/** Each player's latest games (this season only, the newest GL_N), for the profile's game log. */
+export const GL_N = 15;
+function gameLog(lg: League, res: GameResult) {
+  for (const [b, o] of [[res.home, res.away], [res.away, res.home]] as const) for (const pl of b.players) {
+    const st = pl.st; if (!(st.min > 0)) continue;
+    const p = lg.players[pl.pid]; if (!p) continue;
+    const gl = (p.gl ?? []).filter(g => g[0] === lg.season);
+    gl.push([lg.season, res.id, res.po ? 1 : 0, res.day, o.tid, b === res.home ? 1 : 0, b.pts, o.pts, res.ot, Math.round(st.min * 10) / 10, st.pts, st.orb + st.drb, st.ast, st.stl, st.blk, st.tov, st.fgm, st.fga, st.tpm, st.tpa, st.ftm, st.fta, st.pm ?? 0, pl.starter ? 1 : 0]);
+    p.gl = gl.slice(-GL_N);
+  }
+}
+
 function recordResult(lg: League, res: GameResult, rng: Rng) {
   applyBox(lg, res);
   tickChem(lg, [res.home.tid, res.away.tid], seasonGames(lg));
@@ -537,6 +550,7 @@ function recordResult(lg: League, res: GameResult, rng: Rng) {
   injuries(lg, res, rng);
   addLoad(lg, res);
   lg.recent.push(res);
+  gameLog(lg, res);
   trackGame(lg, res);
   // keep the latest 400 games, and every game of the user's team this season
   if (lg.recent.length > 400) {
@@ -567,6 +581,16 @@ function applyDeferred(lg: League, d: Deferred, res: GameResult, rng: Rng) {
     d.p.rid = res.id;
     playInPost(lg);
   }
+}
+
+/** How a series ended: the clinching game's score (winner first), overtimes and calendar date – for the playoff head-to-head. */
+function seriesFin(lg: League, x: Series): { fin?: [number, number, number]; end?: string } {
+  const id = x.games?.[x.games.length - 1];
+  const g = id != null ? lg.recent.find(r => r.id === id) : null;
+  if (!g || !x.winner) return {};
+  const wh = g.home.tid === x.winner, hp = g.home.pts, ap = g.away.pts;
+  const d = calDate(calDay(lg, g.day, true), lg.season);
+  return { fin: wh ? [hp, ap, g.ot] : [ap, hp, g.ot], end: `${d.getUTCMonth() + 1}/${d.getUTCDate()}` };
 }
 
 /** End of a regular-season day once all its games are played. */
@@ -1098,7 +1122,7 @@ function finishSeason(lg: League, rng: Rng) {
     season: S, champion: champ, runnerUp: runner, mvp: mvp?.id, roy: roy?.id, fmvp: fmvp?.id, awards: aw,
     standings: standings(lg).map(t => ({ tid: t.tid, name: t.name, abbr: t.abbr, w: t.w, l: t.l, conf: t.conf })),
     leaders, notes: [], po: finish.by, poRounds: finish.n,
-    bracket: { series: lg.series.map(x => ({ round: x.round, conf: x.conf, hi: x.hi!, lo: x.lo!, hiSeed: x.hiSeed, loSeed: x.loSeed, hw: x.hw, lw: x.lw, winner: x.winner, bestOf: x.bestOf })), playIn: (lg.playIn ?? []).map((g: any) => ({ label: g.label, txt: g.txt, a: g.a, b: g.b, winner: g.winner })) },
+    bracket: { series: lg.series.map(x => ({ round: x.round, conf: x.conf, hi: x.hi!, lo: x.lo!, hiSeed: x.hiSeed, loSeed: x.loSeed, hw: x.hw, lw: x.lw, winner: x.winner, bestOf: x.bestOf, ...seriesFin(lg, x) })), playIn: (lg.playIn ?? []).map((g: any) => ({ label: g.label, txt: g.txt, a: g.a, b: g.b, winner: g.winner })) },
     teamStats: Object.fromEntries(activeTeams(lg).filter(t => t.st).map(t => [t.tid, { st: t.st!, opp: t.opp!, gp: t.gp ?? 0, w: t.w, l: t.l, stPo: t.stPo, oppPo: t.oppPo, gpPo: t.gpPo }])),
   };
   noteGms(lg, S);

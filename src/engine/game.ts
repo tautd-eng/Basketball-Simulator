@@ -29,7 +29,7 @@ export function getEraCal(season: number): EraCal {
 
 export const C = {
   tov: -0.06, p2: -0.025, p3: -0.01, ft: -0.012,
-  orb: 1.033, orbFt: 0.45, ast: 0.953, blk: 0.952, stlShare: 0.81,
+  orb: 1.033, orbFt: 0.33, ast: 0.953, blk: 0.952, stlShare: 0.81,
   usgExp: 1.6,   // how strongly the ball goes to the high-usage players (statfit: top usage players' share vs real)
   pfTrouble: 0.45, pf5: 0.5, foulSit: 12,   // a player in foul trouble fouls this much less (on five, less still); and sits (lineup score)
   foulTrip: 0.976, andOne: 0.055, silentPf: 0.075,
@@ -56,7 +56,7 @@ export const CREATE = { k0: 1.02, usg: 3.0, ast: 0.9 };
 /** Rebounds by situation (who is near the ball; team rebound rates themselves are unchanged). */
 export const REBX = { fbBig: 0.35, fbGuard: 1.3, fbShooter: 2.2, threeBig: 0.8, threeGuard: 1.3, rimBig: 1.15 };
 /** Shot timing: share of early-offense shots, and the spread of the rest around the middle of the clock. */
-export const SHOTCLK = { early: 0.12, spread: 0.4 };
+export const SHOTCLK = { early: 0.12, spread: 0.4, fbComp: 0.12 };   // fbComp: the seconds breaks take beyond the old 2–6 s, given back in the half court (pace as calibrated)
 export const ATHX = { rim: 0.12, mid: 0.05, fb: 0.15, fbFreq: 0.3, drw: 0.12, blk: 0.18, tov: 0.06, orb: 0.12, fat: 0.04,
   // the mismatches' net effect on the league's totals (a bigger gap counts more than a smaller one): taken back
   drwN: -0.075, blkN: -0.076, tovN: -0.041, p2N: 0.013 };
@@ -768,14 +768,14 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
         // nearly gone; the average length is kept, so the pace stays as calibrated
         let dur: number;
         if (first) {
-          const early = SHOTCLK.early, eMean = 5.75, mMean = Math.max(0.5 * T0, (0.9 * T0 - early * eMean) / (1 - early));
+          const early = SHOTCLK.early, eMean = 5.75, mMean = Math.max(0.5 * T0, (0.9 * T0 - early * eMean) / (1 - early) - SHOTCLK.fbComp);
           const isEarly = rng.chance(early);
           dur = isEarly ? 3.5 + 4.5 * rng.next() : (mMean / 0.9) * (0.9 - SHOTCLK.spread + SHOTCLK.spread * (rng.next() + rng.next()));
           earlyOff = isEarly && !fastBreak;
         } else dur = T0 * (0.25 + 0.5 * rng.next());
         // after an offensive rebound the shot clock resets – unless the shot was blocked and never hit the rim
         if (first) scLeft = 24; else if (!lastBlocked) scLeft = orbClock;
-        if (first && fastBreak) dur = 2 + 4 * rng.next();
+        if (first && fastBreak) dur = 3.5 + 3.5 * rng.next();   // the length of the court takes a few seconds even at full speed (a coast-to-coast layup ≈ 4 s)
         else if (first) dur = callDuration(dur, rem, def.pts - off.pts);
         else if (offCall === 'three' || (period >= 4 && rem < 30 && def.pts > off.pts)) dur = Math.min(dur, 1.5 + 2 * rng.next()); // chasing late: kick it out and fire at once
         else if (defCall === 'foul') dur = Math.min(dur, 1 + 2 * rng.next());   // they grabbed the offensive board: the trailing side fouls again
@@ -1144,7 +1144,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     }
     // a made last free throw is a dead ball (subs may come in); after a miss the ball is live
     if (lastMade) { ended = 'make'; stopped = true; return 'end'; }
-    return rebound(off, def, true);
+    return rebound(off, def, true, undefined, actor);
   }
   /** substitutions on a dead ball in the middle of a trip to the line */
   function midSubs(keep: GP) {
@@ -1176,11 +1176,12 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const q = g as any; q.rbS = (q.rbS ?? 0) + w; q.rbN = (q.rbN ?? 0) + 1;
     return w / Math.max(0.2, q.rbS / q.rbN);
   }
-  function rebound(off: Side, def: Side, ft: boolean, cx?: { three: boolean; rim: boolean; fb: boolean; shooter: GP }): 'end' | 'orb' {
+  function rebound(off: Side, def: Side, ft: boolean, cx?: { three: boolean; rim: boolean; fb: boolean; shooter: GP }, ftShooter?: GP): 'end' | 'orb' {
     const O = off.on.reduce((a, g) => a + g.orb * Math.max(0.4, 1 - STAX.reb * legs(g)), 0) * C.orb * E.orb * (ft ? C.orbFt : 1) * (1 + (off.tac.crash > 0 ? 0.11 : 0.07) * off.tac.crash) * Math.exp(ATHX.orb * (avgAth(off.on) - avgAth(def.on)));
     const D = def.on.reduce((a, g) => a + g.drb * Math.max(0.4, 1 - STAX.reb * legs(g)), 0) * (1 + 0.09 * (def.tac.dreb ?? 0));
     if (rng.chance(O / (O + D))) {
-      const g = off.on[rng.weighted(off.on.map(g => g.orb * rebW(g, true, cx)))];
+      // after a free throw the shooter stands behind the line, the defence has the inside spots on the lane: he almost never gets it back
+      const g = off.on[rng.weighted(off.on.map(g => g.orb * rebW(g, true, cx) * (g === ftShooter ? 0.08 : 1)))];
       inc(g, 'orb'); orbBy = g;
       ev('orb', off, `${log ? short(g.p.name) : ''} grabs the offensive rebound`);
       return 'orb';
