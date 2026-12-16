@@ -2,7 +2,7 @@
 // Calendar day 0 is opening night (late October); the regular season and playoffs run about two calendar days per game
 // day. Over the summer an injury's end is counted from next season's opening night.
 import type { League, Player } from '../types';
-import { calDay } from './fatigue';
+import { calDay, lastRegCal } from './fatigue';
 import { todayIndex } from './league';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -25,7 +25,6 @@ export function todayLabel(lg: League) { const c = todayCal(lg); return c == nul
 /** The date of a game day (regular season or playoffs) of the current season. */
 export function dayLabel(lg: League, day: number, po: boolean, S = lg.season) { return fmtDate(calDate(calDay(lg, day, po), S)); }
 
-const lastReg = (lg: League) => (lg.schedule.length ? Math.max(...lg.schedule.map(g => g.day)) : 0);
 
 export interface InjTime { days: number; back: string; season: 'this' | 'reg' | 'out' | 'next'; short: string; long: string }
 
@@ -40,7 +39,7 @@ export function injTime(lg: League, p: Player): InjTime | null {
   const back = fmtDate(calDate(backCal, S));
   const span = left <= 10 ? `${left} day${left === 1 ? '' : 's'}` : left <= 60 ? `${Math.round(left / 7)} weeks` : `${Math.round(left / 30.4)} months`;
   const spanS = left <= 10 ? `${left}d` : left <= 60 ? `${Math.round(left / 7)}w` : `${Math.round(left / 30.4)}mo`;
-  const regEnd = lastReg(lg), poEnd = regEnd + 1 + 2 * 45;   // the playoffs take up to ~two months
+  const regEnd = lastRegCal(lg), poEnd = regEnd + 1 + 2 * 45;   // the playoffs take up to ~two months
   let season: InjTime['season'] = off ? 'next' : 'this', long: string;
   if (off) long = p.inj.until > 0 ? `out ~${span} into next season (back around ${back})` : 'ready for next season';
   else if (lg.phase === 'regular' && backCal > poEnd) { season = 'out'; long = `out for the season (~${span})`; }

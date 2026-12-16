@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { injTime, todayLabel } from '../league/calendar';
+import { calDay } from '../league/fatigue';
 import { NOW } from '../athletic';
 import { rosterProblems } from '../league/offseason';
 import { startVisits, visitStats, onVisitStats } from '../online/visits';
@@ -556,7 +557,7 @@ function TabIcon({ k }: { k: string }) {
 function phaseLabel(lg: any) {
   if (lg.ended) return 'history complete';
   if (lg.phase === 'fantasy') return 'fantasy draft';
-  if (lg.phase === 'regular') { const dl = deadlineDay(lg); return `regular season, ${todayLabel(lg)} (day ${lg.day + 1}) · ${lg.day < dl ? `trade deadline in ${dl - lg.day} day${dl - lg.day === 1 ? '' : 's'}` : lg.day === dl ? 'trade deadline today' : 'past the trade deadline'}`; }
+  if (lg.phase === 'regular') { const dl = deadlineDay(lg); return `regular season, ${todayLabel(lg)} (day ${lg.day + 1}) · ${lg.day < dl ? `trade deadline in ${(() => { const n = calDay(lg, dl, false) - calDay(lg, lg.day, false); return `${n} day${n === 1 ? '' : 's'}`; })()}` : lg.day === dl ? 'trade deadline today' : 'past the trade deadline'}`; }
   if (awaitingPlayoffs(lg)) return 'regular season over · awards';
   if (lg.phase === 'playoffs') return `playoffs, ${todayLabel(lg)}`;
   if (lg.phase === 'draft' && offStep(lg) === 'recap') return 'season over';

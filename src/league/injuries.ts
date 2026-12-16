@@ -17,6 +17,7 @@ import { League, Player } from '../types';
 import { ageIn, tagOf } from '../players';
 import { shownOvr } from '../data';
 import { isHuman } from './humans';
+import { daysPerGame, lastRegCal } from './fatigue';
 
 export interface InjType {
   k: string; name: string; share: number;
@@ -72,15 +73,11 @@ export function seasonScale(lg: League) {
   const G = lg.schedule.length ? (lg.schedule.length * 2) / n : 82;
   return Math.max(0.25, Math.min(1.5, G / 82));
 }
-function gamesOut(rng: Rng, t: InjType, age: number, scale: number) {
+/** How long he is out, in calendar days (real time – as in a full NBA season, two days a game). The season always
+ *  fills the NBA calendar, so in a shorter season the same injury simply costs fewer of its (sparser) games. */
+function daysOut(rng: Rng, t: InjType, age: number) {
   const g82 = t.med * Math.exp(t.sd * rng.normal()) * (1 + Math.max(0, age - 30) * 0.03);
-  // In a shorter (or longer) season a short injury still costs its few games – a sprained ankle is a sprained ankle –
-  // while a long one keeps its share of the season (a torn Achilles is "the rest of this season", not three seasons).
-  // Scaling everything by the season's length made players in a 29-game season miss only half the share of games
-  // they miss in a full one; blending by length keeps that share about the same.
-  const w = Math.min(1, g82 / 30);
-  const g = g82 * ((1 - w) + w * scale);
-  return Math.max(1, Math.round(g));
+  return Math.max(1, Math.round(g82 * INJ.daysPerGame));
 }
 
 /** Before a game: may this player get hurt during it, and after how many of his minutes? */
@@ -99,8 +96,8 @@ export function injure(lg: League, p: Player, cal: number, rng: Rng, where: 'gam
   if (lg.settings?.noInjuries) return;
   const age = ageIn(p, lg.season);
   const t = pickType(rng, age);
-  const g = gamesOut(rng, t, age, seasonScale(lg));
-  const days = g * INJ.daysPerGame;
+  const days = daysOut(rng, t, age);
+  const g = Math.max(1, Math.ceil(days / daysPerGame(lg)));
   p.inj = { k: t.k, until: cal + days };
   p.injury = g;
   (p.injHist ??= []).push({ s: lg.season, k: t.k, g, w: where });
@@ -123,7 +120,6 @@ export function injure(lg: League, p: Player, cal: number, rng: Rng, where: 'gam
   if (team) feedInjury(lg, p.id, `${t.name}${where === 'off' ? ' (away from games)' : ''}`, g, t.k === 'acl' || t.k === 'achilles' || seasonEnd, isHuman(lg, p.tid!));
 }
 
-function lastRegCal(lg: League) { return lg.schedule.length ? Math.max(...lg.schedule.map(g => g.day)) : 0; }
 
 /** Bring every player's "games out" up to date for calendar day `cal`. */
 export function refreshInjuries(lg: League, cal: number, players: Player[] = Object.values(lg.players)) {
@@ -131,7 +127,7 @@ export function refreshInjuries(lg: League, cal: number, players: Player[] = Obj
     if (!p.inj) { if (p.injury > 0 && !p.retired) p.injury = 0; continue; }
     const left = p.inj.until - cal;
     if (left <= 0) { delete p.inj; p.injury = 0; }
-    else p.injury = Math.max(1, Math.ceil(left / INJ.daysPerGame));
+    else p.injury = Math.max(1, Math.ceil(left / daysPerGame(lg)));
   }
 }
 
@@ -157,7 +153,7 @@ export function offDayInjuries(lg: League, cal: number, rng: Rng) {
 export function carryInjuries(lg: League, endCal: number) {
   for (const p of Object.values(lg.players)) {
     if (!p.inj) { p.injury = 0; continue; }
-    const left = p.inj.until - endCal - INJ.summer * seasonScale(lg);
+    const left = p.inj.until - endCal - INJ.summer;   // the summer is a real summer (the calendar is the NBA's)
     if (left > 0) { p.inj.until = left; p.injury = Math.ceil(left / INJ.daysPerGame); }
     else { delete p.inj; p.injury = 0; }
   }

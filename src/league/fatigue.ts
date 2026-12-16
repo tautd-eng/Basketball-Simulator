@@ -20,11 +20,23 @@ export const FAT = {
 
 const lastRegDay = (lg: League) => (lg.schedule.length ? Math.max(...lg.schedule.map(g => g.day)) : 0);
 
-/** Calendar day of a game day index (playoff days count double: a rest day between games). */
+/**
+ * The regular season always fills the NBA's calendar (late October to mid-April, ~160 days): a shorter season is
+ * spread over the same months – fewer games, more days between them – instead of ending at Christmas. A full or
+ * longer season runs one game day per calendar day as before.
+ */
+export const REG_DAYS = 160;
+export function regStretch(lg: League) { const last = lastRegDay(lg); return last > 0 ? Math.max(1, REG_DAYS / last) : 1; }
+/** Calendar days per game day of a team (regular season ~2, more in a shortened season; playoffs 2). */
+export function daysPerGame(lg: League, po = lg.phase === 'playoffs') { return po ? 2 : 2 * regStretch(lg); }
+/** Last regular-season calendar day. */
+export function lastRegCal(lg: League) { return Math.round(lastRegDay(lg) * regStretch(lg)); }
+
+/** Calendar day of a game day index (regular season stretched to the NBA calendar; playoff days count double). */
 export function calDay(lg: League, day: number, po: boolean) {
-  if (!po) return day;
-  const base = lastRegDay(lg) + 1;
-  return base + 2 * Math.max(0, day - base);
+  if (!po) return Math.round(day * regStretch(lg));
+  const base = lastRegDay(lg) + 1, baseCal = lastRegCal(lg) + 1;
+  return baseCal + 2 * Math.max(0, day - base);
 }
 
 function decayOf(p: Player, season: number) {

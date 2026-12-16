@@ -2,6 +2,7 @@
 // News pop-ups and the news panel: the league's feed (trades, star injuries, power rankings, big games, streaks,
 // signings, awards) as cards with a face or a logo. Pop-ups can be turned off or limited to the bigger stories.
 import { injTime, calDate, fmtDate } from '../league/calendar';
+import { calDay } from '../league/fatigue';
 import { useEffect, useRef, useState } from 'react';
 import { PFace, TLogo } from './art';
 import { Linkify, nav, PL, TL } from './nav';
@@ -24,7 +25,7 @@ const KIND: Record<string, string> = { trade: 'Trade', injury: 'Injury', power: 
 const feedOf = (lg: any): any[] => lg?.feed ?? [];
 const when = (lg: any, it: any) => {
   const s = `${it.s - 1}–${String(it.s).slice(2)}`;
-  if (it.ph === 'regular') return `${s} · ${fmtDate(calDate(it.day, it.s))}`;
+  if (it.ph === 'regular') return `${s} · ${fmtDate(calDate(it.s === lg.season ? calDay(lg, it.day, false) : it.day, it.s))}`;
   if (it.ph === 'playoffs') return `${s} · playoffs`;
   return `${s} · off-season`;
 };
