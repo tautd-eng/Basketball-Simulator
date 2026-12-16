@@ -30,7 +30,8 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   const full = !!cs.full, spect = !!cs.spect;
   const [autoOff, setAutoOff] = useState(full);
   const [defCall, setDefCall] = useState<'auto' | 'normal' | 'pressure' | 'foul'>(full ? 'auto' : 'normal');
-  const [speed, setSpeed] = useState(full ? 4 : 2);
+  // a whole game opens at ×4; one opened at its last 5 or 2 minutes (and the late-game coaching) at ×2
+  const [speed, setSpeed] = useState(() => !full || (cs.state && cs.state.period >= 4 && cs.state.rem <= 330) ? 2 : 4);
   const [mode, setMode] = useState<'arena' | 'classic' | 'chart'>('arena');
   const [ownFive, setOwnFive] = useState(false);
   const [auto5, setAuto5] = useState(false);
@@ -115,7 +116,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   function skipTo(left: number) {
     if (!canSkip(left)) return;
     while (cs.state && !(cs.state.period >= 4 && cs.state.rem <= left)) clutchStep(cs, { defAuto: true });
-    setFive(null); setPick(null); setWaiting(false); setOwnFive(false);
+    setFive(null); setPick(null); setWaiting(false); setOwnFive(false); setSpeed(2);
     setShownN(cs.result ? cs.result.pbp.length : cs.state.logLen);
     setCourtKey(k => k + 1);
     setRev(r => r + 1);
