@@ -967,7 +967,7 @@ function bestBid(lg: League, p: Player, rng: Rng, skip?: string, clear = false):
   const N = lg.season;
   const ask = Math.min(maxSalary(p, N), askingSalary(p, N));
   const yrs = contractYears(p, N, () => rng.next());
-  const bids: { t: Team; sal: number; yrs: number; score: number; cut: Player | null; need: boolean }[] = [];
+  const bids: { t: Team; sal: number; yrs: number; score: number; cut: Player | null; need: boolean; mle: boolean }[] = [];
   for (const t of activeTeams(lg)) {
     if (isHuman(lg, t.tid) || t.tid === skip) continue;
     if (p.cut?.tid === t.tid && p.cut.s === N) continue;
@@ -975,19 +975,23 @@ function bestBid(lg: League, p: Player, rng: Rng, skip?: string, clear = false):
     if (t.roster.length >= ROSTER_MAX && !cut) continue;
     const room = ceiling(lg, N) - payroll(lg, t.tid);
     const want = ask * (1 - discount(lg, p, t.tid));
-    let sal = Math.min(want, room), need = false;
-    if (sal < Math.max(MIN_SAL * 2.5, 0.35 * ask)) { if (!clear) continue; sal = want; need = true; }
-    if (t.strategy === 'rebuild' && ageIn(p, N) > 30 && !(p.bird === t.tid && keeps(lg, t.tid, p))) continue;
+    let sal = Math.min(want, room), need = false, mle = false;
+    // over the cap: the mid-level exception (once a summer), if it comes near what he wants
+    const canMle = hardCap(lg) === Infinity && N >= 1995 && !(lg.fa?.mle ?? []).includes(t.tid) && payroll(lg, t.tid) + Math.min(MLE, want) <= hardCap(lg);
+    if (sal < Math.max(MIN_SAL * 2.5, 0.35 * ask) && canMle && MLE >= 0.35 * ask && MLE > sal) { sal = Math.min(MLE, want); mle = true; }
+    else if (sal < Math.max(MIN_SAL * 2.5, 0.35 * ask)) { if (!clear) continue; sal = want; need = true; }
+    const flip = yrs <= 2 && playerValue(p, N, t.strategy) / Math.max(MIN_SAL, sal) > 15;
+    if (t.strategy === 'rebuild' && ageIn(p, N) > 30 && !flip && !(p.bird === t.tid && keeps(lg, t.tid, p))) continue;
     const vals = t.roster.map(pid => playerValue(lg.players[pid], N, t.strategy)).sort((a, b) => b - a);
     const twelfth = vals[Math.min(vals.length, 12) - 1] ?? 0;
     if (t.roster.length >= ROSTER_MIN && playerValue(p, N, t.strategy) <= twelfth) continue;
     if (!worthKeeping(lg, p, sal, N, t.strategy)) continue;
     const score = offerUtility(lg, p, t.tid, sal, ask, yrs) + birdEdge(p, t.tid) + 0.05 * rng.normal() - (need ? 0.1 : 0);
-    bids.push({ t, sal, yrs, score, cut, need });
+    bids.push({ t, sal, yrs, score, cut, need, mle });
   }
   bids.sort((a, b) => b.score - a.score);
   for (const b of bids) {
-    if (!b.need) return b;
+    if (!b.need) { if (b.mle) lg.fa?.mle.push(b.t.tid); return b; }
     if (clearRoom(lg, b.t, () => ceiling(lg, N) - payroll(lg, b.t.tid) - b.sal, worthTo(lg, p, b.t.tid), N, `to make room for ${p.name}`)) return b;
   }
   return null;
@@ -1209,8 +1213,10 @@ function teamOffers(lg: League, p: Player, stage: number, rng: { next(): number;
     else if (ask <= MIN_SAL * 2.5) sal = room >= ask ? Math.max(MIN_SAL, ask) : MIN_SAL;   // over the free-agent limit: the minimum only
     // later in the summer a team can offer what it still has – if that comes close to what he expects now (his market
     // price already fell with the waves); far below it he would rather wait than sign for a fraction of his value
-    else if (stage >= 2 && room >= Math.max(MLE, 0.85 * askT)) sal = room;
-    else if (hardCap(lg) === Infinity && !pre && N >= 1995 && !fa.mle.includes(t.tid) && (askT <= MLE * 1.35 || (stage >= 2 && MLE >= askT * 0.75))) { sal = Math.min(MLE, askT); mle = true; }
+    // (and a star nobody can pay the max any more – an older one above all – takes the biggest room there is: a team
+    // with real cap space offers it all on a short deal rather than let a player like that sign elsewhere for less)
+    else if (stage >= 2 && room >= Math.max(MLE, (stage >= 3 ? 0.5 : 0.7) * askT)) sal = room;
+    else if (hardCap(lg) === Infinity && !pre && N >= 1995 && !fa.mle.includes(t.tid) && (askT <= MLE * 1.35 || (stage >= 2 && MLE >= askT * (stage >= 3 ? 0.55 : 0.75)))) { sal = Math.min(MLE, askT); mle = true; }
     else continue;
     if (!needRoom && pay + sal > hardCap(lg) + 1e-9 && !(t.roster.length < ROSTER_MIN && sal <= MIN_SAL * 1.0001)) continue;
     // a player who fills a hole in the rotation (shooting, a ball-handler, rim protection) is worth more to this team
@@ -1223,11 +1229,14 @@ function teamOffers(lg: League, p: Player, stage: number, rng: { next(): number;
     const vals = t.roster.map(pid => playerValue(lg.players[pid], N, t.strategy)).sort((a, b) => b - a);
     const twelfth = vals[Math.min(vals.length, 12) - 1] ?? 0;
     if (t.roster.length >= ROSTER_MIN && v <= twelfth && !(underFloor && t.roster.length < ROSTER_MAX)) continue;
+    // a short deal for a player worth far more than he is paid is an asset even to a rebuilding team: it takes him and
+    // trades him at the deadline for picks and young players (the cap room is there to be used)
+    const flip = yrsOffer <= 2 && v / Math.max(MIN_SAL, sal) > 15;
     // a rebuilding team does not pay veterans – unless it is one of its own it means to keep (Bird rights)
-    if (t.strategy === 'rebuild' && ageIn(p, N) > 30 && sal > MIN_SAL * 2.5 && !(p.bird === t.tid && keeps(lg, t.tid, p))) continue;
+    if (t.strategy === 'rebuild' && ageIn(p, N) > 30 && sal > MIN_SAL * 2.5 && !flip && !(p.bird === t.tid && keeps(lg, t.tid, p))) continue;
     // a tanking team does not pay veterans – it keeps the cap and the minutes for youth
     // (a star still in his prime is not a veteran to avoid – he is the kind of player a rebuild is for)
-    if (t.mode === 'tank' && ageIn(p, N) > 27 && sal > MIN_SAL * 2.5 && !(shownOvr(p.z, p.id) >= 85 && ageIn(p, N) <= 30) && !(p.bird === t.tid && keeps(lg, t.tid, p))) continue;
+    if (t.mode === 'tank' && ageIn(p, N) > 27 && sal > MIN_SAL * 2.5 && !flip && !(shownOvr(p.z, p.id) >= 85 && ageIn(p, N) <= 30) && !(p.bird === t.tid && keeps(lg, t.tid, p))) continue;
     // the player picks the offer he likes best: money against his ask, plus the team's appeal to him
     const score = offerUtility(lg, p, t.tid, sal, ask, yrsOffer) + birdEdge(p, t.tid) + 0.06 * rng.normal();
     offers.push({ t, sal, score, mle, cut, needRoom });
