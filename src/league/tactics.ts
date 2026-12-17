@@ -14,6 +14,22 @@ export const GROUPS: { k: string; t: string; side: 'o' | 'd'; d: string; opts: O
   { k: 'tempo', t: 'Offensive tempo', side: 'o', d: 'How fast you play.', opts: [
     { k: 'patient', t: 'Patient', v: { pace: -1 } }, { k: 'avg', t: 'Average', v: {} }, { k: 'push', t: 'Push', v: { pace: 0.5 } }, { k: 'will', t: 'Shoot at will', v: { pace: 1 } },
   ] },
+  { k: 'shots', t: 'Shot selection', side: 'o', d: 'Which twos you look for.', opts: [
+    { k: 'rim3', t: 'Rim & threes', v: { mid: -1 }, d: 'Analytics: drives to the rim and threes, few long twos – better shots, more turnovers in traffic.' },
+    { k: 'balanced', t: 'Balanced', v: {} },
+    { k: 'mid', t: 'Mid-range game', v: { mid: 1 }, d: 'Pull-ups and turnarounds: fewer turnovers and threes, harder twos (good mid-range shooters make it pay).' },
+  ] },
+  { k: 'contact', t: 'Attacking contact', side: 'o', d: 'Going into the defender or around him.', opts: [
+    { k: 'avoid', t: 'Avoid contact', v: { draw: -1 }, d: 'Fewer free throws – and fewer charges and offensive fouls.' },
+    { k: 'neutral', t: 'Neutral', v: {} },
+    { k: 'draw', t: 'Draw fouls', v: { draw: 1 }, d: 'Into the body: more free throws and foul trouble for them – more charges called.' },
+  ] },
+  { k: 'clutch', t: 'Late-game go-to', side: 'o', d: 'Who takes the shots in a close finish.', opts: [
+    { k: 'share', t: 'Open man', v: { clutch: -1 }, d: 'Nobody forces it: the ball finds whoever is open.' },
+    { k: 'auto', t: 'Auto', v: {} },
+    { k: 'star', t: 'Star takes it', v: { clutch: 1 }, d: 'Your best scorer gets it every time – they know it is coming.' },
+    { k: 'hot', t: 'Hot hand', v: { hot: 1 }, d: 'Whoever is scoring tonight gets more shots (from the second quarter on).' },
+  ] },
   { k: 'oreb', t: 'Offensive rebounding', side: 'o', d: 'After your misses: go for the board or get back.', opts: [
     { k: 'limit', t: 'Limit transition', v: { crash: -1 }, d: 'Fewer second chances, fewer breaks against you.' },
     { k: 'some', t: 'Some crash, others run', v: {} },
@@ -46,6 +62,17 @@ export const GROUPS: { k: string; t: string; side: 'o' | 'd'; d: string; opts: O
     { k: 'auto', t: 'Auto', v: {} },
     { k: 'always', t: 'Always', v: { dbl: 1 }, d: 'The ball goes elsewhere or he turns it over – kick-out threes are open.' },
   ] },
+  { k: 'fcp', t: 'Full-court press', side: 'd', d: 'Pick up the ball the length of the floor.', opts: [
+    { k: 'never', t: 'Never', v: { fcp: -1 }, d: 'Not even late when behind – fresh legs, no gambles.' },
+    { k: 'auto', t: 'Late only', v: {}, d: 'Only when behind in the last minutes (the coach decides).' },
+    { k: 'makes', t: 'After scores', v: { fcp: 0.5 }, d: 'Half the time after you score: turnovers and a faster game – tired legs, and easy baskets when they break it.' },
+    { k: 'always', t: 'All game', v: { fcp: 1 }, d: 'Forty minutes of pressure: many turnovers, a fast game – your players tire much faster.' },
+  ] },
+  { k: 'foul', t: 'Fouling when behind', side: 'd', d: 'Stopping the clock at the end.', opts: [
+    { k: 'never', t: 'Never', v: { foulLate: -1 }, d: 'Play it out – foul only down one or two with the shot clock off.' },
+    { k: 'auto', t: 'Auto', v: {} },
+    { k: 'early', t: 'Early', v: { foulLate: 1 }, d: 'From the last 1:30, even down four possessions – more chances to come back, a lost game gets ugly.' },
+  ] },
   { k: 'zone', t: 'Zone defense', side: 'd', d: 'Zone instead of man-to-man (legal from 2001–02).', from: 2002, opts: [
     { k: 'never', t: 'Never', v: { zone: -1 } }, { k: 'auto', t: 'Auto', v: {} }, { k: 'often', t: 'Often', v: { zone: 1 } },
   ] },
@@ -54,11 +81,14 @@ export const SYSTEMS: { k: string; t: string; d: string; set: Record<string, str
   { k: 'balanced', t: 'Balanced', d: 'Nothing forced.', set: {} },
   { k: 'grit', t: 'Grit and Grind', d: 'Slow, inside, physical, every board.', set: { of: 'post', tempo: 'patient', oreb: 'crash', df: 'paint', aggr: 'phys', dreb: 'crash' } },
   { k: 'space', t: 'Pace and Space', d: 'Push it, shooters open, get back.', set: { of: 'shooters', tempo: 'push', oreb: 'limit', df: 'perim', dreb: 'run' } },
-  { k: 'seven', t: '7 seconds', d: 'Shoot early, threes, run, switch everything.', set: { of: 'shooters', tempo: 'will', oreb: 'limit', dreb: 'run', cover: 'switch' } },
+  { k: 'seven', t: '7 seconds', d: 'Shoot early, threes, run, switch everything.', set: { of: 'shooters', tempo: 'will', oreb: 'limit', dreb: 'run', cover: 'switch', shots: 'rim3' } },
+  { k: 'analytics', t: 'Analytics', d: 'Rim, threes and free throws – no long twos.', set: { of: 'shooters', shots: 'rim3', contact: 'draw', tempo: 'push', oreb: 'limit' } },
+  { k: 'hell', t: 'Forty minutes of hell', d: 'Press the whole game, gamble, run.', set: { tempo: 'will', aggr: 'press', fcp: 'always', dreb: 'run', oreb: 'crash' } },
+  { k: 'mid90s', t: '90s half court', d: 'Slow, post and mid-range, physical, clock-stopping fouls.', set: { of: 'post', tempo: 'patient', shots: 'mid', aggr: 'phys', df: 'paint', foul: 'early' } },
   { k: 'triangle', t: 'Triangle', d: 'Patient ball movement.', set: { of: 'ball', tempo: 'patient' } },
   { k: 'postc', t: 'Post centric', d: 'Through the bigs.', set: { of: 'post', oreb: 'crash' } },
   { k: 'perim', t: 'Perimeter centric', d: 'Pick and roll and the guards.', set: { of: 'pnr', tempo: 'push' } },
-  { k: 'star', t: 'Star system', d: 'The ball goes to your best player.', set: { of: 'star' } },
+  { k: 'star', t: 'Star system', d: 'The ball goes to your best player.', set: { of: 'star', clutch: 'star' } },
   { k: 'defense', t: 'Defense first', d: 'Slow, physical, protect the rim, double the star.', set: { tempo: 'patient', df: 'paint', aggr: 'phys', dreb: 'crash', dbl: 'always' } },
 ];
 /** The engine's numbers from the coach's choices. */

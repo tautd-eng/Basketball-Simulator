@@ -179,6 +179,12 @@ export interface Tactics { pace: number; three: number; crash: number; press: nu
   dreb?: number;    // -1 run in transition (leak out after a miss) … 1 everybody crashes the defensive glass
   cover?: 'drop' | 'switch' | 'blitz';  // pick-and-roll coverage (undefined: the coach mixes it)
   dbl?: number;     // -1 never double the star … 1 double him whenever he has it
+  mid?: number;     // shot selection: -1 rim and threes only (analytics) … 1 the mid-range game
+  clutch?: number;  // late-game go-to: -1 share it (the open man) … 1 the star takes it
+  hot?: number;     // 1 ride the hot hand: whoever is scoring tonight gets the ball
+  draw?: number;    // -1 avoid contact (fewer free throws, fewer charges) … 1 draw fouls (more trips, more offensive fouls)
+  fcp?: number;     // full-court press: -1 never … 0.5 after scores … 1 the whole game (turnovers, a faster game, tired legs)
+  foulLate?: number; // fouling when behind late: -1 never … 1 early (from 1:30, down up to 12)
 }
 interface Side { tid: string; gps: GP[]; on: GP[]; pts: number; q: number[]; home: boolean; paceZ: number; tac: Tactics; minutes?: Record<string, number>; depth?: number; starters?: string[]; mm?: Record<string, string>; caps?: Record<string, number>; boost?: string[]; chem?: Record<string, number> }
 
@@ -529,10 +535,11 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     for (const g of s.on) g.st.pm += pts;
     for (const g of other(s).on) { g.st.pm -= pts; g.st.opp += pts; }
   };
+  let pressSide: Side | null = null;   // the side pressing full court on this trip: it burns more energy
   const tick = (dt: number) => {
     for (const s of [H, A]) for (const g of s.gps) {
       if (g.on) {
-        g.st.min += dt / 60; g.e = Math.max(0, g.e - dt * C.drain * g.endurMul);
+        g.st.min += dt / 60; g.e = Math.max(0, g.e - dt * C.drain * g.endurMul * (s === pressSide ? 1.35 : 1));
         if (g.injAt !== undefined && !g.hurt && g.st.min >= g.injAt) {
           g.hurt = true;
           ev('inj', s, `${short(g.p.name)} is hurt and leaves the game`);
@@ -578,7 +585,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
    * keep their real shooting – the location just decides which particular shots go in.
    */
   type Zone = { k: 'rim' | 'mid' | 'corner' | 'deep' | 'arc' | 'putback'; mix: [number, number][]; adj: number };
-  const zoneOf = (three: boolean, actor: GP, fb: boolean, afterOrb: boolean): Zone => {
+  const zoneOf = (three: boolean, actor: GP, fb: boolean, afterOrb: boolean, mid = 0): Zone => {
     const big = actor.posNum >= 4, season = seasonOf;
     if (three) {
       const cP = (actor.posNum <= 1.5 ? 0.14 : big ? 0.3 : 0.38) * (season < 1995 ? 0.6 : season < 2010 ? 0.85 : 1.05);
@@ -593,7 +600,10 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     // (before the analytics era more of them were long twos: a smaller rim share for the same twos)
     const r = fb ? 0.82 : big ? (season >= 2015 ? 0.46 : 0.32) : season >= 2015 ? 0.34 : season >= 2005 ? 0.24 : 0.2;
     const mix: [number, number][] = [[r, C.zoneGap / 2], [1 - r, -C.zoneGap / 2]];
-    return cr.chance(r) ? { k: 'rim', mix, adj: C.zoneGap / 2 } : { k: 'mid', mix, adj: -C.zoneGap / 2 };
+    // (a coach's shot selection moves twos from the mid-range to the rim or back: his own mix stays the reference, so
+    // more rim shots really are better shots – and a mid-range team gets a little rhythm on its jumpers)
+    const rr = fb || !mid ? r : Math.max(0.05, Math.min(0.9, r - 0.1 * mid));
+    return cr.chance(rr) ? { k: 'rim', mix, adj: C.zoneGap / 2 } : { k: 'mid', mix, adj: -C.zoneGap / 2 + (mid > 0 ? 0.08 * mid : 0) };
   };
   /** make probability from this zone, keeping the player's average over his zone mix at p */
   const zoneP = (p: number, z: Zone) => {
@@ -750,6 +760,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
         else defCall = dec.def ?? 'normal';
       }
       aiCalls(off, def, period, rem);
+      pressSide = defCall === 'pressure' ? def : null;
       // transition: a steal or a long rebound starts a break before the defence is set
       const pushes = offCall === 'quick' || offCall === 'two4one' ? 1.5 : offCall === 'milk' || offCall === 'hold' ? 0 : 1;
       // a team that crashes the offensive glass gives up more breaks after its misses
@@ -870,7 +881,14 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       else if (offCall === 'auto' && rem > 29 && rem < 40) offCall = 'two4one';
       else if (offCall === 'auto' && rem <= 26 && rem > 3) offCall = 'hold';
     }
-    if ((def !== user || defAuto) && late && period >= 4) {
+    const fl = def.tac.foulLate ?? 0;
+    if ((def !== user || defAuto) && late && period >= 4 && fl > 0 && lead >= 4 && lead <= 12 && rem < 95 && rem > (lead >= 9 ? 14 : 6)) defCall = 'foul';   // fouls early: the clock stops from 1:30, even down four possessions
+    else if ((def !== user || defAuto) && late && period >= 4 && fl < 0) {
+      // never fouls on purpose: only the press in the last minutes (and down one or two with the shot clock off, the clock)
+      if (lead >= 1 && lead <= 2 && rem <= 12 && rem > 1.5) defCall = 'foul';
+      else if (lead >= 5 && lead <= 14 && rem < 180 && rem > 45 && (ended === 'make' || stopped) && cr.chance(0.55)) defCall = 'pressure';
+    }
+    else if ((def !== user || defAuto) && late && period >= 4) {
       // trailing late: foul to stop the clock and send a poor shooter to the line
       // (down one or two with the shot clock off: foul at once and hope for misses; down three, foul only before a tying three can be set up)
       if (((lead >= 4 && lead <= 10 && rem < 60) || (lead >= 1 && lead <= 10 && rem <= 24) || (lead === 3 && rem < 40 && rem > 12)) && rem > (lead >= 7 ? 9 : lead >= 4 ? 4 : 1.5)) defCall = 'foul';   // no point once there is no time left to come back   // with the shot clock off they would just run it out: foul
@@ -879,6 +897,10 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       // down two to four possessions in the last three minutes: press full court after scores
       else if (lead >= 5 && lead <= 14 && rem < 180 && rem > 45 && (ended === 'make' || stopped) && cr.chance(0.55)) defCall = 'pressure';
     }
+    // a pressing team picks up full court after its scores (or after every dead ball, when it presses all game)
+    const fcp = def.tac.fcp ?? 0;
+    if (defCall === 'normal' && (def !== user || defAuto || !clutch) && fcp > 0 && (ended === 'make' || stopped || (fcp >= 1 && ended === 'dead')) && rng.chance(fcp >= 1 ? 0.8 : 0.5)) defCall = 'pressure';
+    if (fcp < 0 && defCall === 'pressure' && (def !== user || defAuto)) defCall = 'normal';
     // the defence's scheme on this trip (what the viewer sees, and a nudge toward threes against a zone)
     const id = dIdent(def.tid);
     const zt = def.tac.zone ?? 0, zRate = season < 2002 ? 0 : zt < 0 ? id.zone * (1 + zt) : id.zone + zt * (0.4 - id.zone);
@@ -951,7 +973,9 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     // winning time: the ball goes to the stars (a close game in the last five minutes, overtime) – the role players
     // spot up and the go-to men take the shots
     const winTime = (curPeriod >= 4 && curRem < 300 && Math.abs(off.pts - def.pts) <= 10) || curPeriod > 4;
-    let actor = on[rng.weighted(on.map(g => Math.pow(g.usg / 0.2, C.usgExp + 0.6 * fo + (winTime ? 1.7 : 0)) * postW(g) * pnrW(g) * (0.6 + 0.4 * g.e) * Math.exp(edge(g)) * (offCall === 'three' ? Math.max(0.03, g.tpr) ** 1.5 * 6 : 1)))];
+    const avgPts = on.reduce((a, g) => a + g.st.pts, 0) / 5;
+    const hotW = (g: GP) => ((OT.hot ?? 0) > 0 && curPeriod >= 2 ? Math.exp(Math.max(-0.6, Math.min(0.9, 0.045 * (g.st.pts - avgPts)))) : 1);
+    let actor = on[rng.weighted(on.map(g => Math.pow(g.usg / 0.2, C.usgExp + 0.6 * fo + (winTime ? 1.7 * (1 + 0.55 * (OT.clutch ?? 0)) : 0)) * hotW(g) * postW(g) * pnrW(g) * (0.6 + 0.4 * g.e) * Math.exp(edge(g)) * (offCall === 'three' ? Math.max(0.03, g.tpr) ** 1.5 * 6 : 1)))];
     // doubling their star: the ball either stays with him in traffic (turnovers) or goes out to an open shooter
     const star = on.reduce((a, g) => (g.usg > a.usg ? g : a), on[0]);
     let kick = false, dblTov = 0;
@@ -1003,7 +1027,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
 
     // turnover
     // ball pressure: his own defender's hands count as much as the team's
-    const pTov = sigm(logit(actor.tov) + C.tov + E.tov + C.stlDef * (C.mmDef * md.stlZ + (1 - C.mmDef) * stlZ) + 0.8 * fat - 0.5 * homeAdv - 0.3 * usgShift + (defCall === 'pressure' ? 0.35 : 0) + 0.12 * def.tac.press + 0.08 * Math.max(0, -(off.tac.focus ?? 0)) + 0.05 * (off.tac.pnr ?? 0) + (def.tac.cover === 'blitz' ? 0.12 : 0) + dblTov + (offCall === 'milk' ? 0.1 : 0) + (lc ? 0.15 : 0) - C.fitHd * (fHd - F0.hd) - eT + ATHX.tov * mismatch(aN(md), aN(actor)) + ATHX.tovN);
+    const pTov = sigm(logit(actor.tov) + C.tov + E.tov + C.stlDef * (C.mmDef * md.stlZ + (1 - C.mmDef) * stlZ) + 0.8 * fat - 0.5 * homeAdv - 0.3 * usgShift + (defCall === 'pressure' ? 0.35 : 0) + 0.12 * def.tac.press + 0.05 * -(OT.mid ?? 0) + 0.06 * (OT.draw ?? 0) + 0.08 * Math.max(0, -(off.tac.focus ?? 0)) + 0.05 * (off.tac.pnr ?? 0) + (def.tac.cover === 'blitz' ? 0.12 : 0) + dblTov + (offCall === 'milk' ? 0.1 : 0) + (lc ? 0.15 : 0) - C.fitHd * (fHd - F0.hd) - eT + ATHX.tov * mismatch(aN(md), aN(actor)) + ATHX.tovN);
     if (rng.chance(pTov)) {
       inc(actor, 'tov');
       const sumStl = dOn.reduce((a, g) => a + g.stl, 0);
@@ -1028,14 +1052,14 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     // free-throw trip without a field-goal attempt (shooting foul / bonus)
     const defPf = dOn.reduce((a, g) => a + g.pf, 0) / 5;
     const r = Math.max(0, actor.drw - C.andOne * 0.5);
-    const qTrip = Math.min(0.45, (r / (2 + r)) * C.foulTrip * E.ftr * Math.sqrt(defPf / leaguePf) * (offCall === 'inside' ? 1.35 : 1) * (fb ? 1.2 : 1) * (1 + 0.25 * def.tac.press + 0.32 * (def.tac.phys ?? 0)) * (1 + 0.07 * (off.tac.post ?? 0)) * Math.exp(ATHX.drw * mismatch(aN(actor), aN(md)) + ATHX.drwN) * (1 + STAX.foul * legs(md)));
+    const qTrip = Math.min(0.45, (r / (2 + r)) * C.foulTrip * E.ftr * Math.sqrt(defPf / leaguePf) * (offCall === 'inside' ? 1.35 : 1) * (fb ? 1.2 : 1) * (1 + 0.25 * def.tac.press + 0.32 * (def.tac.phys ?? 0)) * (1 + 0.07 * (off.tac.post ?? 0)) * (1 + 0.16 * (off.tac.draw ?? 0) + 0.06 * -(off.tac.mid ?? 0)) * Math.exp(ATHX.drw * mismatch(aN(actor), aN(md)) + ATHX.drwN) * (1 + STAX.foul * legs(md)));
     if (rng.chance(qTrip)) {
       foulOn(def);
       return ftTrip(off, def, actor, 2);
     }
     // field-goal attempt
     const sch = (def.tac.scheme ?? 0) * (seasonOf < 2002 ? 0.3 : 1), mov = Math.max(0, -(off.tac.focus ?? 0));
-    let tprAdj = sigm(logit(Math.min(0.97, Math.max(0.003, actor.tpr))) + C.tpa + E.tpa + 0.45 * off.tac.three - 0.35 * sch
+    let tprAdj = sigm(logit(Math.min(0.97, Math.max(0.003, actor.tpr))) + C.tpa + E.tpa + 0.45 * off.tac.three - 0.22 * (OT.mid ?? 0) - 0.35 * sch
       - 0.35 * (OT.post ?? 0) * (actor.posNum >= 4 ? 1 : 0) + (DT.cover === 'drop' && actor.posNum <= 2.5 ? 0.25 : 0) + (DT.cover === 'blitz' ? 0.2 : 0) + (kick ? 0.8 : 0));
     // down three late there is no point in a two: everybody hunts a three, also after an offensive rebound
     if (offCall === 'three') tprAdj = Math.max(tprAdj, def.pts - off.pts === 3 ? 0.97 : 0.88);
@@ -1045,7 +1069,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const three = rng.chance(offCall === 'three' ? tprAdj : afterOrb ? (actor === orbBy ? 0.05 : tprAdj * C.putback3) : tprAdj);
     // defence on the shot: his own defender matters most, help defence (team) the rest; size inside.
     // Jumpers meet perimeter defence; shots at the rim meet the best rim protector on the floor.
-    const zone = zoneOf(three, actor, fb, afterOrb);
+    const zone = zoneOf(three, actor, fb, afterOrb, OT.mid ?? 0);
     const look = openOf(three, zone, fb, kick);
     let defOn = C.mmDef * md.def + (1 - C.mmDef) * defZ;
     if (C.split) {
