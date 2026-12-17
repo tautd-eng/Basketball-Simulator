@@ -185,6 +185,10 @@ export interface Tactics { pace: number; three: number; crash: number; press: nu
   draw?: number;    // -1 avoid contact (fewer free throws, fewer charges) … 1 draw fouls (more trips, more offensive fouls)
   fcp?: number;     // full-court press: -1 never … 0.5 after scores … 1 the whole game (turnovers, a faster game, tired legs)
   foulLate?: number; // fouling when behind late: -1 never … 1 early (from 1:30, down up to 12)
+  hunt?: number;    // mismatches: -1 run the offence whoever guards whom … 1 hunt the weak defender every trip
+  fsit?: number;    // foul trouble: -1 let them play (sit only at five) … 1 sit early
+  garb?: number;    // blowouts: -1 starters stay on … 1 empty the bench early
+  load?: number;    // starters' minutes: -1 load management … 1 ride the starters
 }
 interface Side { tid: string; gps: GP[]; on: GP[]; pts: number; q: number[]; home: boolean; paceZ: number; tac: Tactics; minutes?: Record<string, number>; depth?: number; starters?: string[]; mm?: Record<string, string>; caps?: Record<string, number>; boost?: string[]; chem?: Record<string, number> }
 
@@ -274,7 +278,20 @@ export function homeKOf(season: number) {
 }
 function planMinutes(side: Side, po = false) {
   planMinutes0(side, po);
+  loadRule(side, po);
   starRule(side, po);
+}
+/** The coach's leaning on his starters' minutes (only when the minutes are not typed in): rest them or ride them. */
+function loadRule(side: Side, po: boolean) {
+  const L = side.tac?.load ?? 0;
+  if (!L || side.minutes) return;
+  const top = [...side.gps].sort((a, b) => b.target - a.target).slice(0, 5);
+  const cap = (po ? C.poMax : maxMinOf(planSeason)) + (L > 0 ? 2.5 : 0);
+  let moved = 0;
+  for (const g of top) { const t = Math.max(18, Math.min(cap, g.target * (1 + 0.08 * L))); moved += t - g.target; g.target = t; }
+  const rest = side.gps.filter(g => !top.includes(g) && g.target > 0);
+  const tot = rest.reduce((a, g) => a + g.target, 0);
+  if (tot > 0) for (const g of rest) g.target = Math.max(0, g.target - moved * g.target / tot);
 }
 
 /** League rule, whatever the plan (or the minutes typed in): a team's three best players play at least 24 minutes. */
@@ -390,10 +407,13 @@ function spread(w: number[], total: number, maxMin: number | number[] = C.maxMin
 
 function chooseLineup(side: Side, period: number, rem: number, margin: number, start: boolean, elapsed: number) {
   const avail = side.gps.filter(g => g.fouls < 6 && !g.hurt);
-  const garbage = period >= 4 && ((rem < 330 && Math.abs(margin) >= 20) || (rem < 540 && Math.abs(margin) >= 28));
+  const gb = side.tac?.garb ?? 0, fs = side.tac?.fsit ?? 0;
+  const garbage = gb < 0 ? period >= 4 && rem < 120 && Math.abs(margin) >= 30
+    : gb > 0 ? (period >= 4 && ((rem < 540 && Math.abs(margin) >= 16) || (rem < 690 && Math.abs(margin) >= 22))) || (period === 3 && rem < 120 && Math.abs(margin) >= 30)
+    : period >= 4 && ((rem < 330 && Math.abs(margin) >= 20) || (rem < 540 && Math.abs(margin) >= 28));
   // the closing lineup: the best players finish any game that is still in doubt
   const crunch = (period >= 4 && ((rem < 300 && Math.abs(margin) <= 12) || (rem < 150 && Math.abs(margin) <= 16))) || period > 4;
-  const allowed = period === 1 ? 2 : period === 2 ? 3 : period === 3 ? 4 : 5;
+  const allowed = fs < 0 ? 5 : (period === 1 ? 2 : period === 2 ? 3 : period === 3 ? 4 : 5) - (fs > 0 && period < 4 ? 1 : 0);
   const look = elapsed + 150;
   const score = (g: GP) => {
     let s: number;
@@ -966,7 +986,8 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       return slot(g);
     };
     // the offence looks for the weak spot: a soft or much smaller defender draws more shots
-    const edge = (g: GP) => { const d = guard(g); return C.mmUsg * (defZ - d.def) + C.mmSize * Math.max(-6, Math.min(6, g.p.ht - d.p.ht)) * (g.posNum >= 3.5 ? 1 : 0.4); };
+    const huntK = 1 + ((off.tac.hunt ?? 0) > 0 ? 1.2 : 0.7) * (off.tac.hunt ?? 0);
+    const edge = (g: GP) => { const d = guard(g); return huntK * (C.mmUsg * (defZ - d.def) + C.mmSize * Math.max(-6, Math.min(6, g.p.ht - d.p.ht)) * (g.posNum >= 3.5 ? 1 : 0.4)); };
     const fo = off.tac.focus ?? 0, OT = off.tac, DT = def.tac;
     const postW = (g: GP) => 1 + 0.7 * (OT.post ?? 0) * (g.posNum >= 4 ? 1 : -0.15);
     const pnrW = (g: GP) => 1 + 0.4 * (OT.pnr ?? 0) * (g.posNum <= 2 || g.posNum >= 4.5 ? 1 : -0.3);
@@ -1027,7 +1048,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
 
     // turnover
     // ball pressure: his own defender's hands count as much as the team's
-    const pTov = sigm(logit(actor.tov) + C.tov + E.tov + C.stlDef * (C.mmDef * md.stlZ + (1 - C.mmDef) * stlZ) + 0.8 * fat - 0.5 * homeAdv - 0.3 * usgShift + (defCall === 'pressure' ? 0.35 : 0) + 0.12 * def.tac.press + 0.05 * -(OT.mid ?? 0) + 0.06 * (OT.draw ?? 0) + 0.08 * Math.max(0, -(off.tac.focus ?? 0)) + 0.05 * (off.tac.pnr ?? 0) + (def.tac.cover === 'blitz' ? 0.12 : 0) + dblTov + (offCall === 'milk' ? 0.1 : 0) + (lc ? 0.15 : 0) - C.fitHd * (fHd - F0.hd) - eT + ATHX.tov * mismatch(aN(md), aN(actor)) + ATHX.tovN);
+    const pTov = sigm(logit(actor.tov) + C.tov + E.tov + C.stlDef * (C.mmDef * md.stlZ + (1 - C.mmDef) * stlZ) + 0.8 * fat - 0.5 * homeAdv - 0.3 * usgShift + (defCall === 'pressure' ? 0.35 : 0) + 0.12 * def.tac.press + 0.05 * -(OT.mid ?? 0) + 0.06 * (OT.draw ?? 0) + 0.03 * Math.max(0, OT.hunt ?? 0) + 0.08 * Math.max(0, -(off.tac.focus ?? 0)) + 0.05 * (off.tac.pnr ?? 0) + (def.tac.cover === 'blitz' ? 0.12 : 0) + dblTov + (offCall === 'milk' ? 0.1 : 0) + (lc ? 0.15 : 0) - C.fitHd * (fHd - F0.hd) - eT + ATHX.tov * mismatch(aN(md), aN(actor)) + ATHX.tovN);
     if (rng.chance(pTov)) {
       inc(actor, 'tov');
       const sumStl = dOn.reduce((a, g) => a + g.stl, 0);

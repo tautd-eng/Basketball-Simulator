@@ -166,7 +166,7 @@ function TacticsPanel({ lg, onChange }: any) {
   const pick = (k: string, v: string) => { ch[k] = v; ch.system = ''; apply(); };
   const system = (s: any) => { for (const g of GROUPS) ch[g.k] = s.set[g.k] ?? defaultChoice(g); ch.system = s.k; apply(); };
   const groups = GROUPS.filter(g => !g.from || lg.season >= g.from);
-  const block = (side: 'o' | 'd') => groups.filter(g => g.side === side).map(g => {
+  const block = (side: 'o' | 'd' | 'g') => groups.filter(g => g.side === side).map(g => {
     const cur = ch[g.k] ?? defaultChoice(g);
     const o = g.opts.find(x => x.k === cur);
     return (
@@ -188,6 +188,7 @@ function TacticsPanel({ lg, onChange }: any) {
         <div className="panel"><h2>Offense</h2><div className="tac-list">{block('o')}</div></div>
         <div className="panel"><h2>Defense</h2><div className="tac-list">{block('d')}</div></div>
       </div>
+      <div className="panel"><h2>Game management</h2><div className="tac-list tac-grid">{block('g')}</div></div>
     </div>
   );
 }

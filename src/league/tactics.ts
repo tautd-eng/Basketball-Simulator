@@ -1,7 +1,7 @@
 // Team tactics as a coach sets them (NBA 2K-style points of emphasis) and the engine's numbers they turn into.
 // tactics as a coach sets them (NBA 2K-style points of emphasis), turned into the engine's numbers
 type Opt = { k: string; t: string; v: Record<string, any>; d?: string };
-export const GROUPS: { k: string; t: string; side: 'o' | 'd'; d: string; opts: Opt[]; from?: number }[] = [
+export const GROUPS: { k: string; t: string; side: 'o' | 'd' | 'g'; d: string; opts: Opt[]; from?: number }[] = [
   { k: 'of', t: 'Offensive focus', side: 'o', d: 'Who takes the shots and from where.', opts: [
     { k: 'neutral', t: 'Neutral', v: {} },
     { k: 'star', t: 'Play through star', v: { focus: 1 }, d: 'Your best scorers take more of the shots.' },
@@ -29,6 +29,11 @@ export const GROUPS: { k: string; t: string; side: 'o' | 'd'; d: string; opts: O
     { k: 'auto', t: 'Auto', v: {} },
     { k: 'star', t: 'Star takes it', v: { clutch: 1 }, d: 'Your best scorer gets it every time – they know it is coming.' },
     { k: 'hot', t: 'Hot hand', v: { hot: 1 }, d: 'Whoever is scoring tonight gets more shots (from the second quarter on).' },
+  ] },
+  { k: 'hunt', t: 'Mismatches', side: 'o', d: 'Going at the weakest defender.', opts: [
+    { k: 'ignore', t: 'Run the offense', v: { hunt: -1 }, d: 'The plays decide who shoots, not who guards him.' },
+    { k: 'auto', t: 'Auto', v: {} },
+    { k: 'hunt', t: 'Hunt mismatches', v: { hunt: 1 }, d: 'Find the weak or small defender every trip – the ball sticks a little, a few more turnovers.' },
   ] },
   { k: 'oreb', t: 'Offensive rebounding', side: 'o', d: 'After your misses: go for the board or get back.', opts: [
     { k: 'limit', t: 'Limit transition', v: { crash: -1 }, d: 'Fewer second chances, fewer breaks against you.' },
@@ -76,6 +81,21 @@ export const GROUPS: { k: string; t: string; side: 'o' | 'd'; d: string; opts: O
   { k: 'zone', t: 'Zone defense', side: 'd', d: 'Zone instead of man-to-man (legal from 2001–02).', from: 2002, opts: [
     { k: 'never', t: 'Never', v: { zone: -1 } }, { k: 'auto', t: 'Auto', v: {} }, { k: 'often', t: 'Often', v: { zone: 1 } },
   ] },
+  { k: 'load', t: 'Starters\' minutes', side: 'g', d: 'How long your best players stay on (when the coach sets the minutes).', opts: [
+    { k: 'rest', t: 'Load management', v: { load: -1 }, d: 'Fewer minutes for the starters: fresher legs, fewer injuries – a weaker team on the floor.' },
+    { k: 'auto', t: 'Auto', v: {} },
+    { k: 'ride', t: 'Ride the starters', v: { load: 1 }, d: 'More minutes for the best players – tired legs late in games and more wear.' },
+  ] },
+  { k: 'fsit', t: 'Foul trouble', side: 'g', d: 'When a player with fouls sits.', opts: [
+    { k: 'play', t: 'Let them play', v: { fsit: -1 }, d: 'Nobody sits for fouls before his fifth – the best stay on, some foul out.' },
+    { k: 'auto', t: 'Auto', v: {}, d: 'Two in the first quarter, three in the half, four in the third, five in the fourth.' },
+    { k: 'sit', t: 'Sit early', v: { fsit: 1 }, d: 'One foul sooner – nobody fouls out, the stars miss more minutes.' },
+  ] },
+  { k: 'garb', t: 'Blowouts', side: 'g', d: 'When the game is decided.', opts: [
+    { k: 'never', t: 'Starters stay on', v: { garb: -1 }, d: 'Only a 30-point game in the last two minutes empties the bench.' },
+    { k: 'auto', t: 'Auto', v: {} },
+    { k: 'early', t: 'Empty the bench early', v: { garb: 1 }, d: 'Rest the starters from a 16-point lead in the fourth – minutes for the young, risk of a comeback.' },
+  ] },
 ];
 export const SYSTEMS: { k: string; t: string; d: string; set: Record<string, string> }[] = [
   { k: 'balanced', t: 'Balanced', d: 'Nothing forced.', set: {} },
@@ -89,6 +109,7 @@ export const SYSTEMS: { k: string; t: string; d: string; set: Record<string, str
   { k: 'postc', t: 'Post centric', d: 'Through the bigs.', set: { of: 'post', oreb: 'crash' } },
   { k: 'perim', t: 'Perimeter centric', d: 'Pick and roll and the guards.', set: { of: 'pnr', tempo: 'push' } },
   { k: 'star', t: 'Star system', d: 'The ball goes to your best player.', set: { of: 'star', clutch: 'star' } },
+  { k: 'helio', t: 'Heliocentric', d: 'One star runs everything: he hunts the weak defender, takes the last shot and plays big minutes.', set: { of: 'star', hunt: 'hunt', clutch: 'star', load: 'ride', fsit: 'play' } },
   { k: 'defense', t: 'Defense first', d: 'Slow, physical, protect the rim, double the star.', set: { tempo: 'patient', df: 'paint', aggr: 'phys', dreb: 'crash', dbl: 'always' } },
 ];
 /** The engine's numbers from the coach's choices. */
@@ -98,4 +119,3 @@ export function tacFrom(ch: Record<string, string>) {
   return t;
 }
 export const defaultChoice = (g: typeof GROUPS[number]) => (g.opts.find(o => !Object.keys(o.v).length) ?? g.opts[0]).k;
-

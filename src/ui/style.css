@@ -1491,3 +1491,4 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .fa-mine { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.08); font-size: 13px; }
 .fa-teams td { font-size: 12.5px; vertical-align: top; }
 .fa-offers { max-width: 560px; }
+.tac-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 24px; }
