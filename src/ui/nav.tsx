@@ -3,7 +3,7 @@
 // logs, notes) with player and team names turned into links.
 import { Fragment, useEffect, useState } from 'react';
 
-export const nav: { lg: any; player: (pid: string) => void; team: (tid: string) => void; remember?: () => void } = { lg: null, player: () => {}, team: () => {} };
+export const nav: { lg: any; player: (pid: string) => void; team: (tid: string) => void; remember?: () => void; go?: (tab: string) => void } = { lg: null, player: () => {}, team: () => {} };
 try { (globalThis as any).__nav = nav; } catch { /* */ }
 
 // ---- sub-sections (a team's tab, a ranking, a history page …) are part of where you are: Back returns to them
@@ -14,6 +14,8 @@ export function restoreSubs(saved: Record<string, any>) {
   subs = { ...saved };
   for (const [k, ls] of subListeners) for (const f of ls) f(subs[k]);
 }
+/** Set a sub-section from outside (e.g. open History on its Free agency tab). */
+export function setSub(key: string, v: any) { subs[key] = v; for (const f of subListeners.get(key) ?? []) f(v); }
 /** useState that Back remembers: changing it is a step you can go back from. */
 export function useNavState<T>(key: string, initial: T): [T, (v: T) => void] {
   const [v, setV] = useState<T>(() => (key in subs ? subs[key] : initial));

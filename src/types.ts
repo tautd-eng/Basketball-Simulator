@@ -216,8 +216,8 @@ export interface League {
   version: number;
   /** a game the user stopped watching part-way: offered on the main screen to pick up from that moment */
   watching?: { home: string; away: string; res: any; pbp: any[]; t: number; before?: string; at: number; pending?: boolean };
-  /** free-agency moves of past summers, by season: [pid, kind, to tid, from tid, salary, last season, OVR (shown), age] */
-  faHist?: Record<number, [string, string, string, string, number, number, number, number][]>;
+  /** free-agency moves of past summers, by season: [pid, kind, to tid, from tid, salary, last season, OVR (shown), age, why, offers] */
+  faHist?: Record<number, [string, string, string, string, number, number, number, number, string?, [string, number, number][]?][]>;   // + why he signed there, the offers he had [tid, salary, years]
   seed: number;
   rng: [number, number, number, number];
   destiny: number;

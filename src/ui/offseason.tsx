@@ -9,7 +9,7 @@ import { POS_FILTER, natural, posLabel, posOk } from './positions';
 import { fmtAttr, defCols, grouped } from './grades';
 import { PickBoard, OnClock, useBoards, BoardsToggle, PickTicker } from './pickboard';
 import { htStr, htCol, htDiff } from './units';
-import { Linkify, PL, TL, nav } from './nav';
+import { Linkify, PL, TL, nav, setSub } from './nav';
 import { MyBoard, BoardToggle, boardOf } from './myboard';
 import { run } from '../league/commands';
 import { waveUnseen } from '../api';
@@ -25,6 +25,7 @@ import {
   initDraft, draftOnClock, draftAdvance, draftPick, draftSuggest, finishDraft,
   enterFreeAgency, faStage, startSeason, faOffer, faDemand, offersOn, withdrawOffer, faRenounce, faRelease, faDecide, faMatch, prevTeam, faOffersFor, faBudget, myOffers, capCheck,
 } from '../league/offseason';
+import { faReason } from '../league/fareason';
 import { DecisionsBoard } from './offsteps';
 import { isHuman, handTo, canRun, humans } from '../league/humans';
 import { OthersWaiting } from './humans';
@@ -380,6 +381,7 @@ export function FAHub({ lg, onChange, openPlayer, openTeam, goFA }: any) {
               ? <button className="primary host-only" onClick={() => guardMove(lg, () => act(() => faStage(lg)))}>{fa.stage === 0 ? 'Confirm decisions →' : `Finish wave ${fa.stage} →`}</button>
               : <button className="primary host-only" onClick={() => guardMove(lg, () => act(() => startSeason(lg)))}>To the season preview →</button>}
             <button onClick={goFA}>All free agents</button>
+            {fa.stage >= 1 && <button onClick={() => { setSub('history.tab', 'fa'); nav.go?.('history'); }} title="Every signing so far, with the offers and why he chose that team">Results &amp; reasons</button>}
           </div>
           {u && fa.stage <= 3 && !lg.online && humans(lg).length > 1 && (() => {
             const done = fa.doneTeams ?? [];
@@ -528,7 +530,7 @@ function WaveSummary({ lg, w, openPlayer, onNext }: any) {
   const mine = moves.filter((x: any) => x.tid === u && x.pid && lg.players[x.pid]);
   const K: any = { sign: 'signed', resign: 're-signed', match: 'matched the offer sheet', sheet: 'offer sheet', release: 'released', leave: 'left', option: 'option', qo: 'qualifying offer' };
   const moveLine = (x: any, i: number) => { const p = lg.players[x.pid];
-    return <li key={i} className={x.tid === u ? 'mine' : ''}><span className="yr">{x.tid && lg.teams[x.tid] ? <TL tid={x.tid} abbr /> : ''}</span><span>{nm(p)} {info(p)} · {K[x.kind] ?? x.kind}{x.sal ? ` · ${deal(x.sal, x.exp)}` : ''}{x.from && x.from !== x.tid && lg.teams[x.from] ? <span className="dim"> · from {lg.teams[x.from].abbr}</span> : null}</span></li>; };
+    return <li key={i} className={x.tid === u ? 'mine' : ''}><span className="yr">{x.tid && lg.teams[x.tid] ? <TL tid={x.tid} abbr /> : ''}</span><span>{nm(p)} {info(p)} · {K[x.kind] ?? x.kind}{x.sal ? ` · ${deal(x.sal, x.exp)}` : ''}{x.from && x.from !== x.tid && lg.teams[x.from] ? <span className="dim"> · from {lg.teams[x.from].abbr}</span> : null}{['sign', 'resign', 'match', 'sheet'].includes(x.kind) ? (() => { let w = ''; try { w = faReason(lg, x); } catch { /* */ } return w ? <div className="fa-why dim">{w}</div> : null; })() : null}</span></li>; };
   const left = Object.values(lg.players).filter((p: any) => isFreeAgent(lg, p)).sort((a: any, b: any) => ovrOf(b.z, b.id) - ovrOf(a.z, a.id)).slice(0, 12);
   const next = w < 3 ? `Continue to wave ${w + 1} →` : 'Continue →';
   return (

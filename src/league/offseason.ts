@@ -22,6 +22,8 @@ import { resetFatigue } from './fatigue';
 import { carryInjuries } from './injuries';
 import { rookieContract, vetContract, rfaEligible, qoAmount, worthKeeping, optsOut, lockTrade } from './contracts';
 import { discount, offerUtility, lengthPrice, preferredYears, reasons } from './prefs';
+import { faReason } from './fareason';
+export { faReason };
 import { pickOwner, ensurePicks, aiTradeRound, isFreeAgent, complyHardCap, aiDraftTrade, aiDraftOffers, boardScore, settlePickRights, clearRoom, worthTo } from '../ai/trades';
 import { keeps, refreshPlans } from '../ai/plan';
 import { askingSalary, contractYears, payroll, playerValue, peakBpm, MIN_SAL, zClamp, projectBpm, maxSalary, hardCap, vetMin, deadPay, releaseDead, maxPlayer } from '../ai/value';
@@ -479,7 +481,6 @@ const FLOOR = 0.9;
  */
 export function enterFreeAgency(lg: League) {
   lg.offers = []; // last season's open offers are off the table
-  lg.bidLog = {};
   offDevelop(lg); // (retirements and development, if the offseason steps were skipped)
   if (lg.draftDay && !lg.draftDay.done) { draftAdvance(lg, 'all'); finishDraft(lg); }
   const rng = rngOf(lg);
@@ -515,6 +516,7 @@ export function enterFreeAgency(lg: League) {
   lg.phase = 'freeagency';
   refreshPlans(lg); // the summer plan counts the team's own free agents it holds the rights to
   archiveFa(lg, N - 1);
+  lg.bidLog = {};   // (after the archive: it keeps last summer's offers and reasons)
   lg.fa = { stage: 0, pending, mle: [], log: optLog, decisions, sheets: [] };
   ensurePicks(lg);
   checkRosters(lg);
@@ -542,7 +544,9 @@ function archiveFa(lg: League, S: number) {
     if (!x.pid || !x.tid || !KEEP.has(x.kind) || (x.kind === 'sheet' && x.desc?.includes('awaiting'))) continue;
     const p = lg.players[x.pid]; if (!p) continue;
     const o = p.ovrHist.find(h => h[0] === S) ?? p.ovrHist[p.ovrHist.length - 1];
-    rows.push([x.pid, x.kind, x.tid, x.from ?? '', Math.round((x.sal ?? 0) * 1000) / 1000, x.exp ?? S, o ? shownFromRaw(o[1]) : 0, ageIn(p, S)]);
+    const b = lg.bidLog?.[x.pid]?.s === S ? lg.bidLog[x.pid].bids : [];
+    rows.push([x.pid, x.kind, x.tid, x.from ?? '', Math.round((x.sal ?? 0) * 1000) / 1000, x.exp ?? S, o ? shownFromRaw(o[1]) : 0, ageIn(p, S),
+      faReason(lg, x, S), b.slice().sort((u, v) => v.sal - u.sal).slice(0, 8).map(u => [u.tid, Math.round(u.sal * 1000) / 1000, u.yrs] as [string, number, number])]);
   }
   (lg.faHist ??= {})[S] = rows;
 }

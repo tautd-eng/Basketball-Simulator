@@ -391,6 +391,7 @@ function App() {
   };
   const offersIn = (lg.proposals ?? []).filter((x: any) => x.to === lg.userTid).length;
   const go = (t: string) => { if (t !== tab) { remember(); window.scrollTo(0, 0); } setTab(t); try { history.replaceState(history.state, '', '#' + t); } catch { /* ignore */ } };
+  nav.go = go;
 
   return (
     <div className="shell">
