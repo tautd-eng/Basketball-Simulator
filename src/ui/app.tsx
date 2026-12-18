@@ -15,7 +15,7 @@ import { Guide } from './guide';
 import { applyTeamTheme, themeMode, setThemeMode } from './teamtheme';
 import { fmtAttr, defCols, gradeMode, setGradeMode, grouped } from './grades';
 import { htStr, htCol, htDiff, htUnit, setHtUnit } from './units';
-import { PlayoffPreviews, SeriesDialog } from './preview';
+import { PlayoffPreviews, PlayInPreviews, SeriesDialog } from './preview';
 import { forward } from '../league/commands';
 import { useNavState, navSubs, restoreSubs } from './nav';
 import { MyBoard, BoardToggle, boardOf } from './myboard';
@@ -1144,6 +1144,7 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
         {lg.phase !== 'regular' && <Fold id="standings" title="Standings"><Standings lg={lg} openTeam={openTeam} /></Fold>}
       </section>
       <section className="col">
+        {lg.phase === 'playoffs' && lg.playIn?.some((g: any) => !g.winner) && <Fold id="playin" title="Play-in previews"><PlayInPreviews lg={lg} /></Fold>}
         {lg.phase === 'playoffs' && <Fold id="series" title="Series previews"><PlayoffPreviews lg={lg} openGame={openGame} /></Fold>}
         {lg.phase === 'playoffs' && lg.seasonAwards && <Fold id="awards" title="Awards"><RegAwardsCard lg={lg} a={lg.seasonAwards} openPlayer={openPlayer} /></Fold>}
         {last && (lg.phase === 'draft' || lg.phase === 'offseason') && <Fold id="results" title="Season results"><SeasonCard lg={lg} s={last} openPlayer={openPlayer} /></Fold>}

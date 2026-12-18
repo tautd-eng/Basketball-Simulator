@@ -362,3 +362,47 @@ export function PlayoffH2H({ lg, a, b }: any) {
     </div>
   );
 }
+
+// ------------------------------------------------------------------ play-in previews
+const PI_STAKES: Record<string, string> = { '7': 'Winner is the 7th seed · loser gets one more chance', '9': 'Loser is out · winner plays for the 8th seed', '8': 'Winner is the 8th seed · loser is out' };
+/** The play-in games: one game each – the teams, the stakes, the odds (home court), the season series and the fives. */
+export function PlayInPreviews({ lg }: any) {
+  const rows = useMemo(() => teamRows(lg).rows, [lg, lg.day, lg.phase]);
+  const gs = (lg.playIn ?? []).filter((g: any) => g.a && g.b);
+  const [i, setI] = useState(0);
+  if (!gs.length || !gs.some((g: any) => !g.winner)) return null;
+  const g = gs[Math.min(i, gs.length - 1)];
+  const by = Object.fromEntries(rows.map((r: any) => [r.t.tid, r]));
+  const ra = by[g.a], rb = by[g.b];
+  const p = pGame((ra?.power ?? 0) - (rb?.power ?? 0) + HOME);
+  const [wa, wb] = h2h(lg, g.a, g.b);
+  const kind = g.label.slice(1);
+  return (
+    <div className="panel">
+      <div className="team-head"><h2>Play-in previews</h2><span className="dim">one game decides it</span></div>
+      <div className="seg pv-tabs" role="group" aria-label="Play-in game">
+        {gs.map((x: any, k: number) => <button key={k} className={g === x ? 'on' : ''} onClick={() => setI(k)}>{lg.teams[x.a].abbr}–{lg.teams[x.b].abbr}{x.winner ? ' ✓' : ''}</button>)}
+      </div>
+      <div className="pv">
+        <div className="pv-head"><span className="eyebrow">{g.conf ?? (g.label[0] === 'E' ? 'East' : 'West')} play-in · {g.txt}</span>{g.winner && <span className="chip tiny">{lg.teams[g.winner].abbr} won</span>}</div>
+        <p className="pi-stakes">{PI_STAKES[kind] ?? ''}</p>
+        <div className="pv-grid">
+          <TeamSide lg={lg} tid={g.a} seed={standingSeed(lg, g.a)} row={ra} />
+          <TeamSide lg={lg} tid={g.b} seed={standingSeed(lg, g.b)} row={rb} />
+          <div className="pv-mid">
+            <div className="pv-odds"><b>{Math.round(p * 100)}%</b><span className="dim">win chance</span><b>{Math.round((1 - p) * 100)}%</b></div>
+            <div className="pv-bar"><span style={{ width: `${p * 100}%` }}></span></div>
+            <div className="dim">Season series: {wa + wb ? `${lg.teams[g.a].abbr} ${wa}–${wb}` : 'did not meet'}</div>
+            <div className="dim">Home court: {lg.teams[g.a].abbr}</div>
+          </div>
+        </div>
+        <StartingFives lg={lg} a={g.a} b={g.b} />
+      </div>
+    </div>
+  );
+}
+function standingSeed(lg: any, tid: string) {
+  const t = lg.teams[tid];
+  const conf = Object.values(lg.teams).filter((x: any) => x.active && x.conf === t.conf).sort((a: any, b: any) => (b.w / Math.max(1, b.w + b.l)) - (a.w / Math.max(1, a.w + a.l)));
+  return conf.findIndex((x: any) => x.tid === tid) + 1;
+}

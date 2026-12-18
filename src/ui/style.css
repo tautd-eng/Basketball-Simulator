@@ -1891,3 +1891,4 @@ main select option { background: var(--surface); color: var(--ink); }
 .aw2-p.mine { outline: 2px solid var(--accent); }
 @media (max-width: 640px) { .aw2-five { grid-template-columns: repeat(3, minmax(0, 1fr)); } .aw2-win { flex-direction: column; text-align: center; } .aw2-wt { align-items: center; } }
 .aw2.big { order: -1; }
+.pi-stakes { margin: 2px 0 8px; font-weight: 600; color: #e0b84f; }
