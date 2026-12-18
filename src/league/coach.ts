@@ -1,12 +1,11 @@
-// AI head coaches – only as game preparation: how well a coach reads his roster when he picks tactics, how fast
-// his team learns them, and how sharp his late-game calls are. A good coach finds what suits his players and drills
-// it; a poor one sometimes picks the wrong emphasis, is slow to teach it and misses an end-of-game foul. Your own
-// team has none: you are the coach. A coach whose team keeps losing is let go after the season and replaced.
+// AI head coaches – only in how a coach reads his roster when he picks the tactics. A good coach finds what suits
+// his players; a poor one sometimes picks the wrong emphasis (and keeps it all season). Your own team has none:
+// you are the coach. A coach whose team keeps losing is let go after the season and replaced.
 import { League } from '../types';
 import { Rng, hash01 } from '../rng';
 
 export interface Coach { name: string; q: number; from: number }
-export const COACH = { noise: 2.6, learnLo: 0.6, learnHi: 1.25, missLate: 0.55, fireWp: 0.36, fireQ: 0.65 };
+export const COACH = { noise: 5, fireWp: 0.36, fireQ: 0.65 };
 
 // invented names only (no real coaches)
 const FIRST = ['Aaron', 'Blake', 'Calvin', 'Dennis', 'Elliot', 'Felix', 'Grant', 'Harvey', 'Ivan', 'Jonah', 'Keith', 'Lowell', 'Marcus', 'Neil', 'Owen', 'Preston', 'Reid', 'Simon', 'Trent', 'Victor', 'Wade', 'Corey', 'Dale', 'Emmett', 'Gordon', 'Howard', 'Julian', 'Lance', 'Martin', 'Norman', 'Oscar', 'Russell', 'Spencer', 'Terrence', 'Walter', 'Clint', 'Drew', 'Garrett', 'Hollis', 'Milo'];
@@ -24,18 +23,8 @@ export function coachOf(lg: League, tid: string): Coach | null {
   if (!t.coach) t.coach = newCoach(new Rng(Math.floor(hash01(tid + ':coach:' + lg.season) * 1e9)), lg.season);
   return t.coach;
 }
-/** A human team's game-prep coordinator (the user is the head coach and picks the tactics; the coordinator does the
- *  scouting and drills them). The first one is an average hand – a better one is hired in the staff window. */
-export function asstOf(lg: League, tid: string): Coach | null {
-  const t = lg.teams[tid] as any; if (!t) return null;
-  if (!t.asst) { const c = newCoach(new Rng(Math.floor(hash01(tid + ':asst:' + lg.season) * 1e9)), lg.season); c.q = 0.55; t.asst = c; }
-  return t.asst;
-}
-/** Quality 0–1 of a team's game preparation: an AI team's head coach, a human team's coordinator. */
-export const coachQ = (lg: League, tid: string, human: boolean) => (human ? asstOf(lg, tid) : coachOf(lg, tid))?.q ?? 0.6;
-
-/** How fast his team learns a tactic (multiplies the familiarity gained a game). */
-export const learnRate = (q: number) => COACH.learnLo + (COACH.learnHi - COACH.learnLo) * q;
+/** Quality 0–1 of an AI team's head coach: how well he reads his roster when he picks the tactics. */
+export const coachQ = (lg: League, tid: string, _human = false) => coachOf(lg, tid)?.q ?? 0.6;
 
 /** His misreading of the roster for one option this season (stable within the season: a mistake he keeps making). */
 export function misread(lg: League, tid: string, g: string, o: string, q: number) {
@@ -74,24 +63,9 @@ export function ensureStaff(lg: League, rng: Rng) {
 }
 
 /** How good a team must have been (last season's win share) for him to take the job – the best coaches choose. */
-export const wants = (c: Coach, asst = false) => Math.max(0, Math.min(0.62, (c.q - 0.55) * 1.25 + (asst ? 0.08 : 0)));
+export const wants = (c: Coach) => Math.max(0, Math.min(0.62, (c.q - 0.55) * 1.25));
 export const appeal = (lg: League, tid: string) => { const t = lg.teams[tid] as any; return t.w / Math.max(1, t.w + t.l); };
 export const staffOpen = (lg: League) => { const w = (lg as any).staff as StaffWin | undefined; return !!w && w.y === lg.season && !w.done; };
-
-/** A human team hires a coordinator from the pool (if he wants the job); the old one goes back on the market. */
-export function hireAsst(lg: League, tid: string, name: string): { ok: boolean; msg: string } {
-  const w = (lg as any).staff as StaffWin; if (!staffOpen(lg)) return { ok: false, msg: 'The staff window is closed.' };
-  const i = w.pool.findIndex(c => c.name === name); if (i < 0) return { ok: false, msg: 'He is no longer available.' };
-  const c = w.pool[i];
-  if (appeal(lg, tid) < wants(c, true)) return { ok: false, msg: `${c.name} wants to work for a winner.` };
-  const old = asstOf(lg, tid)!;
-  w.pool.splice(i, 1, { ...old });
-  w.pool.sort((a, b) => b.q - a.q);
-  (lg.teams[tid] as any).asst = { ...c, from: lg.season + 1 };
-  w.hired = w.hired.filter(h => !(h.tid === tid && h.asst));
-  w.hired.push({ tid, name: c.name, q: c.q, asst: true, from: old.name });
-  return { ok: true, msg: `${c.name} is your new game-prep coordinator.` };
-}
 
 /** The window closes: the teams without a coach hire one, the most attractive jobs first, each the best man who wants it. */
 export function closeStaff(lg: League, rng: Rng): string[] {

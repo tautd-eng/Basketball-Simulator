@@ -18,7 +18,7 @@ import { buildClasses, ClassMode, FutureMode } from './classes';
 import { expireAiOffers } from './proposals';
 import { checkTradeRequests, REQ } from './requests';
 import { weeklyMorale } from './morale';
-import { coachQ, learnRate, misread, coachingChanges } from './coach';
+import { coachQ, misread, coachingChanges } from './coach';
 import { allStarDue, runAllStar } from './allstar';
 import { ROSTERS_2027, INACTIVE_2027, OUT_2027, RETIRED_2027, EXPERT_2027, EXPERT_PULL, registerNew2027 } from '../rosters2027';
 import { rookieContract } from './contracts';
@@ -430,7 +430,7 @@ export function teamIn(lg: League, t: Team, rng: Rng, opp?: string) {
     const youth = lg.phase === 'playoffs' ? 0 : aiYouth(t);
     for (const p of players) (p as any).rotQ = youth > 0 ? youthQ(ageIn(p, lg.season), youth) : 1;
     const aiCh = aiTacChoice(lg, t.tid);
-    return { tid: t.tid, players, paceZ: t.paceZ, chem: chemMap(lg, players, seasonGames(lg)), tac: Object.keys(aiCh).length ? tacFrom(aiCh, (g, o) => (t.fam ? famOf(t.fam, g, o) : 1)) : undefined, fitN: fitNormsAll(lg), coachQ: coachQ(lg, t.tid, false), coachAi: true };
+    return { tid: t.tid, players, paceZ: t.paceZ, chem: chemMap(lg, players, seasonGames(lg)), tac: Object.keys(aiCh).length ? tacFrom(aiCh, (g, o) => (t.fam ? famOf(t.fam, g, o) : 1)) : undefined, fitN: fitNormsAll(lg) };
   }
   if (m.mode === 'auto' && lg.phase !== 'playoffs' && m.youth > 0) {
     // more minutes for the young: the younger, the bigger the push
@@ -442,7 +442,7 @@ export function teamIn(lg: League, t: Team, rng: Rng, opp?: string) {
   const pos = Object.fromEntries(Object.entries(m.pos ?? {}).filter(([pid, v]) => here.has(pid) && v));
   (m.starters ?? []).forEach((pid, i) => { if (pid && here.has(pid)) pos[pid] = i + 1; }); // a starter plays the slot he was named to
   const mm = opp ? Object.fromEntries(Object.entries(m.mm?.[opp] ?? {}).filter(([, mine]) => here.has(mine))) : undefined;
-  return { tid: t.tid, coachQ: coachQ(lg, t.tid, isHuman(lg, t.tid)), coachAi: !isHuman(lg, t.tid), players, paceZ: t.paceZ, tac: m.choice ? tacFrom(m.choice, (g, o) => (t.fam ? famOf(t.fam, g, o) : 1)) : m.tac, minutes: m.mode === 'manual' ? m.minutes : undefined, depth: m.mode === 'auto' && lg.phase !== 'playoffs' ? m.depth : undefined,
+  return { tid: t.tid, players, paceZ: t.paceZ, tac: m.choice ? tacFrom(m.choice, (g, o) => (t.fam ? famOf(t.fam, g, o) : 1)) : m.tac, minutes: m.mode === 'manual' ? m.minutes : undefined, depth: m.mode === 'auto' && lg.phase !== 'playoffs' ? m.depth : undefined,
     pos, starters: (m.starters ?? []).filter(pid => pid && here.has(pid)), mm, caps: staminaCaps(lg, players, m), boost: boosted(m), chem: chemMap(lg, players, seasonGames(lg)), fitN: fitNormsAll(lg) };
 }
 
@@ -674,7 +674,7 @@ function recordResult(lg: League, res: GameResult, rng: Rng) {
   lg.recent.push(res);
   gameLog(lg, res);
   // the tactics each side used grow more familiar (the others fade)
-  for (const tid of [res.home.tid, res.away.tid]) { const t = lg.teams[tid]; if (!t) continue; const m = isHuman(lg, tid) || (t.mgmt as any)?.imported ? t.mgmt : undefined; famUpdate(t, m ? (m.choice ?? {}) : aiTacChoice(lg, tid), learnRate(coachQ(lg, tid, isHuman(lg, tid)))); }
+  for (const tid of [res.home.tid, res.away.tid]) { const t = lg.teams[tid]; if (!t) continue; const m = isHuman(lg, tid) || (t.mgmt as any)?.imported ? t.mgmt : undefined; famUpdate(t, m ? (m.choice ?? {}) : aiTacChoice(lg, tid)); }
   trackGame(lg, res);
   // keep the latest 400 games, and every game of the user's team this season
   if (lg.recent.length > 400) {

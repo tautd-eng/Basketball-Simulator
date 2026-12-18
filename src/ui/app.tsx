@@ -45,7 +45,7 @@ import { loadHistory, H, RATING_LABELS, shownOvr as ovrOf, shownFromRaw, shownFr
 import { setEraCal } from '../engine/game';
 import { teamChem } from '../league/chemistry';
 import { lockerRoom, moodLabel } from '../league/morale';
-import { coachOf, coachStars, asstOf } from '../league/coach';
+import { coachOf, coachStars } from '../league/coach';
 import { StaffStep, StaffView } from './staff';
 import { AllStarHistory } from './allstar';
 import { gameStakes } from '../league/stakes';
@@ -1055,7 +1055,7 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
     const body = peek === 'recap' ? <div className="grid-2">
         <section className="col">{last && <SeasonCard lg={lg} s={last} openPlayer={openPlayer} />}<Standings lg={lg} openTeam={openTeam} /></section>
         <section className="col">{lg.series.length ? <Bracket lg={lg} openTeam={openTeam} openGame={openGame} /> : null}</section></div>
-      : peek === 'staff' ? <StaffView lg={lg} readOnly />
+      : peek === 'staff' ? <StaffView lg={lg} />
       : peek === 'retire' ? <Retirements lg={lg} openPlayer={openPlayer} />
       : peek === 'dev' ? <Progression lg={lg} openPlayer={openPlayer} openTeam={openTeam} />
       : peek === 'lottery' && dd?.lotto?.result ? <LotteryReveal lg={lg} done close={() => setPeek(null)} />
@@ -1481,7 +1481,7 @@ function TeamView({ lg, tid, setTid, openPlayer, openGame }: any) {
           <span>GM strategy: <b>{strat}</b></span>
           <span>Payroll: <b>{Math.round(pay * 100)}% of the cap</b>{usd(pay, lg.season)}{hardCap(lg) < Infinity ? <>, hard cap <b className={pay > hardCap(lg) ? 'neg' : pay > hardCap(lg) - 0.05 ? 'warn-t' : ''}>{Math.round(hardCap(lg) * 100)}%</b></> : null}</span>
           {titles.length > 0 && <span>Titles: <b>{titles.join(', ')}</b></span>}
-          {(() => { if (isHuman(lg, t.tid)) { const a = asstOf(lg, t.tid)!; return <span title="You are the head coach. The game-prep coordinator scouts the opponents and drills your tactics.">Coach: <b>you</b> · prep: <b>{a.name}</b> <span className="coach-stars">{'★'.repeat(coachStars(a.q))}{'☆'.repeat(5 - coachStars(a.q))}</span></span>; } const c = coachOf(lg, t.tid); return c ? <span title="How well he prepares the team: reading the roster when he picks tactics, how fast the team learns them, his late-game calls">Coach: <b>{c.name}</b> <span className="coach-stars">{'★'.repeat(coachStars(c.q))}{'☆'.repeat(5 - coachStars(c.q))}</span><span className="dim"> · since {sl2(c.from)}</span></span> : null; })()}
+          {(() => { if (isHuman(lg, t.tid)) return <span>Coach: <b>you</b></span>; const c = coachOf(lg, t.tid); return c ? <span title="How well he reads his roster when he picks the tactics">Coach: <b>{c.name}</b> <span className="coach-stars">{'★'.repeat(coachStars(c.q))}{'☆'.repeat(5 - coachStars(c.q))}</span><span className="dim"> · since {sl2(c.from)}</span></span> : null; })()}
           {(() => { const lr = lockerRoom(lg, t.tid); return <span title={`The mood of the rotation (role, winning, its leaders and egos). ${lr.leaders.length ? 'Leaders: ' + lr.leaders.map((p: any) => p.name).join(', ') + '. ' : ''}${lr.unhappy.length ? 'Unhappy: ' + lr.unhappy.map((p: any) => p.name).join(', ') + '.' : ''}`}>Locker room: <b className={lr.mood >= 0.45 ? 'pos' : lr.mood < -0.05 ? 'neg' : ''}>{lr.label}</b>{lr.leaders.length ? <span className="dim"> · leader{lr.leaders.length > 1 ? 's' : ''}: {lr.leaders.slice(0, 2).map((p: any) => p.name.split(' ').slice(-1)[0]).join(', ')}</span> : null}</span>; })()}
           <span title={`How long the rotation has played together for this team: a season gets a player 70 % of the way, two seasons all of it. League average ${Math.round(chemAvg * 100)}%. Worth up to about three points a game.`}>Chemistry: <b className={chem >= chemAvg + 0.1 ? 'pos' : chem <= chemAvg - 0.1 ? 'neg' : ''}>{Math.round(chem * 100)}%</b></span>
         </div>
