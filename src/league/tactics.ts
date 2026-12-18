@@ -129,9 +129,28 @@ export function tacFrom(ch: Record<string, string>, fam?: (g: string, o: string)
  * a tactic left unused fades slowly (FAM.decay a game), so going back to an old one is quicker than learning a new one.
  * Switching every game means always playing half-learned tactics.
  */
-export const FAM = { start: 0.1, gain: 0.09, decay: 0.985 };
+export const FAM = { start: 0.1, gain: 0.09, decay: 0.985, neutral: 0.5 };
+/**
+ * A small correction keeps most of what was learned: within a group the options are steps of one scale (patient …
+ * shoot at will, conservative … pressure, protect the paint … limit the perimeter), so the next step keeps 85% of the
+ * familiarity of the one the team knows, two steps 60%. Options of a different kind (who takes the shots, the
+ * pick-and-roll coverage) share less (35%).
+ */
+const NOMINAL = new Set(['of', 'cover', 'clutch']);
+export function famSim(g: string, a: string, b: string) {
+  if (a === b) return 1;
+  if (NOMINAL.has(g)) return 0.35;
+  const G = GROUPS.find(x => x.k === g); if (!G) return 0;
+  const d = Math.abs(G.opts.findIndex(o => o.k === a) - G.opts.findIndex(o => o.k === b));
+  return d <= 1 ? 0.85 : d === 2 ? 0.6 : 0.4;
+}
 export function famOf(fam: Record<string, Record<string, number>> | undefined, g: string, o: string) {
-  return fam?.[g]?.[o] ?? FAM.start;
+  let f = fam?.[g]?.[o] ?? FAM.start;
+  for (const [k, v] of Object.entries(fam?.[g] ?? {})) if (k !== o) f = Math.max(f, v * famSim(g, o, k));
+  // the neutral way of playing is half-known to everyone: a step away from it is not learned from zero
+  const G = GROUPS.find(x => x.k === g), neu = G?.opts.find(x => !Object.keys(x.v).length);
+  if (neu && neu.k !== o) f = Math.max(f, FAM.neutral * famSim(g, o, neu.k));
+  return f;
 }
 /** After a game: the tactics used get more familiar, the others fade. (A team's first game sets its choices as known.) */
 export function famUpdate(t: { fam?: Record<string, Record<string, number>> }, ch: Record<string, string>) {
@@ -142,7 +161,7 @@ export function famUpdate(t: { fam?: Record<string, Record<string, number>> }, c
     for (const o of g.opts) {
       if (!Object.keys(o.v).length) continue;
       const m = (fam[g.k] ??= {});
-      if (o.k === cur) m[o.k] = first ? 1 : Math.min(1, Math.round(((m[o.k] ?? FAM.start) + FAM.gain) * 1000) / 1000);
+      if (o.k === cur) m[o.k] = first ? 1 : Math.min(1, Math.round((famOf(fam, g.k, o.k) + FAM.gain) * 1000) / 1000);
       else if (m[o.k] != null) { m[o.k] = Math.round(m[o.k] * FAM.decay * 1000) / 1000; if (m[o.k] < FAM.start) delete m[o.k]; }
     }
   }

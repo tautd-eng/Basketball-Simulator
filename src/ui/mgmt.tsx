@@ -11,7 +11,7 @@ import { run } from '../league/commands';
 import { TL, useNavState } from './nav';
 import { shownOvr as ovrOf, bpmOf } from '../data';
 import { ageIn } from '../players';
-import { rotationPreview, fitNorms, aiTacChoice } from '../league/league';
+import { rotationPreview, fitNorms } from '../league/league';
 import { extendable } from '../league/extensions';
 import { ExtensionBox } from './player';
 import { TeamSalary } from './salaries';
@@ -19,7 +19,7 @@ import { RoleCell } from './roles';
 import { readSheet } from './xlsx';
 import { importRotations, rotationTemplate, ImportReport } from '../league/rotimport';
 import { humans, isHuman } from '../league/humans';
-import { posNum, prep, tacTraits, fitZ, offFit, defFit, counterEdge } from '../engine/game';
+import { posNum, prep, tacTraits, fitZ, offFit, defFit } from '../engine/game';
 
 const DEF = () => ({ mode: 'auto', depth: 10, youth: 0, minutes: {}, tac: { pace: 0, three: 0, crash: 0, press: 0 } });
 export const mgmtOf = (lg: any) => { const t = lg.teams[lg.userTid]; return (t.mgmt ??= DEF()); };
@@ -204,21 +204,7 @@ function TacticsPanel({ lg, onChange }: any) {
       <div className="panel">
         <div className="team-head"><h2>Preferred system</h2></div>
         <p className="note">A system sets all the points of emphasis below at once; change any of them afterwards. Every choice is a trade-off – none is free. Your in-game calls in clutch mode still come on top. A new tactic has to be learned: it is played in part at first and fully after about ten games – switching every game means never playing any of them well.</p>
-        {(() => {
-          // the next opponent's coach: what he plays, and how your choices match up against it
-          const g = lg.schedule?.find((x: any) => !x.done && (x.home === lg.userTid || x.away === lg.userTid));
-          if (!g) return null;
-          const opp = g.home === lg.userTid ? g.away : g.home;
-          const om = lg.teams[opp]?.mgmt;
-          const their = isHuman(lg, opp) || om?.imported ? (om?.choice ?? {}) : aiTacChoice(lg, opp);
-          const names = Object.entries(their).map(([gk, ok]) => { const G = GROUPS.find(x => x.k === gk); return `${G?.opts.find(o => o.k === ok)?.t ?? ok}`; });
-          const mine = tacFrom(ch), th = tacFrom(their);
-          const atk = counterEdge(mine, th), def = -counterEdge(th, mine);
-          const v = (x: number) => x >= 0.5 ? <b className="fit-up">your choices beat theirs</b> : x <= -0.5 ? <b className="fit-dn">they have the answer</b> : <span className="dim">about even</span>;
-          return <div className="tac-opp"><span className="dim small-t">Next opponent</span> <TL tid={opp} />: {names.length ? names.join(', ') : <span className="dim">no particular emphasis</span>}
-            {names.length > 0 && <> · your offense vs their defense: {v(atk)} · your defense vs their offense: {v(def)}</>}
-            <div className="dim small-t">Tactics counter each other: shooters beat a packed paint and a zone but not a perimeter defense; drives and post-ups the other way round; a switching defense gets posted up and hunted; a drop gives up the mid-range; ball movement beats traps and gambling.</div></div>;
-        })()}
+        <p className="note">Tactics also play against each other: shooters beat a packed paint and a zone but not a defense that runs them off the line; drives and post-ups the other way round; a switching defense gets posted up and hunted; a drop gives up the mid-range; ball movement beats traps and gambling.</p>
         {prof && <div className="tac-prof"><span className="dim small-t">Your best five against the league's teams:</span> {TRAIT.map(([k, l]) => { const v = prof[k] ?? 0; return <span key={k} className={`chip ${v >= 0.6 ? 'fit-up' : v <= -0.6 ? 'fit-dn' : ''}`} title={`${v >= 0 ? '+' : ''}${v.toFixed(1)} standard deviations`}>{l} {v >= 1.2 ? '▲▲' : v >= 0.6 ? '▲' : v <= -1.2 ? '▼▼' : v <= -0.6 ? '▼' : '·'}</span>; })}
           <div className="dim small-t">▲ by an option: it suits your players (it pays more with them); ▼: it works against them. A tactic's effect depends on who is on the floor – the bench lineups too.</div></div>}
         <div className="tac-sys">{SYSTEMS.map(x => <button key={x.k} className={`sys ${ch.system === x.k ? 'on' : ''}`} onClick={() => system(x)}><b>{x.t}</b><span className="dim small-t">{x.d}</span></button>)}</div>
