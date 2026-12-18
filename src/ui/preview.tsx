@@ -10,6 +10,7 @@ import { teamRows } from './rankings';
 import { TLogo, PFace } from './art';
 import { PL, TL, Linkify } from './nav';
 import { injName } from '../league/injuries';
+import { posNum } from '../engine/game';
 
 const HOME = 3;       // home court, points per 100 possessions
 const SCALE = 9;      // logistic scale: 1 point of net rating ≈ 3% per game
@@ -69,6 +70,41 @@ function TeamSide({ lg, tid, seed, row }: any) {
   );
 }
 
+/** Who will start: the team's set starters (a human team's choice), else those who started its last game, still healthy
+ *  – the gaps filled by the players who started most this season, then the best. Sorted guard to center. */
+export function startingFive(lg: any, tid: string): any[] {
+  const t = lg.teams[tid];
+  const ps = t.roster.map((pid: string) => lg.players[pid]).filter((p: any) => p && !(p.injury > 0));
+  const set: string[] = (t.mgmt?.starters ?? []).filter(Boolean);
+  let last: string[] = [];
+  if (!set.length) {
+    let best = -1;
+    for (const p of ps) for (const g of p.gl ?? []) if (g[0] === lg.season && (g[3] + g[2] * 1000) > best) best = g[3] + g[2] * 1000;
+    last = ps.filter((p: any) => (p.gl ?? []).some((g: any) => g[0] === lg.season && g[3] + g[2] * 1000 === best && g[23])).map((p: any) => p.id);
+  }
+  const pick = ps.filter((p: any) => (set.length ? set : last).includes(p.id));
+  const rest = ps.filter((p: any) => !pick.includes(p)).sort((a: any, b: any) => ((b.cur.gp ? b.cur.gs / b.cur.gp : 0) - (a.cur.gp ? a.cur.gs / a.cur.gp : 0)) || ovrOf(b.z, b.id) - ovrOf(a.z, a.id));
+  return [...pick, ...rest].slice(0, 5).sort((a: any, b: any) => posNum(a.pos) - posNum(b.pos));
+}
+
+/** The two starting fives side by side, position by position – the matchups the series will be played on. */
+function StartingFives({ lg, a, b }: any) {
+  const A = startingFive(lg, a), B = startingFive(lg, b);
+  const per = (p: any, k: string) => (p.cur.gp ? (k === 'reb' ? (p.cur.orb + p.cur.drb) : p.cur[k]) / p.cur.gp : 0).toFixed(1);
+  const cell = (p: any, right: boolean) => p ? <div className={`sf-p ${right ? 'r' : ''}`}><PFace lg={lg} p={p} size={26} /><span><PL pid={p.id} /><br /><span className="dim small-t">{posLabel(p)} · {per(p, 'pts')} pts · {per(p, 'reb')} reb · {per(p, 'ast')} ast</span></span></div> : <div className="dim">–</div>;
+  const sum = (xs: any[]) => xs.reduce((x, p) => x + ovrOf(p.z, p.id), 0) / Math.max(1, xs.length);
+  return (
+    <div className="pv-fives">
+      <h4>Starting fives</h4>
+      <div className="sf-grid">
+        <div className="sf-h"><b>{lg.teams[a].abbr}</b> <span className="dim">avg OVR {sum(A).toFixed(0)}</span></div><div></div><div className="sf-h r"><span className="dim">avg OVR {sum(B).toFixed(0)}</span> <b>{lg.teams[b].abbr}</b></div>
+        {[0, 1, 2, 3, 4].map(i => { const x = A[i], y = B[i]; const ox = x ? ovrOf(x.z, x.id) : 0, oy = y ? ovrOf(y.z, y.id) : 0; const d = ox - oy;
+          return [cell(x, false), <div key={'m' + i} className="sf-m"><span className={d >= 3 ? 'good' : d <= -3 ? 'dim' : ''}>{ox || '–'}</span><span className="dim">vs</span><span className={d <= -3 ? 'good' : d >= 3 ? 'dim' : ''}>{oy || '–'}</span></div>, cell(y, true)]; })}
+      </div>
+    </div>
+  );
+}
+
 export function SeriesPreview({ lg, s, rows, openGame }: any) {
   const byTid = useMemo(() => Object.fromEntries((rows ?? teamRows(lg).rows).map((r: any) => [r.t.tid, r])), [rows, lg, lg.day]);
   if (!s.hi || !s.lo) return null;
@@ -97,6 +133,7 @@ export function SeriesPreview({ lg, s, rows, openGame }: any) {
           <div className="dim">Home court: {ab(s.hi)}</div>
         </div>
       </div>
+      <StartingFives lg={lg} a={s.hi} b={s.lo} />
       <PlayoffH2H lg={lg} a={s.hi} b={s.lo} />
       <div className="pv-story">{story.map((t: string, i: number) => <p key={i}>{i === 0 ? <b><Linkify text={t} /></b> : <Linkify text={t} />}</p>)}</div>
       <SeriesGames lg={lg} s={s} openGame={openGame} />

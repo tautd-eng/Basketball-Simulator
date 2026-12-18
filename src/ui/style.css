@@ -1526,3 +1526,14 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .ev-power .ev-team .short { display: none; }
 @media (max-width: 560px) { .ev-power .ev-team .full { display: none; } .ev-power .ev-team .short { display: inline; } }
 .coach-stars { color: #e0b84f; letter-spacing: 1px; font-size: 12px; }
+.pv-fives { margin: 10px 0; }
+.pv-fives h4 { margin: 0 0 6px; }
+.sf-grid { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 6px 10px; align-items: center; }
+.sf-h.r, .sf-p.r { justify-content: flex-end; text-align: right; }
+.sf-h { display: flex; gap: 6px; align-items: baseline; }
+.sf-p { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.sf-p.r { flex-direction: row-reverse; }
+.sf-p > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sf-m { display: flex; gap: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sf-m .good { color: var(--good, #4caf50); }
+@media (max-width: 520px) { .sf-p .small-t { display: none; } .sf-p img, .sf-p canvas, .sf-p svg { display: none; } }

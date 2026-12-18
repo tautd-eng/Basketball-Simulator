@@ -46,7 +46,7 @@ import { setEraCal } from '../engine/game';
 import { teamChem } from '../league/chemistry';
 import { lockerRoom, moodLabel } from '../league/morale';
 import { coachOf, coachStars } from '../league/coach';
-import { StaffStep, StaffView } from './staff';
+import { StaffStep, StaffView, CL, CoachHost } from './staff';
 import { AllStarHistory } from './allstar';
 import { gameStakes } from '../league/stakes';
 import { NewsToasts, NewsBell, NewsPanel, POP_LEVELS, newsPopLevel, setNewsPopLevel, useNewsEvent } from './newsfeed';
@@ -503,6 +503,7 @@ function App() {
         </div>
       </div>}
       {player && <PlayerPanel lg={lg} pid={player} openGame={(id: number) => { closePlayer(); openGame(id); }} findTrades={(pid: string) => { setPlayer(null); setTradeSeed({ pid, n: Date.now() }); go('trades'); }} close={closePlayer} openTeam={(t) => { openTeam(t); }} onChange={async () => { bump(); setSaved((await saveLeague(lg)) ? 'ok' : 'fail'); }} />}
+      <CoachHost lg={lg} openTeam={(t: string) => openTeam(t)} />
     </div>
   );
 }
@@ -1481,7 +1482,7 @@ function TeamView({ lg, tid, setTid, openPlayer, openGame }: any) {
           <span>GM strategy: <b>{strat}</b></span>
           <span>Payroll: <b>{Math.round(pay * 100)}% of the cap</b>{usd(pay, lg.season)}{hardCap(lg) < Infinity ? <>, hard cap <b className={pay > hardCap(lg) ? 'neg' : pay > hardCap(lg) - 0.05 ? 'warn-t' : ''}>{Math.round(hardCap(lg) * 100)}%</b></> : null}</span>
           {titles.length > 0 && <span>Titles: <b>{titles.join(', ')}</b></span>}
-          {(() => { if (isHuman(lg, t.tid)) return <span>Coach: <b>you</b></span>; const c = coachOf(lg, t.tid); return c ? <span title="How well he reads his roster when he picks the tactics">Coach: <b>{c.name}</b> <span className="coach-stars">{'★'.repeat(coachStars(c.q))}{'☆'.repeat(5 - coachStars(c.q))}</span><span className="dim"> · since {sl2(c.from)}</span></span> : null; })()}
+          {(() => { if (isHuman(lg, t.tid)) return <span>Coach: <b>you</b></span>; const c = coachOf(lg, t.tid); return c ? <span title="How well he reads his roster when he picks the tactics">Coach: <CL id={c.id} /> <span className="coach-stars">{'★'.repeat(coachStars(c.q))}{'☆'.repeat(5 - coachStars(c.q))}</span><span className="dim"> · since {sl2(c.from)}</span></span> : null; })()}
           {(() => { const lr = lockerRoom(lg, t.tid); return <span title={`The mood of the rotation (role, winning, its leaders and egos). ${lr.leaders.length ? 'Leaders: ' + lr.leaders.map((p: any) => p.name).join(', ') + '. ' : ''}${lr.unhappy.length ? 'Unhappy: ' + lr.unhappy.map((p: any) => p.name).join(', ') + '.' : ''}`}>Locker room: <b className={lr.mood >= 0.45 ? 'pos' : lr.mood < -0.05 ? 'neg' : ''}>{lr.label}</b>{lr.leaders.length ? <span className="dim"> · leader{lr.leaders.length > 1 ? 's' : ''}: {lr.leaders.slice(0, 2).map((p: any) => p.name.split(' ').slice(-1)[0]).join(', ')}</span> : null}</span>; })()}
           <span title={`How long the rotation has played together for this team: a season gets a player 70 % of the way, two seasons all of it. League average ${Math.round(chemAvg * 100)}%. Worth up to about three points a game.`}>Chemistry: <b className={chem >= chemAvg + 0.1 ? 'pos' : chem <= chemAvg - 0.1 ? 'neg' : ''}>{Math.round(chem * 100)}%</b></span>
         </div>

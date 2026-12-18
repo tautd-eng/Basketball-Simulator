@@ -1,27 +1,48 @@
 // AI head coaches – only in how a coach reads his roster when he picks the tactics. A good coach finds what suits
 // his players; a poor one sometimes picks the wrong emphasis (and keeps it all season). Your own team has none:
 // you are the coach. A coach whose team keeps losing is let go after the season and replaced.
+// Every coach the league has known is kept (lg.coaches), with his record season by season – his CV.
 import { League } from '../types';
 import { Rng, hash01 } from '../rng';
 
-export interface Coach { name: string; q: number; from: number }
+/** One season of his as a head coach. po: how far his team went in the playoffs; out: he was let go after it. */
+export interface CvRow { s: number; tid: string; w: number; l: number; po?: string; out?: 'fired' }
+export interface Coach { id: string; name: string; q: number; from: number; born: number; bg: string; cv: CvRow[] }
 export const COACH = { noise: 5, fireWp: 0.36, fireQ: 0.65 };
 
 // invented names only (no real coaches)
 const FIRST = ['Aaron', 'Blake', 'Calvin', 'Dennis', 'Elliot', 'Felix', 'Grant', 'Harvey', 'Ivan', 'Jonah', 'Keith', 'Lowell', 'Marcus', 'Neil', 'Owen', 'Preston', 'Reid', 'Simon', 'Trent', 'Victor', 'Wade', 'Corey', 'Dale', 'Emmett', 'Gordon', 'Howard', 'Julian', 'Lance', 'Martin', 'Norman', 'Oscar', 'Russell', 'Spencer', 'Terrence', 'Walter', 'Clint', 'Drew', 'Garrett', 'Hollis', 'Milo'];
 const LAST = ['Harlan', 'Brennan', 'Costa', 'Whitfield', 'Morrow', 'Delaney', 'Prescott', 'Lindqvist', 'Castellano', 'Talbot', 'Ferris', 'Kowalczyk', 'Sutton', 'Mercer', 'Holloway', 'Pruitt', 'Kessler', 'Ellison', 'Whitlock', 'Ambrose', 'Barlow', 'Stroud', 'Fenwick', 'Galloway', 'Tierney', 'Hutchins', 'Laird', 'Brandt', 'Cardenas', 'Fontaine', 'Jessup', 'Lyle', 'Ashby', 'Quarles', 'Renfro', 'Sandoval', 'Thorne', 'Upton', 'Varga', 'Winslow'];
 
-function newCoach(rng: Rng, season: number): Coach {
+const BG = ['Assistant coach in the league', 'Lead assistant', 'College head coach', 'G League head coach', 'Coached in Europe', 'Former player, then an assistant', 'Video coordinator turned assistant', 'Player development coach'];
+
+function newCoach(lg: League, rng: Rng, season: number): Coach {
   // most coaches are fine, a few are very good, a few are out of their depth
   const q = Math.max(0.15, Math.min(0.98, 0.6 + 0.2 * rng.normal()));
-  return { name: `${FIRST[Math.floor(rng.next() * FIRST.length)]} ${LAST[Math.floor(rng.next() * LAST.length)]}`, q: Math.round(q * 100) / 100, from: season };
+  const reg = ((lg as any).coaches ??= {}) as Record<string, Coach>;
+  const id = 'c' + (Object.keys(reg).length + 1);
+  const yrs = 3 + Math.floor(rng.next() * 14);
+  const c: Coach = { id, name: `${FIRST[Math.floor(rng.next() * FIRST.length)]} ${LAST[Math.floor(rng.next() * LAST.length)]}`, q: Math.round(q * 100) / 100, from: season, born: season - 34 - Math.floor(rng.next() * 24), bg: `${BG[Math.floor(rng.next() * BG.length)]} (${yrs} seasons)`, cv: [] };
+  reg[id] = c;
+  return c;
 }
+export const coachById = (lg: League, id: string | undefined): Coach | null => (id ? ((lg as any).coaches?.[id] ?? null) : null);
 
 /** The team's coach (made on first need, so older leagues get theirs too). */
 export function coachOf(lg: League, tid: string): Coach | null {
   const t = lg.teams[tid] as any; if (!t) return null;
-  if (!t.coach) t.coach = newCoach(new Rng(Math.floor(hash01(tid + ':coach:' + lg.season) * 1e9)), lg.season);
-  return t.coach;
+  if (t.coachId === null) return null; // the job is open (between a firing and the staff window)
+  if (!t.coachId || !coachById(lg, t.coachId)) {
+    const c = newCoach(lg, new Rng(Math.floor(hash01(tid + ':coach:' + lg.season) * 1e9)), lg.season);
+    if (t.coach) { c.name = t.coach.name; c.q = t.coach.q; c.from = t.coach.from; delete t.coach; } // (saves from before the registry)
+    t.coachId = c.id;
+  }
+  return coachById(lg, t.coachId);
+}
+/** Where he coaches now (null: out of work). */
+export function coachTeam(lg: League, id: string): string | null {
+  for (const t of Object.values(lg.teams) as any[]) if (t.active && t.coachId === id) return t.tid;
+  return null;
 }
 /** Quality 0–1 of an AI team's head coach: how well he reads his roster when he picks the tactics. */
 export const coachQ = (lg: League, tid: string, _human = false) => coachOf(lg, tid)?.q ?? 0.6;
@@ -31,35 +52,53 @@ export function misread(lg: League, tid: string, g: string, o: string, q: number
   return (hash01(`${tid}|${lg.season}|${g}|${o}|read`) - 0.5) * 2 * COACH.noise * (1 - q);
 }
 
-/** The staff window at the start of the offseason: the coaches out of work, the teams that need one. */
-export interface StaffWin { y: number; pool: Coach[]; vac: string[]; fired: { tid: string; name: string }[]; hired: { tid: string; name: string; q: number; asst?: boolean; from?: string }[]; done?: boolean }
+/** How far a team went in this season's playoffs (the bracket of the season just played). */
+function poResult(lg: League, tid: string): string | undefined {
+  const ss = (lg.series ?? []).filter((x: any) => x.hi === tid || x.lo === tid);
+  if (!ss.length) return undefined;
+  const top = Math.max(...(lg.series as any[]).map(x => x.round));
+  const last = ss.sort((a: any, b: any) => b.round - a.round)[0] as any;
+  if (last.round === top && last.winner === tid) return 'Won the title';
+  const names = ['Lost in the Finals', 'Lost in the conf. finals', 'Lost in the 2nd round', 'Lost in the 1st round'];
+  return names[top - last.round] ?? 'Lost in the 1st round';
+}
 
-/** After a season: a coach of a losing team who is not good enough is let go – his job is filled in the staff window. */
+/** The staff window at the start of the offseason: the coaches out of work (ids), the teams that need one. */
+export interface StaffWin { y: number; pool: string[]; vac: string[]; fired: { tid: string; id: string }[]; hired: { tid: string; id: string }[]; done?: boolean; gone?: Record<string, string> }
+
+/** After a season: every AI coach's season goes on his CV; a coach of a losing team who is not good enough is let go
+ *  – his job is filled in the staff window. */
 export function coachingChanges(lg: League, rng: Rng, isHuman: (tid: string) => boolean) {
   const out: string[] = [];
   const w: StaffWin = { y: lg.season, pool: [], vac: [], fired: [], hired: [] };
   for (const t of Object.values(lg.teams) as any[]) {
     if (!t.active || isHuman(t.tid)) continue;
     const c = coachOf(lg, t.tid)!; const wp = t.w / Math.max(1, t.w + t.l);
+    const row: CvRow = { s: lg.season, tid: t.tid, w: t.w, l: t.l }; const po = poResult(lg, t.tid); if (po) row.po = po;
+    c.cv.push(row);
     const yrs = lg.season - c.from + 1;
     if (yrs >= 2 && wp < COACH.fireWp && c.q < COACH.fireQ && rng.chance(0.55) || (yrs >= 3 && wp < 0.28 && rng.chance(0.6))) {
       out.push(`${t.name} fire head coach ${c.name} after ${yrs} season${yrs > 1 ? 's' : ''}.`);
-      w.vac.push(t.tid); w.fired.push({ tid: t.tid, name: c.name });
-      w.pool.push({ ...c });
+      row.out = 'fired';
+      w.vac.push(t.tid); w.fired.push({ tid: t.tid, id: c.id });
+      w.pool.push(c.id);
+      t.coachId = null;
     }
   }
-  // the men looking for work: the fired ones plus assistants and coaches from elsewhere ready for a job
-  for (let i = 0; i < w.vac.length + 6; i++) w.pool.push(newCoach(rng, lg.season + 1));
-  w.pool.sort((a, b) => b.q - a.q);
+  // the men looking for work: earlier coaches still out of work, the fired ones, and new men ready for a job
+  const busy = new Set((Object.values(lg.teams) as any[]).map(t => t.coachId).filter(Boolean));
+  for (const c of Object.values(((lg as any).coaches ?? {}) as Record<string, Coach>)) if (!busy.has(c.id) && !w.pool.includes(c.id) && c.cv.length && lg.season - c.cv[c.cv.length - 1].s <= 3 && lg.season - c.born < 68) w.pool.push(c.id);
+  for (let i = 0; i < w.vac.length + 6; i++) w.pool.push(newCoach(lg, rng, lg.season + 1).id);
+  w.pool.sort((a, b) => coachById(lg, b)!.q - coachById(lg, a)!.q);
   (lg as any).staff = w;
   return out;
 }
 
 /** A window for a league saved before the season ended without one (no firings – only the coaches looking for work). */
 export function ensureStaff(lg: League, rng: Rng) {
-  const w = (lg as any).staff as StaffWin | undefined; if (w && w.y === lg.season) return;
-  const pool: Coach[] = []; for (let i = 0; i < 6; i++) pool.push(newCoach(rng, lg.season + 1));
-  (lg as any).staff = { y: lg.season, pool: pool.sort((a, b) => b.q - a.q), vac: [], fired: [], hired: [] } as StaffWin;
+  const w = (lg as any).staff as StaffWin | undefined; if (w && w.y === lg.season && Array.isArray(w.pool) && typeof w.pool[0] !== 'object') return;
+  const pool: string[] = []; for (let i = 0; i < 6; i++) pool.push(newCoach(lg, rng, lg.season + 1).id);
+  (lg as any).staff = { y: lg.season, pool, vac: [], fired: [], hired: [] } as StaffWin;
 }
 
 /** How good a team must have been (last season's win share) for him to take the job – the best coaches choose. */
@@ -70,21 +109,27 @@ export const staffOpen = (lg: League) => { const w = (lg as any).staff as StaffW
 /** The window closes: the teams without a coach hire one, the most attractive jobs first, each the best man who wants it. */
 export function closeStaff(lg: League, rng: Rng): string[] {
   const w = (lg as any).staff as StaffWin | undefined; if (!w || w.y !== lg.season || w.done) return [];
+  if (w.pool.length && typeof (w.pool as any)[0] === 'object') { w.done = true; return []; } // (an older window)
   const out: string[] = [];
   for (const tid of [...w.vac].sort((a, b) => appeal(lg, b) - appeal(lg, a))) {
     const t = lg.teams[tid] as any;
     // a team's front office does not see a coach exactly as he is
     const sc = (c: Coach) => c.q + (rng.next() - 0.5) * 0.25;
-    const ok = w.pool.filter(c => wants(c) <= appeal(lg, tid) && !w.fired.some(f => f.tid === tid && f.name === c.name));
-    const c = (ok.length ? ok : [newCoach(rng, lg.season + 1)]).map(c => ({ c, s: sc(c) })).sort((a, b) => b.s - a.s)[0].c;
-    w.pool = w.pool.filter(x => x !== c);
-    t.coach = { ...c, from: lg.season + 1 };
-    w.hired.push({ tid, name: c.name, q: c.q });
+    const ok = w.pool.map(id => coachById(lg, id)!).filter(c => c && wants(c) <= appeal(lg, tid) && !w.fired.some(f => f.tid === tid && f.id === c.id));
+    const c = (ok.length ? ok : [newCoach(lg, rng, lg.season + 1)]).map(c => ({ c, s: sc(c) })).sort((a, b) => b.s - a.s)[0].c;
+    w.pool = w.pool.filter(x => x !== c.id);
+    c.from = lg.season + 1;
+    t.coachId = c.id;
+    w.hired.push({ tid, id: c.id });
     out.push(`${t.name} hire ${c.name} as head coach.`);
   }
+  // the men nobody hired who never had a job here are forgotten (the window keeps the names it showed)
+  const reg = (lg as any).coaches as Record<string, Coach>;
+  for (const id of w.pool) { const c = reg[id]; if (c && !c.cv.length && !coachTeam(lg, id)) { w.gone = { ...(w.gone ?? {}), [id]: c.name }; delete reg[id]; } }
+  w.pool = w.pool.filter(id => reg[id]);
   w.done = true;
   return out;
 }
 
-/** A coach's game preparation as stars (for the team page). */
+/** How well he reads a roster, as stars. */
 export const coachStars = (q: number) => Math.max(1, Math.min(5, Math.round(q * 5 + 0.2)));
