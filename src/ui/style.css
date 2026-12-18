@@ -1545,7 +1545,7 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .th-logo .logo { display: block; }
 .th-main { min-width: 0; z-index: 1; display: flex; flex-direction: column; gap: 6px; }
 .th-select { font-size: 24px; font-weight: 800; background: transparent; color: #fff; border: 0; padding: 0; max-width: 100%; text-overflow: ellipsis; cursor: pointer; }
-.th-select option { color: #111; font-size: 15px; }
+.th-select option { color: var(--text, #e8edf0); background: var(--surface, #1b2624); font-size: 15px; font-weight: 500; }
 .th-line { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; font-size: 15px; }
 .th-rec { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .th-streak { padding: 1px 8px; border-radius: 10px; font-weight: 700; font-size: 13px; background: rgba(255,255,255,.18); }
