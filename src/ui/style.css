@@ -1496,3 +1496,4 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .tac-prof { margin: 4px 0 10px; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
 .tac-prof .chip { font-size: 11.5px; padding: 1px 7px; border-radius: 10px; background: rgba(255,255,255,.06); }
 .tac-prof > div { flex-basis: 100%; }
+.tac-opp { margin: 4px 0 8px; font-size: 13px; }

@@ -7,7 +7,8 @@ import { regMatrix } from './h2h';
 import { noteGms, gmBaseline, gmPlayoffs, gmOfYear } from './gms';
 import { trackGame, playoffFinish } from './records';
 import { Rng } from '../rng';
-import { simGame, planPreview, gameGen, PbpEv, GameState, Decision, prep, tacTraits, FitNorms } from '../engine/game';
+import { simGame, planPreview, gameGen, PbpEv, GameState, Decision, prep, tacTraits, FitNorms, fitZ, offFit, defFit } from '../engine/game';
+import { GROUPS, tacFrom } from './tactics';
 import { aiTradeRound, ensurePicks, pastDeadline, deadlineDay, complyHardCap, isFreeAgent } from '../ai/trades';
 import {
   Settings, League, Team, Player, Game, Series, PlayInGame, GameResult, StatLine, emptyLine, addLine, SeasonSummary, CareerSeason,
@@ -425,7 +426,7 @@ export function teamIn(lg: League, t: Team, rng: Rng, opp?: string) {
     // AI coaches give the young minutes to develop – the more the team builds for later, the more (never in the playoffs)
     const youth = lg.phase === 'playoffs' ? 0 : aiYouth(t);
     for (const p of players) (p as any).rotQ = youth > 0 ? youthQ(ageIn(p, lg.season), youth) : 1;
-    return { tid: t.tid, players, paceZ: t.paceZ, chem: chemMap(lg, players, seasonGames(lg)) };
+    return { tid: t.tid, players, paceZ: t.paceZ, chem: chemMap(lg, players, seasonGames(lg)), tac: aiTactics(lg, t.tid), fitN: fitNormsAll(lg) };
   }
   if (m.mode === 'auto' && lg.phase !== 'playoffs' && m.youth > 0) {
     // more minutes for the young: the younger, the bigger the push
@@ -438,7 +439,66 @@ export function teamIn(lg: League, t: Team, rng: Rng, opp?: string) {
   (m.starters ?? []).forEach((pid, i) => { if (pid && here.has(pid)) pos[pid] = i + 1; }); // a starter plays the slot he was named to
   const mm = opp ? Object.fromEntries(Object.entries(m.mm?.[opp] ?? {}).filter(([, mine]) => here.has(mine))) : undefined;
   return { tid: t.tid, players, paceZ: t.paceZ, tac: m.tac, minutes: m.mode === 'manual' ? m.minutes : undefined, depth: m.mode === 'auto' && lg.phase !== 'playoffs' ? m.depth : undefined,
-    pos, starters: (m.starters ?? []).filter(pid => pid && here.has(pid)), mm, caps: staminaCaps(lg, players, m), boost: boosted(m), chem: chemMap(lg, players, seasonGames(lg)), fitN: fitNorms(lg) };
+    pos, starters: (m.starters ?? []).filter(pid => pid && here.has(pid)), mm, caps: staminaCaps(lg, players, m), boost: boosted(m), chem: chemMap(lg, players, seasonGames(lg)), fitN: fitNormsAll(lg) };
+}
+
+/**
+ * The norms plus the league's offset: AI coaches pick what suits their players, and offences find more to exploit than
+ * defences do – the league's average net edge (offence fit minus defence fit of the AI choices) is taken back from
+ * every trip, so the league scores as it did (era calibration) and only the differences between teams remain.
+ */
+const FITOFF = new WeakMap<League, { key: string; n: FitNorms }>();
+export function fitNormsAll(lg: League): FitNorms {
+  const base = fitNorms(lg);
+  const key = `${lg.season}:${Math.floor((lg.day ?? 0) / 14)}:${lg.phase === 'playoffs' ? 'po' : ''}`;
+  const c = FITOFF.get(lg); if (c && c.key === key) return c.n;
+  let o = 0, d = 0, n = 0;
+  for (const t of activeTeams(lg)) {
+    const tac = aiTactics(lg, t.tid); n++;
+    if (!tac) continue;
+    const five = t.roster.map(pid => lg.players[pid]).filter(p => p && !(p.injury > 0)).map(p => prep(p, lg.season)).sort((a, b) => b.bpm - a.bpm).slice(0, 5);
+    if (five.length < 5) continue;
+    const z = fitZ(tacTraits(five), base);
+    o += offFit(tac, z); const dd = defFit(tac, z, false); d += dd.d;
+  }
+  const out = { ...base, _off: [AI_TAC.dilute * (o - d) / Math.max(1, n), 0] as [number, number] };
+  FITOFF.set(lg, { key, n: out });
+  return out;
+}
+
+/**
+ * An AI coach's tactics: he plays to his roster. For his best five he finds the emphases that suit them most (the same
+ * fit the player's team gets: ▲ in the tactics screen) and uses up to two on offense and two on defense – only
+ * clear fits; everything else stays neutral. Tempo, zone and the full-court press are left to the team's own style.
+ */
+export const AI_TAC = { groups: ['of', 'shots', 'hunt', 'oreb', 'df', 'dreb', 'cover'], min: 1.0, per: 1, dilute: 0.6 };
+const AITAC = new WeakMap<League, Map<string, { key: string; tac: any; ch: Record<string, string> }>>();
+export function aiTacChoice(lg: League, tid: string): Record<string, string> { aiTactics(lg, tid); return AITAC.get(lg)?.get(tid)?.ch ?? {}; }
+export function aiTactics(lg: League, tid: string) {
+  const key = `${lg.season}:${Math.floor((lg.day ?? 0) / 14)}:${lg.phase === 'playoffs' ? 'po' : ''}`;
+  let m = AITAC.get(lg); if (!m) { m = new Map(); AITAC.set(lg, m); }
+  const c = m.get(tid); if (c && c.key === key) return c.tac;
+  const five = lg.teams[tid].roster.map(pid => lg.players[pid]).filter(p => p && !(p.injury > 0)).map(p => prep(p, lg.season)).sort((a, b) => b.bpm - a.bpm).slice(0, 5);
+  const ch: Record<string, string> = {};
+  if (five.length === 5) {
+    const z = fitZ(tacTraits(five), fitNorms(lg));
+    const best: { side: string; g: string; o: string; f: number }[] = [];
+    for (const g of GROUPS) {
+      if (!AI_TAC.groups.includes(g.k) || (g.from && lg.season < g.from)) continue;
+      let top: { o: string; f: number } | null = null;
+      for (const o of g.opts) {
+        if (!Object.keys(o.v).length) continue;
+        const tc = tacFrom({ [g.k]: o.k });
+        const f = g.side === 'o' ? offFit(tc, z) : (() => { const d = defFit(tc, z, false); return d.d + d.to; })();
+        if (f >= AI_TAC.min && (!top || f > top.f)) top = { o: o.k, f };
+      }
+      if (top) best.push({ side: g.side, g: g.k, o: top.o, f: top.f });
+    }
+    for (const side of ['o', 'd']) best.filter(b => b.side === side).sort((a, b) => b.f - a.f).slice(0, AI_TAC.per).forEach(b => { ch[b.g] = b.o; });
+  }
+  const tac = Object.keys(ch).length ? tacFrom(ch) : undefined;
+  m.set(tid, { key, tac, ch });
+  return tac;
 }
 
 /** The league's teams by trait (their best five by quality: mean and spread) – what a lineup's tactical fit is measured against. Cached for two weeks of the season. */

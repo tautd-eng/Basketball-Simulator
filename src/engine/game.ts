@@ -215,7 +215,7 @@ export interface GameOpts { season: number; po: boolean; rng: Rng; pbp?: boolean
  * the same choice helps one roster and hurts another, lineup by lineup. FIT.k: logit per z per unit of emphasis.
  */
 export type FitNorms = Record<string, [number, number]>;
-export const FIT = { k: 0.065, to: 0.09, clip: 2.5 };
+export const FIT = { k: 0.065, to: 0.09, clip: 2.5, cx: 0.06 };
 export function fitZ(t: Record<string, number>, norms: FitNorms) {
   const z: Record<string, number> = {};
   for (const k in t) { const nn = norms[k]; z[k] = nn ? Math.max(-FIT.clip, Math.min(FIT.clip, (t[k] - nn[0]) / (nn[1] || 1))) : 0; }
@@ -231,6 +231,48 @@ export function offFit(OT: Tactics, z: Record<string, number>) {
     + P(OT.pace) * z.ath - N(OT.pace) * z.ath
     + P(OT.draw) * z.drw + P(OT.hunt) * z.star + P(OT.crash) * z.orb;
 }
+/**
+ * Tactic against tactic: what the offence looks for against what the defence takes away (in units of FIT.cx logit on
+ * the trip's shots; + the offence wins it). Shooters beat a packed paint and a zone, lose to a defence that runs them
+ * off the line; drives and post-ups the other way round; a switching defence gets posted up and hunted; a drop
+ * concedes the mid-range; ball movement beats traps and gambling. Each offence is about even against the field –
+ * the edge comes from picking the right answer to what the other coach does.
+ */
+export const COUNTER: Record<string, Record<string, number>> = {
+  shooters: { paint: 1, perim: -1.4, zone: 1.8, switch: -0.5, drop: 0.5, blitz: 0.4 },
+  basket:   { paint: -1.2, perim: 1, zone: -0.6, press: 0.6, drop: -0.5, switch: 0.4 },
+  post:     { paint: -1.2, perim: 1, switch: 1, zone: -0.6, dbl: -0.5, drop: -0.3 },
+  pnr:      { drop: 1, switch: -1.2, blitz: -1, zone: 0.6, paint: -0.3, perim: 0.4 },
+  star:     { switch: 0.5, phys: -0.6, dbl: -0.8, press: 0.4, zone: 0.3 },
+  ball:     { blitz: 1, press: 1, zone: 0.6, switch: -0.5, phys: -0.4, perim: -0.3 },
+  mid:      { drop: 1, paint: 0.8, perim: -0.6, switch: -0.6, phys: -0.4 },
+  rim3:     { paint: -1.8, perim: 0.6, drop: -0.6, switch: 0.5, zone: 0.5 },
+  hunt:     { switch: 1, zone: -0.8, dbl: -0.5 },
+  push:     { press: 0.5, zone: 0.6, phys: -0.4, paint: -0.2 },
+};
+/** The offence's emphases and the defence's, by name (with their strength), for the counter table. */
+export function tacTags(T: Tactics, side: 'o' | 'd'): [string, number][] {
+  const t: [string, number][] = [];
+  if (side === 'o') {
+    if ((T.three ?? 0) > 0) t.push(['shooters', T.three]); if ((T.three ?? 0) < 0 && !(T.post ?? 0)) t.push(['basket', -T.three]);
+    if ((T.post ?? 0) > 0) t.push(['post', T.post!]); if ((T.pnr ?? 0) > 0) t.push(['pnr', T.pnr!]);
+    if ((T.focus ?? 0) > 0) t.push(['star', T.focus!]); if ((T.focus ?? 0) < 0) t.push(['ball', -T.focus!]);
+    if ((T.mid ?? 0) > 0) t.push(['mid', T.mid!]); if ((T.mid ?? 0) < 0) t.push(['rim3', -T.mid!]);
+    if ((T.hunt ?? 0) > 0) t.push(['hunt', T.hunt!]); if ((T.pace ?? 0) > 0) t.push(['push', Math.min(1, T.pace * 1.5)]);
+  } else {
+    if ((T.scheme ?? 0) < 0) t.push(['paint', -T.scheme!]); if ((T.scheme ?? 0) > 0) t.push(['perim', T.scheme!]);
+    if (T.cover) t.push([T.cover, 1]);
+    if ((T.press ?? 0) > 0) t.push(['press', T.press]); if ((T.phys ?? 0) > 0) t.push(['phys', T.phys!]);
+    if ((T.zone ?? 0) > 0) t.push(['zone', T.zone!]); if ((T.dbl ?? 0) > 0) t.push(['dbl', T.dbl!]);
+  }
+  return t;
+}
+export function counterEdge(OT: Tactics, DT: Tactics) {
+  let e = 0;
+  for (const [o, a] of tacTags(OT, 'o')) for (const [d, b] of tacTags(DT, 'd')) e += a * b * (COUNTER[o]?.[d] ?? 0);
+  return e;
+}
+
 /** The defence's fit (against the shots) and the turnovers its pressure forces. */
 export function defFit(DT: Tactics, z: Record<string, number>, pressing: boolean) {
   const d = N(DT.scheme) * z.blk + P(DT.scheme) * z.def + P(DT.phys) * z.def
@@ -932,7 +974,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   function tacFit(off: Side, def: Side) {
     const OT = off.tac, DT = def.tac;
     if (!fitN || (OT === NO_TAC && DT === NO_TAC)) return { o: 0, d: 0, to: 0 };
-    const o = OT !== NO_TAC ? offFit(OT, fitZ(tacTraits(off.on), fitN)) : 0;
+    const o = (OT !== NO_TAC ? offFit(OT, fitZ(tacTraits(off.on), fitN)) : 0) + (FIT.cx / FIT.k) * counterEdge(OT, DT);
     const dd = DT !== NO_TAC ? defFit(DT, fitZ(tacTraits(def.on), fitN), defCall === 'pressure') : { d: 0, to: 0 };
     return { o, d: dd.d, to: dd.to };
   }
@@ -1166,7 +1208,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     // a defender on heavy legs is a step slow
     defOn -= STAX.def * legs(md);
     const size = three ? 0 : C.mmHt * Math.max(-8, Math.min(8, actor.p.ht - md.p.ht));
-    const shift = passQ + homeAdv - fat + usgShift + FIT.k * (fitO - fitD) - C.def * defOn * (three ? 0.7 : 1) + size + fitAll + (three ? e3 : fit2 + e2) + callShift + (defCall === 'pressure' ? 0.08 : 0) + (fb && !three ? C.fbMake : 0) - (lc ? C.lateClock : 0);
+    const shift = passQ + homeAdv - fat + usgShift + FIT.k * (fitO - fitD - (fitN?._off?.[0] ?? 0)) - C.def * defOn * (three ? 0.7 : 1) + size + fitAll + (three ? e3 : fit2 + e2) + callShift + (defCall === 'pressure' ? 0.08 : 0) + (fb && !three ? C.fbMake : 0) - (lc ? C.lateClock : 0);
     // what decided the shot, for the viewer (read only: nothing here draws a random number or changes the game)
     const meta: Partial<PbpEv> = log ? (() => {
       const od = Math.round((-C.def * defOn * (three ? 0.7 : 1) + size + (three ? e3 : e2) + (kick ? 0.3 : 0)) * 100) / 100;
