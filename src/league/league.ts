@@ -8,7 +8,7 @@ import { noteGms, gmBaseline, gmPlayoffs, gmOfYear } from './gms';
 import { trackGame, playoffFinish } from './records';
 import { Rng } from '../rng';
 import { simGame, planPreview, gameGen, PbpEv, GameState, Decision, prep, tacTraits, FitNorms, fitZ, offFit, defFit, counterEdge, FIT } from '../engine/game';
-import { GROUPS, tacFrom, famOf, famUpdate } from './tactics';
+import { GROUPS, tacFrom, famOf, famUpdate, FAM } from './tactics';
 import { aiTradeRound, ensurePicks, pastDeadline, deadlineDay, complyHardCap, isFreeAgent } from '../ai/trades';
 import {
   Settings, League, Team, Player, Game, Series, PlayInGame, GameResult, StatLine, emptyLine, addLine, SeasonSummary, CareerSeason,
@@ -487,7 +487,7 @@ export function fitNormsAll(lg: League): FitNorms {
  * fit the player's team gets: ▲ in the tactics screen) and uses up to two on offense and two on defense – only
  * clear fits; everything else stays neutral. Tempo, zone and the full-court press are left to the team's own style.
  */
-export const AI_TAC = { groups: ['of', 'tempo', 'shots', 'contact', 'hunt', 'oreb', 'df', 'aggr', 'dreb', 'cover', 'fcp', 'zone'], min: 1.0, per: 1, dilute: 0.5, lean: 0.8 };
+export const AI_TAC = { groups: ['of', 'tempo', 'shots', 'contact', 'hunt', 'oreb', 'df', 'aggr', 'dreb', 'cover', 'fcp', 'zone'], min: 1.0, per: 1, dilute: 0.5, lean: 0.8, stick: 0.8 };
 /** Styles some coaches play by taste (share of coaches): a zone, the press, a slow game, physical defense. */
 const STYLE: Record<string, number> = { 'zone:often': 0.12, 'fcp:makes': 0.08, 'tempo:patient': 0.1, 'aggr:phys': 0.12, 'contact:draw': 0.06 };
 function coachLean(tid: string, a: string, b: string) { let h = 2166136261; for (const ch of tid + '|' + a + '|' + b) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10000) / 10000; }
@@ -497,11 +497,13 @@ export function aiTactics(lg: League, tid: string) {
   const key = `${lg.season}:${Math.floor((lg.day ?? 0) / 14)}:${lg.phase === 'playoffs' ? 'po' : ''}`;
   let m = AITAC.get(lg); if (!m) { m = new Map(); AITAC.set(lg, m); }
   const c = m.get(tid); if (c && c.key === key) return c.tac;
-  const five = lg.teams[tid].roster.map(pid => lg.players[pid]).filter(p => p && !(p.injury > 0)).map(p => prep(p, lg.season)).sort((a, b) => b.bpm - a.bpm).slice(0, 5);
+  // (a short injury does not change how a coach plays – only a long one does)
+  const five = lg.teams[tid].roster.map(pid => lg.players[pid]).filter(p => p && !(p.injury > 15)).map(p => prep(p, lg.season)).sort((a, b) => b.bpm - a.bpm).slice(0, 5);
+  const fam = lg.teams[tid].fam;
   const ch: Record<string, string> = {};
   if (five.length === 5) {
     const z = fitZ(tacTraits(five), fitNorms(lg));
-    const best: { side: string; g: string; o: string; f: number }[] = [];
+    const best: { side: string; g: string; o: string; f: number }[] = [], prevS: { side: string; g: string; o: string; f: number }[] = [];
     for (const g of GROUPS) {
       if (!AI_TAC.groups.includes(g.k) || (g.from && lg.season < g.from)) continue;
       let top: { o: string; f: number } | null = null;
@@ -511,12 +513,28 @@ export function aiTactics(lg: League, tid: string) {
         // the coach's own leanings (the same for his team, season to season): some like to zone, press or play slow
         // whatever the roster – a style a fit alone would never pick
         const lean = (coachLean(tid, g.k, o.k) - 0.5) * AI_TAC.lean + (STYLE[g.k + ':' + o.k] && coachLean(tid, 'style', g.k + o.k) < STYLE[g.k + ':' + o.k] ? 1.5 : 0);
-        const f = (g.side === 'o' ? offFit(tc, z) : (() => { const d = defFit(tc, z, g.k === 'fcp'); return d.d + d.to; })()) + lean;
+        // what the team already knows counts: a coach does not throw away a learned system for a small gain
+        const known = fam ? AI_TAC.stick * (famOf(fam, g.k, o.k) - FAM.start) : 0;
+        const f = (g.side === 'o' ? offFit(tc, z) : (() => { const d = defFit(tc, z, g.k === 'fcp'); return d.d + d.to; })()) + lean + known;
         if (f >= AI_TAC.min && (!top || f > top.f)) top = { o: o.k, f };
       }
       if (top) best.push({ side: g.side, g: g.k, o: top.o, f: top.f });
+      // the choice he has now, scored the same way (for sticking with it)
+      const was = c?.ch[g.k];
+      if (was && (!top || top.o !== was)) {
+        const tc = tacFrom({ [g.k]: was });
+        const lean = (coachLean(tid, g.k, was) - 0.5) * AI_TAC.lean + (STYLE[g.k + ':' + was] && coachLean(tid, 'style', g.k + was) < STYLE[g.k + ':' + was] ? 1.5 : 0);
+        const known = fam ? AI_TAC.stick * (famOf(fam, g.k, was) - FAM.start) : 0;
+        prevS.push({ side: g.side, g: g.k, o: was, f: (g.side === 'o' ? offFit(tc, z) : (() => { const d = defFit(tc, z, g.k === 'fcp'); return d.d + d.to; })()) + lean + known });
+      } else if (was && top) prevS.push({ side: g.side, g: g.k, o: was, f: top.f });
     }
-    for (const side of ['o', 'd']) best.filter(b => b.side === side).sort((a, b) => b.f - a.f).slice(0, AI_TAC.per).forEach(b => { ch[b.g] = b.o; });
+    for (const side of ['o', 'd']) {
+      const cand = best.filter(b => b.side === side).sort((a, b) => b.f - a.f).slice(0, AI_TAC.per);
+      const keep = prevS.filter(b => b.side === side && b.f >= AI_TAC.min - 0.4);
+      // he changes only for something clearly better (else he keeps what he plays)
+      const pick = keep.length && (!cand.length || cand[0].f < keep[0].f + 0.5) ? keep.slice(0, AI_TAC.per) : cand;
+      pick.forEach(b => { ch[b.g] = b.o; });
+    }
   }
   const tac = Object.keys(ch).length ? tacFrom(ch) : undefined;
   m.set(tid, { key, tac, ch });
@@ -650,7 +668,7 @@ function recordResult(lg: League, res: GameResult, rng: Rng) {
   lg.recent.push(res);
   gameLog(lg, res);
   // the tactics each side used grow more familiar (the others fade)
-  for (const tid of [res.home.tid, res.away.tid]) { const t = lg.teams[tid]; if (!t) continue; const m = isHuman(lg, tid) || (t.mgmt as any)?.imported ? t.mgmt : undefined; famUpdate(t, m?.choice ?? aiTacChoice(lg, tid)); }
+  for (const tid of [res.home.tid, res.away.tid]) { const t = lg.teams[tid]; if (!t) continue; const m = isHuman(lg, tid) || (t.mgmt as any)?.imported ? t.mgmt : undefined; famUpdate(t, m ? (m.choice ?? {}) : aiTacChoice(lg, tid)); }
   trackGame(lg, res);
   // keep the latest 400 games, and every game of the user's team this season
   if (lg.recent.length > 400) {

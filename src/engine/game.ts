@@ -229,7 +229,7 @@ export function offFit(OT: Tactics, z: Record<string, number>) {
     + P(OT.focus) * z.star + N(OT.focus) * z.ast
     + P(OT.post) * z.post + P(OT.pnr) * 0.5 * (z.hb + z.rim)
     + P(OT.pace) * z.ath - N(OT.pace) * z.ath
-    + P(OT.draw) * z.drw + P(OT.hunt) * z.star + P(OT.crash) * z.orb;
+    + P(OT.draw) * z.drw + P(OT.hunt) * z.star + P(OT.crash) * z.orb - N(OT.crash) * 0.6 * z.orb;
 }
 /**
  * Tactic against tactic: what the offence looks for against what the defence takes away (in units of FIT.cx logit on

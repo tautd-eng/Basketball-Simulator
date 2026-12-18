@@ -209,7 +209,8 @@ function TacticsPanel({ lg, onChange }: any) {
           const g = lg.schedule?.find((x: any) => !x.done && (x.home === lg.userTid || x.away === lg.userTid));
           if (!g) return null;
           const opp = g.home === lg.userTid ? g.away : g.home;
-          const their = aiTacChoice(lg, opp);
+          const om = lg.teams[opp]?.mgmt;
+          const their = isHuman(lg, opp) || om?.imported ? (om?.choice ?? {}) : aiTacChoice(lg, opp);
           const names = Object.entries(their).map(([gk, ok]) => { const G = GROUPS.find(x => x.k === gk); return `${G?.opts.find(o => o.k === ok)?.t ?? ok}`; });
           const mine = tacFrom(ch), th = tacFrom(their);
           const atk = counterEdge(mine, th), def = -counterEdge(th, mine);
