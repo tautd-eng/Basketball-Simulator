@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Trade screen: build a proposal with another team and see the AI's answer before sending it.
+import { Logo, PFace, colorsOf } from './art';
 import { injTime } from '../league/calendar';
 import { TL } from './nav';
 import { run } from '../league/commands';
@@ -135,7 +136,7 @@ export function Trades({ lg, openPlayer, onDone, seed }: any) {
     const rights = other && lg.teams[other] ? rightOptions(lg, tid, other) : [];
     return (
       <div className="trade-side">
-        <h3>{label}</h3>
+        <h3 className="ts-head" style={{ '--c1': colorsOf(tid, t.abbr)[0] } as any}><Logo t={t} size={30} />{label}</h3>
         <p className="dim">{t.roster.length} players · payroll {Math.round(payroll(lg, tid) * 100)}% of the cap{usd(payroll(lg, tid), lg.season)} · {t.mode === 'allin' ? 'all-in – buying for now' : t.mode === 'tank' ? 'tanking – selling veterans' : t.mode === 'rising' ? 'rising – protecting youth' : t.mode === 'capclear' ? 'clearing salary' : t.mode === 'retool' ? 'retooling – open to side moves' : ({ contend: 'contender', middle: 'middle of the pack', rebuild: 'rebuilding' } as any)[t.strategy]}{hardCap(lg) < Infinity ? ` · ${Math.max(0, Math.round((hardCap(lg) - payroll(lg, tid)) * 100))}% left under the hard cap` : ''}</p>
         <ul className="pick-list">
           {players.map((p: any) => {
@@ -144,6 +145,7 @@ export function Trades({ lg, openPlayer, onDone, seed }: any) {
               <li key={k}>
                 <label className={sel.has(k) ? 'on' : ''}>
                   <input type="checkbox" id={`tr-${tid}-${p.id}`} checked={sel.has(k)} onChange={() => toggle(sel, setSel, k)} />
+                  <span className="tp-face"><PFace lg={lg} p={p} size={30} /></span>
                   <span className="tp-name"><button type="button" className="link" onClick={e => { e.preventDefault(); e.stopPropagation(); openPlayer(p.id); }} title="Player card">{p.name}</button></span>
                   <span className="tp-meta">{posLabel(p)} · age {ageIn(p, lg.season)} · OVR {ovrOf(p.z, p.id)} · pot. <PotOf p={p} s={lg.season} /> · {money(p.contract.sal, lg.season)}, {yrsTxt(lg, p.contract)} (’{String(p.contract.exp).slice(2)}){b && lg.teams[b] ? <> · <span className={`tv ${valCls(tradeableValue(lg, p, b))}`} title={`How much the ${lg.teams[b].name} value this player in a trade (production minus salary cost)`}>value {tradeableValue(lg, p, b).toFixed(1)}</span></> : null}</span>
                 </label>

@@ -1,5 +1,6 @@
 // Salary cap breakdown: a team's contracts season by season (as shares of each season's cap), and the league at a glance.
 import { useState } from 'react';
+import { PFace, colorsOf } from './art';
 import { posLabel, natural } from './positions';
 import { shownOvr as ovrOf } from '../data';
 import { payroll, hardCap, deadPay, MIN_SAL, DEAD_SHARE, MAX_SAL } from '../ai/value';
@@ -73,6 +74,13 @@ export function TeamSalary({ lg, tid, openPlayer, openTeam, title, focus }: any)
         <div><span>Hard cap room</span><b className={hc - pay < 0.05 ? 'neg' : ''}>{pc(hc - pay)}</b><small>to the {Math.round(hc * 100)}% limit</small></div>
         <div className="sal-legend"><span><i className="sw team"></i>Team option</span><span><i className="sw player"></i>Player option</span><span><i className="sw rk"></i>Rookie deal</span><span><i className="sw ext"></i>Extension</span></div>
       </div>
+      {(() => { const lim = Math.max(hc < Infinity ? hc : 1.4, pay) || 1; const [c1] = colorsOf(tid, t.abbr); const pl = [...ps].filter((p: any) => salIn(p, S) > 0).sort((x: any, y: any) => salIn(y, S) - salIn(x, S));
+        return <div className="sal-bar" style={{ '--c1': c1 } as any}>
+          {pl.map((p: any, i: number) => <span key={p.id} className="sal-seg" style={{ width: `${salIn(p, S) / lim * 100}%`, opacity: 1 - Math.min(0.6, i * 0.05) }} title={`${p.name}: ${pc(salIn(p, S))}`}>{salIn(p, S) / lim > 0.09 ? <><PFace lg={lg} p={p} size={22} /><span>{p.name.split(' ').slice(-1)[0]}</span></> : null}</span>)}
+          {deadPay(lg, tid, S) > 0 && <span className="sal-seg dead" style={{ width: `${deadPay(lg, tid, S) / lim * 100}%` }} title="Released players still on the books" />}
+          <span className="sal-mark" style={{ left: `${1 / lim * 100}%` }}><i>cap</i></span>
+          {hc < Infinity && <span className="sal-mark hard" style={{ left: `${hc / lim * 100}%` }}><i>hard cap</i></span>}
+        </div>; })()}
       <div className="tbl-wrap"><table className="tbl sal-tbl" ref={el => registerTable(el, () => rows)}>
         <thead><tr><th className="l">Player</th><th>Pos</th><th>Age</th><th>OVR</th>{YRS.map(s => <th key={s}>{seasonLabel(s)}</th>)}</tr></thead>
         <tbody>

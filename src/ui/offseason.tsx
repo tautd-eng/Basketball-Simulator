@@ -1,6 +1,8 @@
 // @ts-nocheck
 // Off-season screens: draft day (one pick at a time), the free-agency hub
 // (three stages) and the free-agent list where the user makes offers.
+import { Skills } from './skills';
+import { PFace } from './art';
 import { profileCol } from './profile';
 import { PosFilter } from './posfilter';
 import { guardMove } from './guard';
@@ -754,7 +756,7 @@ export function FreeAgentsView({ lg, onChange, openPlayer }: any) {
     return [...new Set([...(ai ?? []).map((o: any) => o.tid), ...people])].filter(t => t !== lg.userTid);
   };
   const cols = [
-    { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <><button className="link" onClick={() => openPlayer(r.p.id)}>{v}</button>{r.p.bird && r.p.bird === lg.userTid ? <span className="chip tiny">yours</span> : null}{offersOn(lg, r.p.id).some((o: any) => o.tid === lg.userTid) ? <span className="chip tiny on-clock" title="You made him an offer">offer made</span> : null}{r.p.rfa ? <span className="chip tiny rfa" title={`Restricted free agent: the ${lg.teams[r.p.rfa]?.name} can match an offer`}>RFA {lg.teams[r.p.rfa]?.abbr}</span> : null}</> },
+    { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <><PFace lg={lg} p={r.p} /><button className="link" onClick={() => openPlayer(r.p.id)}>{v}</button>{r.p.bird && r.p.bird === lg.userTid ? <span className="chip tiny">yours</span> : null}{offersOn(lg, r.p.id).some((o: any) => o.tid === lg.userTid) ? <span className="chip tiny on-clock" title="You made him an offer">offer made</span> : null}{r.p.rfa ? <span className="chip tiny rfa" title={`Restricted free agent: the ${lg.teams[r.p.rfa]?.name} can match an offer`}>RFA {lg.teams[r.p.rfa]?.abbr}</span> : null}</> },
     { key: 'need', label: 'Asks', title: 'What he asks from your team (for the length he would pick himself) – set by the market: what the teams with room could pay him', get: (r: any) => r.need,
       fmt: (v: any, r: any) => { const n = lg.fa?.mktN?.[r.p.id]; const m = lg.fa?.mkt?.[r.p.id]; return <span title={m !== undefined ? `Market read: ${n} team${n === 1 ? '' : 's'} could pay his full value; he expects about ${moneyOf(m, N)}` : maxPlayerOf(r.p, N) ? 'A max player: he asks for the max' : ''}>{moneyOf(v, N)}{m !== undefined && m < askingSalary(r.p, N) * 0.97 ? <span className="dim small-t"> ↓mkt</span> : null}</span>; } },
     ...(u ? [{ key: 'disc', label: 'For you', title: 'Discount he gives your team (+) or premium he wants (−) compared to his market price', get: (r: any) => discount(lg, r.p, u.tid), fmt: (v: any, r: any) => <span className={v > 0.02 ? 'pos' : v < -0.02 ? 'neg' : 'dim'} title={reasons(lg, r.p, u.tid).map(x => x.t).join('; ') || 'he doesn\'t mind either way'}>{v > 0 ? '+' : ''}{Math.round(v * 100)}%</span> }] : []),
@@ -788,6 +790,15 @@ export function FreeAgentsView({ lg, onChange, openPlayer }: any) {
             : 'You can sign players in free agency and during the regular season.'}
           {u ? ` Asking prices are for your team: players come cheaper to a strong team and where they'll get a big role.` : ''}
         </p>
+        {rows.length > 0 && <div className="fa-best">{[...rows].sort((x: any, y: any) => ovrOf(y.p.z, y.p.id) - ovrOf(x.p.z, x.p.id)).slice(0, 5).map((r: any) => (
+          <button key={r.p.id} className="fa-card" onClick={() => openPlayer(r.p.id)}>
+            <span className="th-ovr fa-ovr">{ovrOf(r.p.z, r.p.id)}</span>
+            <PFace lg={lg} p={r.p} size={52} />
+            <b className="fa-n">{r.p.name}</b>
+            <span className="dim small-t">{posLabel(r.p)} · {ageIn(r.p, N)} yrs</span>
+            <Skills p={r.p} season={N} max={3} />
+          </button>))}
+        </div>}
         <div className="def-row">
           <PosFilter value={pos} onChange={setPos} />
           {u && <label className="chk" title="Only players whose asking price you could pay now: under the cap, with an exception, or at the minimum – counting the room your open offers already take"><input type="checkbox" checked={afford} onChange={e => setAfford(e.target.checked)} /> Affordable{afford ? <span className="dim"> ({rows.length} of {rows0.length})</span> : null}</label>}

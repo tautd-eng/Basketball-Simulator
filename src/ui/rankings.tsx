@@ -5,7 +5,7 @@ import { PosFilter } from './posfilter';
 import { fmtAttr, defCols, grouped } from './grades';
 import { POS_FILTER, natural, posLabel, posOk } from './positions';
 import { htStr, htCol, htDiff } from './units';
-import { TLogo, PFace } from './art';
+import { TLogo, PFace, Logo, colorsOf } from './art';
 import { useNavState } from './nav';
 import { useMemo, useState } from 'react';
 import { devReason, perfDetail } from './offsteps';
@@ -202,6 +202,15 @@ function PowerRankings({ lg, openTeam, openPlayer }: any) {
           ? 'The ranking blends roster strength with how the team actually plays (point margin per 100 possessions). The more games played, the more results count.'
           : 'The season hasn\'t started – the ranking is based on roster strength only.'} Small numbers show the league rank in that stat; # is the league-wide rank, also when you filter by conference or division. Click a column to sort.
       </p>
+      <div className="podium">{[...rows].sort((a: any, b: any) => b.power - a.power).slice(0, 3).map((r: any, i: number) => { const [c1, c2] = colorsOf(r.t.tid, r.t.abbr);
+        return <button key={r.t.tid} className={`pod pod${i + 1}`} style={{ '--c1': c1, '--c2': c2 } as any} onClick={() => openTeam(r.t.tid)}>
+          <span className="pod-rk">#{r.powerRk}</span>
+          <Logo t={r.t} size={i === 0 ? 76 : 60} />
+          <b className="pod-name">{r.t.name}</b>
+          <span className="pod-rec">{r.w}–{r.l}{r.net != null ? ` · net ${(r.net > 0 ? '+' : '') + r.net.toFixed(1)}` : ` · OVR ${Math.round(r.ovr)}`}</span>
+          {r.star && <span className="pod-star"><PFace lg={lg} p={r.star} size={26} /><span>{r.star.name}</span></span>}
+        </button>; })}
+      </div>
       <SortTable cols={cols} rows={rows} initial="power" rowClass={(r: any) => (r.t.tid === lg.userTid ? 'mine' : '')} />
     </div>
   );
