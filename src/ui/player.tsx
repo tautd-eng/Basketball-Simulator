@@ -206,42 +206,47 @@ export function ExtensionBox({ lg, p, onChange, compact, openPlayer }: any) {
   const bump = (dx: number) => setSal(Math.max(0.012, Math.min(max, Math.round((offer + dx) * 10000) / 10000)));
   const talks = talksLeft(lg, p), cooling = talks !== 'open';
   return (
-    <div className="offer ext" role="group" aria-label={`Contract extension for ${p.name}`}>
-      <div><b>Extend {compact ? (openPlayer ? <button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button> : p.name) : 'contract'}</b> <span className="dim">Contract ends this season. Market value (what he would ask in free agency): <b>{pc(est.ask)}</b> of the cap{dol ? ` (${$(est.ask)})` : ''} · max {pc(max)}.</span></div>
-      <div className="ext-interest">
-        <span className="rl">Wants to stay</span>
-        <span className="bar"><span style={{ width: `${est.interest}%` }}></span></span>
-        <span className="rv">{est.interest >= 70 ? 'keen' : est.interest >= 40 ? 'open' : 'not sold'}</span>
+    <div className="offer ext ext2" role="group" aria-label={`Contract extension for ${p.name}`}>
+      <div className="x2-head">
+        <PFace lg={lg} p={p} size={54} />
+        <div className="x2-title"><span className="x2-k">Contract extension</span><b>{compact ? (openPlayer ? <button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button> : p.name) : p.name}</b><span className="small-t dim">contract ends this season · now {pc(p.contract.sal)}</span></div>
+        <div className="x2-stay">
+          <span className="x2-k">Wants to stay</span>
+          <span className="x2-meter"><i style={{ width: `${est.interest}%`, background: est.interest >= 70 ? 'var(--pos, #3fb565)' : est.interest >= 40 ? '#e0b84f' : 'var(--neg, #e05a5a)' }} /></span>
+          <b>{est.interest >= 70 ? 'Keen' : est.interest >= 40 ? 'Open' : 'Not sold'}</b>
+        </div>
       </div>
-      {est.why.length > 0 && <p className="note">{est.why.join(' · ')}</p>}
-      <div className="ext-calc">
-        <span>Market value <b>{pc(est.ask)}</b></span>
-        {est.parts.map((x: any, i: number) => <span key={i} className={x.pct < 0 ? 'pos' : 'neg'}>{x.pct < 0 ? '−' : '+'}{Math.abs(x.pct * 100).toFixed(1)}% <span className="dim">{x.t}</span></span>)}
-        <span>= his number for {years} yr{years > 1 ? 's' : ''}: <b>{pc(est.need)}</b>{dol ? ` (${$(est.need)})` : ''}</span>
+      {est.why.length > 0 && <div className="x2-why">{est.why.map((w: string) => <span key={w} className="chip tiny">{w}</span>)}</div>}
+      <div className="x2-cards">
+        <div className="th-card"><span className="th-k">Market value</span><b className="th-v">{pc(est.ask)}</b><span className="th-sub">what he asks in free agency{dol ? ` · ${$(est.ask)}` : ''}</span></div>
+        <div className="th-card"><span className="th-k">His number · {years} yr{years > 1 ? 's' : ''}</span><b className="th-v">{pc(est.need)}</b><span className="th-sub">{est.parts.map((x: any) => `${x.pct < 0 ? '−' : '+'}${Math.abs(x.pct * 100).toFixed(1)}% ${x.t.split(' – ')[0]}`).join(' · ') || 'no adjustments'}</span></div>
+        <div className="th-card"><span className="th-k">Max</span><b className="th-v">{pc(max)}</b><span className="th-sub">of the cap</span></div>
       </div>
-      <table className="tbl compact ext-years">
-        <thead><tr><th className="l">Years</th>{[1, 2, 3, 4, 5].map(y => <th key={y}><button className={`small ${y === years ? 'primary' : ''}`} onClick={() => { setYears(y); setSal(null); }}>{y}</button></th>)}</tr></thead>
-        <tbody><tr><td className="l dim">He signs for</td>{[1, 2, 3, 4, 5].map(y => { const n = extensionNeed(lg, p, lg.userTid, y).need; return <td key={y} className={y === years ? 'on' : ''}>{pc(n)}{dol && <><br /><span className="dim small-t">{$(n)}</span></>}</td>; })}</tr></tbody>
-      </table>
-      <div className="ext-adjust">
-        <span>Your offer for <b>{years}</b> yr{years > 1 ? 's' : ''}:</span>
-        <button className="small" onClick={() => bump(-0.01)} aria-label="1% of the cap less">−1%</button>
-        <button className="small" onClick={() => bump(-0.0025)} aria-label="a quarter percent less">−¼</button>
-        <b className="ext-amt">{(offer * 100).toFixed(2)}% {dol && <span className="dim">· {$(offer)}</span>}</b>
-        <button className="small" onClick={() => bump(0.0025)} aria-label="a quarter percent more">+¼</button>
-        <button className="small" onClick={() => bump(0.01)} aria-label="1% of the cap more">+1%</button>
-        <ExactPct value={offer} min={0.012} max={max} onSet={(v: number) => setSal(v)} />
-        <button className="small" onClick={() => setSal(max)}>Max</button>
-        <button className="small ghost" onClick={() => setSal(null)}>His number</button>
+      <div className="x2-years">{[1, 2, 3, 4, 5].map(y => { const n = extensionNeed(lg, p, lg.userTid, y).need; return (
+        <button key={y} className={`x2-y ${y === years ? 'on' : ''}`} onClick={() => { setYears(y); setSal(null); }}>
+          <b>{y} yr{y > 1 ? 's' : ''}</b><span>{pc(n)}</span>{dol && <span className="small-t dim">{$(n)}</span>}
+        </button>); })}
       </div>
+      <div className="x2-offer">
+        <span className="x2-k">Your offer · {years} yr{years > 1 ? 's' : ''}</span>
+        <div className="x2-step">
+          <button className="small" onClick={() => bump(-0.01)} aria-label="1% of the cap less">−1%</button>
+          <button className="small" onClick={() => bump(-0.0025)} aria-label="a quarter percent less">−¼</button>
+          <b className="x2-amt">{(offer * 100).toFixed(2)}%{dol && <span className="dim small-t"> {$(offer)}</span>}</b>
+          <button className="small" onClick={() => bump(0.0025)} aria-label="a quarter percent more">+¼</button>
+          <button className="small" onClick={() => bump(0.01)} aria-label="1% of the cap more">+1%</button>
+        </div>
+        <div className="x2-step"><ExactPct value={offer} min={0.012} max={max} onSet={(v: number) => setSal(v)} /><button className="small" onClick={() => setSal(max)}>Max</button><button className="small" onClick={() => setSal(null)}>His number</button></div>
+      </div>
+      {!cooling && ch.chance > 0 && ch.chance < 1 && <div className="x2-chance"><span className="x2-meter"><i style={{ width: `${ch.chance * 100}%`, background: ch.chance > 0.6 ? 'var(--pos, #3fb565)' : ch.chance > 0.3 ? '#e0b84f' : 'var(--neg, #e05a5a)' }} /></span><b>{Math.round(ch.chance * 100)}%</b> he signs</div>}
       <div className={`ext-chance ${cooling ? 'neg' : ch.chance >= 1 ? 'pos' : ch.chance > 0.4 ? 'mid' : 'neg'}`}>
         {cooling ? (talks === 'wait' ? <>He turned down your offer – he will listen once more on deadline day (day {deadlineDay(lg) + 1}).</> : <>He turned down your offers – no more extension talks this season; he goes to free agency.</>)
           : ch.chance >= 1 ? <>He signs – this is his number{offer > ch.need + 1e-4 ? ` (you are paying ${((offer - ch.need) * 100).toFixed(2)}% more than you need to)` : ''}.</>
-          : ch.chance > 0 ? <>A gamble: <b>{Math.round(ch.chance * 100)}%</b> he takes {((1 - offer / ch.need) * 100).toFixed(1)}% less than his number – the more he wants to stay, the more room there is. If he says no before the deadline, you get one last try on deadline day; a second no and he goes to free agency.</>
+          : ch.chance > 0 ? <>A gamble: he takes {((1 - offer / ch.need) * 100).toFixed(1)}% less than his number only if he wants to stay. A no before the deadline leaves you one last try on deadline day; a second no and he goes to free agency.</>
           : est.out ? <>He wants out: what he would ask to stay is more than a max contract – he is going to free agency.</>
           : <>He will not take this – {est.interest < 40 ? 'he is not sold on staying, so no discount at all.' : 'too far under his number.'}</>}
       </div>
-      <button className="primary" disabled={cooling || ch.chance <= 0} onClick={() => { const r = run(lg, { t: 'extend', pid: p.id, sal: offer, yrs: years }); setMsg(r.msg); setSal(null); onChange?.(); }}>Offer {years} yr{years > 1 ? 's' : ''} at {dol ? $(offer) : pc(offer)}</button>
+      <button className="primary x2-go" disabled={cooling || ch.chance <= 0} onClick={() => { const r = run(lg, { t: 'extend', pid: p.id, sal: offer, yrs: years }); setMsg(r.msg); setSal(null); onChange?.(); }}>Offer {years} yr{years > 1 ? 's' : ''} at {dol ? $(offer) : pc(offer)}</button>
       {msg && <span className="hint" role="status">{msg}</span>}
     </div>
   );

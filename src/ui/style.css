@@ -1845,3 +1845,24 @@ main select option { background: var(--surface); color: var(--ink); }
 .ext-talk .offer button:not(.primary):not(.on) { background: var(--sunk); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
 .ext-talk .offer button:not(.primary):not(.on):hover { border-color: var(--accent); }
 .ext-talk .offer { border: 0; padding: 0; background: none; }
+/* extension talks */
+.ext2 { display: flex; flex-direction: column; gap: 10px; }
+.x2-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.x2-title { display: flex; flex-direction: column; min-width: 0; flex: 1; } .x2-title b { font-size: 18px; }
+.x2-k { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; opacity: .65; }
+.x2-stay { display: flex; flex-direction: column; gap: 4px; min-width: 180px; }
+.x2-meter { display: block; height: 8px; border-radius: 4px; background: var(--sunk); overflow: hidden; } .x2-meter i { display: block; height: 100%; border-radius: 4px; }
+.x2-why { display: flex; gap: 5px; flex-wrap: wrap; }
+.x2-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.x2-cards .th-sub { white-space: normal; }
+.x2-years { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.x2-y { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--sunk); color: var(--ink); font: inherit; cursor: pointer; }
+.x2-y span { font-variant-numeric: tabular-nums; font-size: 15px; }
+.x2-y.on { border: 2px solid var(--accent); background: var(--accent-soft); }
+.x2-offer { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--sunk); }
+.x2-step { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.x2-amt { font-size: 26px; font-variant-numeric: tabular-nums; min-width: 130px; text-align: center; }
+.ext2 .x2-step button.small { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; }
+.x2-chance { display: flex; align-items: center; gap: 8px; } .x2-chance .x2-meter { flex: 1; max-width: 260px; }
+.x2-go { align-self: flex-start; font-size: 15px; padding: 8px 16px; }
+@media (max-width: 560px) { .x2-cards { grid-template-columns: 1fr; } .x2-years { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
