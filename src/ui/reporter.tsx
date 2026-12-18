@@ -2,6 +2,7 @@
 // "Daily roundup": a ~100-word sports-desk intro about the last day of games.
 // Claude writes it (sample capability, on the viewer's account); when that is
 // not available a short text is put together from the same facts.
+import { PFace, TLogo, colorsOf } from './art';
 import { Linkify, PL, TL, nav } from './nav';
 import { useEffect, useRef, useState } from 'react';
 import { standings } from '../league/league';
@@ -149,9 +150,27 @@ export function Reporter({ lg, sampler, busy, onSaved }: any) {
   const writing = state && state.key === g.d.key && (state.status === 'thinking' || state.status === 'writing');
   const shown = writing ? null : saved ?? { ...fallback, by: 'auto' };
   const dateLine = g.d.po ? `${g.d.season} playoffs` : `${g.d.season - 1}–${String(g.d.season).slice(2)} season, day ${g.d.day + 1}`;
+  const star = g.star, sp = star && lg.players[star.pid], [sc1] = star ? colorsOf(star.tid, lg.teams[star.tid]?.abbr) : ['#556'];
   return (
     <div className="panel reporter">
       <p className="eyebrow">Daily roundup · {dateLine}</p>
+      <div className="rp-visual">
+        {sp && <button className="rp-star" style={{ '--c1': sc1 } as any} onClick={() => nav.player(sp.id)}>
+          <span className="rp-k">Player of the night</span>
+          <PFace lg={lg} p={sp} size={72} />
+          <b>{sp.name}</b>
+          <span className="rp-line">{star.st.pts} <i>pts</i> {star.st.orb + star.st.drb} <i>reb</i> {star.st.ast} <i>ast</i></span>
+          <span className="small-t">{lg.teams[star.tid]?.abbr} · {star.won ? 'won' : 'lost'}</span>
+        </button>}
+        <div className="rp-scores">{[g.closest, g.blowout].filter((x: any, i: number, a: any[]) => x && a.indexOf(x) === i).map((x: any) => (
+          <div key={x.r.id} className={`rp-g ${x === g.closest && x.margin <= 5 ? 'close' : ''} ${x === g.blowout && x.margin >= 20 ? 'blow' : ''}`}>
+            <span className="rp-t w"><TLogo lg={lg} tid={x.W.tid} size={18} />{lg.teams[x.W.tid]?.abbr}<b>{x.W.pts}</b></span>
+            <span className="rp-t"><TLogo lg={lg} tid={x.L.tid} size={18} />{lg.teams[x.L.tid]?.abbr}<b>{x.L.pts}</b></span>
+            <span className="rp-tag">{x === g.closest ? (x.ot ? 'overtime' : 'closest game') : 'biggest win'}</span>
+          </div>))}
+        </div>
+      </div>
+      {g.streaks.length > 0 && <p className="rp-streaks">{g.streaks.slice(0, 3).map((x: any) => <span key={x.t} className={`chip tiny ${x.w ? 'pos-chip' : 'neg-chip'}`}><TL tid={x.t} abbr /> {x.w ? 'W' : 'L'}{x.n}</span>)}</p>}
       {writing ? (
         <>
           <h2 className="headline">{state!.status === 'thinking' ? 'Writing…' : <Linkify text={state!.text.split('\n')[0]} />}</h2>

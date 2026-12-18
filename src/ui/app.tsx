@@ -1048,6 +1048,7 @@ function Setup({ onStart, onBack, host }: any) {
 function Fold({ children }: any) { return children ?? null; }
 
 function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, playable, replay, sampler, onSaved, goFA, onTick }: any) {
+  const [prevOpen, setPrevOpen] = useState(false);
   const last = lg.history[lg.history.length - 1];
   const step = lg.phase === 'draft' ? offStep(lg) : null;
   // a finished offseason step opened again from the step bar, just to look (nothing can be changed there)
@@ -1103,7 +1104,7 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
         <SeasonPreview lg={lg} openTeam={openTeam} />
         <div className="grid-2">
           <section className="col"><Fold id="today" title="Opening night"><Today lg={lg} watch={watch} clutch={clutch} busy={busy} playable={playable} replay={replay} openGame={openGame} /></Fold></section>
-          <section className="col"><Fold id="news" title="League news"><News lg={lg} /></Fold></section>
+          <section className="col"></section>
         </div>
       </PreviewStep>
     </div>
@@ -1114,7 +1115,7 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
       <DraftRoom lg={lg} onChange={onSaved} onTick={onTick} openPlayer={openPlayer} openTeam={openTeam} />
       <div className="grid-2">
         <section className="col">{last && <Fold id="results" title="Season results"><SeasonCard lg={lg} s={last} openPlayer={openPlayer} /></Fold>}<Fold id="standings" title="Standings"><Standings lg={lg} openTeam={openTeam} /></Fold></section>
-        <section className="col"><Fold id="reporter" title="Daily roundup" sel=".eyebrow"><Reporter lg={lg} sampler={sampler} busy={busy} onSaved={onSaved} /></Fold><Fold id="news" title="League news"><News lg={lg} /></Fold></section>
+        <section className="col"><Fold id="reporter" title="Daily roundup" sel=".eyebrow"><Reporter lg={lg} sampler={sampler} busy={busy} onSaved={onSaved} /></Fold></section>
       </div>
     </div>
   );
@@ -1125,7 +1126,7 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
         : <div className="panel accent"><h2>Draft complete</h2><p className="note">Click “To free agency” at the top.</p></div>}
       <div className="grid-2">
         <section className="col">{last && <Fold id="results" title="Season results"><SeasonCard lg={lg} s={last} openPlayer={openPlayer} /></Fold>}</section>
-        <section className="col"><Fold id="news" title="League news"><News lg={lg} /></Fold></section>
+        <section className="col"></section>
       </div>
     </div>
   );
@@ -1133,20 +1134,21 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
     <>
     <MyTeamBanner lg={lg} openTeam={openTeam} />
     <LeadersStrip lg={lg} openPlayer={openPlayer} />
+    {lg.phase === 'regular' && <div className="ov-bar"><button className="ov-side-btn" onClick={() => setPrevOpen(true)}>📋 Season preview <span className="dim small-t">– title favourites, team by team</span> ›</button></div>}
+    {prevOpen && <div className="overlay" onClick={() => setPrevOpen(false)}><aside className="drawer wide" role="dialog" aria-label="Season preview" onClick={e => e.stopPropagation()}><button className="close ghost" onClick={() => setPrevOpen(false)} aria-label="Close">✕</button><SeasonPreview lg={lg} forceOpen openTeam={(t: string) => { setPrevOpen(false); openTeam(t); }} /></aside></div>}
+    {lg.phase === 'regular' && <Fold id="standings" title="Standings"><Standings lg={lg} openTeam={openTeam} /></Fold>}
     <div className="grid-2">
       <section className="col">
         <Fold id="today" title={lg.phase === 'playoffs' ? 'Next playoff games' : 'Today\'s games'}><Today lg={lg} watch={watch} clutch={clutch} busy={busy} playable={playable} replay={replay} openGame={openGame} /></Fold>
         {lg.phase === 'playoffs' || (lg.series.length && lg.phase !== 'regular') ? <Fold id="bracket" title={`${lg.season} Playoffs`}><Bracket lg={lg} openTeam={openTeam} openGame={openGame} /></Fold> : null}
-        <Fold id="standings" title="Standings"><Standings lg={lg} openTeam={openTeam} /></Fold>
+        {lg.phase !== 'regular' && <Fold id="standings" title="Standings"><Standings lg={lg} openTeam={openTeam} /></Fold>}
       </section>
       <section className="col">
-        {lg.phase === 'regular' && <SeasonPreview lg={lg} openTeam={openTeam} />}
         {lg.phase === 'playoffs' && <Fold id="series" title="Series previews"><PlayoffPreviews lg={lg} openGame={openGame} /></Fold>}
         {lg.phase === 'playoffs' && lg.seasonAwards && <Fold id="awards" title="Awards"><RegAwardsCard lg={lg} a={lg.seasonAwards} openPlayer={openPlayer} /></Fold>}
         {last && (lg.phase === 'draft' || lg.phase === 'offseason') && <Fold id="results" title="Season results"><SeasonCard lg={lg} s={last} openPlayer={openPlayer} /></Fold>}
         <Fold id="latest" title="Latest games"><TodayGames lg={lg} openGame={openGame} /></Fold>
         <Fold id="reporter" title="Daily roundup" sel=".eyebrow"><Reporter lg={lg} sampler={sampler} busy={busy} onSaved={onSaved} /></Fold>
-        <Fold id="news" title="League news"><News lg={lg} /></Fold>
       </section>
     </div>
     </>
@@ -1762,9 +1764,10 @@ function HistoryView({ lg, openPlayer, openTeam, onSaved }: any) {
   const [tab, setTab] = useNavState<'main' | 'stand' | 'tstats' | 'fa' | 'hof' | 'gms' | 'edits'>('history.tab', 'main');
   const tabs = (
     <div className="seg hist-tabs" role="group" aria-label="History section">
-      {([['main', 'Champions & records'], ['stand', 'Standings'], ['tstats', 'Team stats'], ['fa', 'Free agency'], ['asg', 'All-Star'], ['hof', 'Hall of Fame'], ['gms', 'GMs'], ['edits', 'Edit log']] as const).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+      {([['main', 'Champions & records'], ['stand', 'Standings'], ['tstats', 'Team stats'], ['fa', 'Free agency'], ['asg', 'All-Star'], ['hof', 'Hall of Fame'], ['gms', 'GMs'], ['edits', 'Edit log'], ['news', 'League news']] as const).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
     </div>
   );
+  if (tab === 'news') return <div className="col">{tabs}<div className="panel"><h2>League news</h2><News lg={lg} /></div></div>;
   if (tab === 'gms') return <div className="col">{tabs}<GmHistory lg={lg} openTeam={openTeam} /></div>;
   if (tab === 'asg') return <div className="col">{tabs}<AllStarHistory lg={lg} /></div>;
   if (tab === 'edits') return <div className="col">{tabs}<EditLog lg={lg} openPlayer={openPlayer} /></div>;

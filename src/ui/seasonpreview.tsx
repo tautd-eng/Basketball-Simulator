@@ -166,13 +166,13 @@ function Why({ r }: any) {
   return <ul className="sp-why">{r.why.map((x: any, i: number) => <li key={i} className={x.good ? 'good' : 'bad'}>{x.good ? '+' : '−'} <Linkify text={x.t} /></li>)}</ul>;
 }
 
-export function SeasonPreview({ lg, openTeam }: any) {
+export function SeasonPreview({ lg, openTeam, forceOpen }: any) {
   const [openSt, setOpen] = useState<boolean | null>(null);
   const pv = ensurePreview(lg);
   if (!pv) return null;
   const played = activeTeams(lg).reduce((a: number, t: any) => a + t.w + t.l, 0) / Math.max(1, activeTeams(lg).length);
   const early = played < pv.G * 0.12;
-  const open = openSt ?? early;
+  const open = forceOpen || (openSt ?? early);
   const fav = pv.rows.slice(0, 5);
   const last = lg.history.find((h: any) => h.season === pv.season - 1);
   const lastW = (r: any) => (r.lastW != null ? r.lastW / Math.max(1, r.lastW + r.lastL) : null);
