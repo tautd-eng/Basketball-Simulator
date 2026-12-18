@@ -3,7 +3,7 @@
 // series and a prediction (series odds from team strength and home court).
 import { injTime } from '../league/calendar';
 import { useMemo, useState } from 'react';
-import { posLabel, natural } from './positions';
+import { posLabel, natural, slotsOf, SLOTS } from './positions';
 import { homeOfGame, seriesText, playoffFormat } from '../league/league';
 import { shownOvr as ovrOf } from '../data';
 import { teamRows } from './rankings';
@@ -84,7 +84,21 @@ export function startingFive(lg: any, tid: string): any[] {
   }
   const pick = ps.filter((p: any) => (set.length ? set : last).includes(p.id));
   const rest = ps.filter((p: any) => !pick.includes(p)).sort((a: any, b: any) => ((b.cur.gp ? b.cur.gs / b.cur.gp : 0) - (a.cur.gp ? a.cur.gs / a.cur.gp : 0)) || ovrOf(b.z, b.id) - ovrOf(a.z, a.id));
-  return [...pick, ...rest].slice(0, 5).sort((a: any, b: any) => posNum(a.pos) - posNum(b.pos));
+  return toSlots(lg, tid, [...pick, ...rest].slice(0, 5));
+}
+/** The five put on the floor PG, SG, SF, PF, C: each where he fits best (his natural spot, else the other spot his
+ *  position covers, else the nearest) – the best arrangement of all five together. Each player gets .slot (1–5). */
+export function toSlots(lg: any, tid: string, five: any[]): any[] {
+  const set = lg.teams[tid]?.mgmt?.pos ?? {};
+  const cost = (p: any, s: number) => { const n = set[p.id] ? Math.round(set[p.id]) : natural(p); if (n === s) return 0; if (!set[p.id] && slotsOf(p.pos).includes(s)) return 0.6; return Math.abs(n - s) * 1.2; };
+  let best: number[] | null = null, bc = Infinity;
+  const perm = (a: number[], k: number) => {
+    if (k === a.length) { let c = 0; for (let i = 0; i < a.length; i++) c += cost(five[i], a[i]); if (c < bc - 1e-9) { bc = c; best = a.slice(); } return; }
+    for (let i = k; i < a.length; i++) { [a[k], a[i]] = [a[i], a[k]]; perm(a, k + 1); [a[k], a[i]] = [a[i], a[k]]; }
+  };
+  perm([1, 2, 3, 4, 5].slice(0, five.length), 0);
+  const out = five.map((p, i) => Object.assign(Object.create(p), { slot: best ? best[i] : i + 1 }));
+  return out.sort((a, b) => a.slot - b.slot);
 }
 
 /** The two starting fives side by side, position by position – the matchups the series will be played on. */
@@ -99,7 +113,7 @@ function StartingFives({ lg, a, b }: any) {
       <div className="sf-grid">
         <div className="sf-h"><b>{lg.teams[a].abbr}</b> <span className="dim">avg OVR {sum(A).toFixed(0)}</span></div><div></div><div className="sf-h r"><span className="dim">avg OVR {sum(B).toFixed(0)}</span> <b>{lg.teams[b].abbr}</b></div>
         {[0, 1, 2, 3, 4].map(i => { const x = A[i], y = B[i]; const ox = x ? ovrOf(x.z, x.id) : 0, oy = y ? ovrOf(y.z, y.id) : 0; const d = ox - oy;
-          return [cell(x, false), <div key={'m' + i} className="sf-m"><span className={d >= 3 ? 'good' : d <= -3 ? 'dim' : ''}>{ox || '–'}</span><span className="dim">vs</span><span className={d <= -3 ? 'good' : d >= 3 ? 'dim' : ''}>{oy || '–'}</span></div>, cell(y, true)]; })}
+          return [cell(x, false), <div key={'m' + i} className="sf-m"><span className={d >= 3 ? 'good' : d <= -3 ? 'dim' : ''}>{ox || '–'}</span><span className="dim sf-slot">{SLOTS[i]}</span><span className={d <= -3 ? 'good' : d >= 3 ? 'dim' : ''}>{oy || '–'}</span></div>, cell(y, true)]; })}
       </div>
     </div>
   );
