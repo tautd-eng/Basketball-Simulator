@@ -2746,6 +2746,7 @@ export class PixelCourt {
     add(Math.max(0, release - 0.75), () => { const a = A(); if (!a || this.ball.holder || (this.ball.fly && this.ball.fly.to)) return; const dd = hyp(this.ball.x - a.x, this.ball.d - a.d); if (dd > 3) { this.pickup = null; const to = actor; this.flyBall(a.x, a.d, 4.2, Math.max(2.5, this.ball.z + 1), Math.min(0.55, 0.18 + dd / 70), () => this.give(to), to ?? undefined); } });   // a ball left lying somewhere comes to him first
     // the shot-blocker is there when it goes up: he rotates over (or stays down on his man) and meets him at the spot
     add(0, () => { this.blkPid = blocker; });
+    if (blocker) add(Math.max(0, release + 0.25), () => this.xf(blocker, 'rim'));
     if (blocker) for (const lead of [2.6, 1.7, 0.8]) add(Math.max(0, release - lead), () => {
       const bp = this.P(blocker); if (!bp) return;
       const chase = type === 'fb' && this.traits(blocker).ath >= 0.72 && this.posN(blocker) <= 3.5;
@@ -2853,10 +2854,13 @@ export class PixelCourt {
         this.net[off] = 0.4;
         this.cheer = off === 'h' ? 1.2 : 0.5; this.cheerSide = off;
         this.say(three ? '+3' : '+2', '#5dff8a', true, 1.3, atRim);
+        if (three) this.xf(actor, 'sniper'); else if (motion === 'dunk' && ath > 0.6) this.xf(actor, 'ath'); else if (['dunk', 'layup', 'hook', 'putback'].includes(motion)) this.xf(actor, 'inside');
+        if (andOne) this.xf(actor, 'foul');
         if (motion === 'dunk') { const pz = this.poster === actor; this.poster = null; this.shake = pz ? 0.9 : oop || star > 0 || ath > 0.6 || dunkStyle ? 0.7 : 0.35; this.cheer = 2; this.net[off] = 0.8; this.sayAt(actor, pz ? 'POSTERIZED!' : oop ? 'ALLEY-OOP!' : dunkStyle === 'windmill' ? 'WINDMILL!' : dunkStyle === 'tomahawk' ? 'TOMAHAWK!' : dunkStyle === '360' ? '360 SLAM!' : star > 0 ? 'SLAM!' : 'DUNK!', '#ffd34d', 1.5); }
         // a great pass gets its credit
         const ap = this.pidOf(e, 'ast');
         const ps = this.sk(ap, 'pass');
+        if (ap && (motion === 'dunk' || motion === 'layup' || three)) this.xf(ap, 'play');
         if (ap && !oop && r() < 0.6 * ps * ps * ps && (motion === 'layup' || motion === 'dunk' || ps > 0.75)) this.sayAt(ap, this.posN(ap) >= 4 ? 'BIG-MAN DIME!' : 'DIME!', '#9fd3ff', 1.2);
         this.scored(actor, three ? 3 : 2, made);
         const lateClose = e.p >= 4 && e.c < 120 && Math.abs(e.hs - e.as) <= 5;
@@ -2887,6 +2891,7 @@ export class PixelCourt {
       } else if (!blocker) {
         this.rimFx = { side: off, made, t: 0 };
         this.say('MISS', '#ff6b6b', true, 1.1, atRim);
+        if (e.m && (e.od ?? 0) < -0.2) this.xf(e.m, 'lock');
         // the rebound comes off toward the man who gets it
         const reb = next && (next.k === 'orb' || next.k === 'drb') ? this.P(this.pidOf(next, next.k)) : null;
         let tx = B.x - s * (3 + r() * 6), td = B.d + (r() - 0.5) * 12;
@@ -2913,6 +2918,7 @@ export class PixelCourt {
     if (!made || this.ff) return;
     if (n >= 3 && !was) this.sayAt(pid, 'ON FIRE!', '#ff9a2e', 1.6);
     const tot = this.ptsNow(pid);
+    if (tot >= 20 && tot - pts < 20) this.xf(pid, 'scorer');
     if (this.starOf(pid) > 0 || tot >= 20) this.say(`${surname(this.o.names[pid] ?? '')} · ${tot} PTS`, this.starOf(pid) > 1 ? '#ffd34d' : '#ffffff', false, 1.6);
   }
   /** points so far (play-by-play up to the event on screen) */
@@ -2948,6 +2954,7 @@ export class PixelCourt {
     // a great rebounder goes up higher and chins it with his elbows out
     const glass = this.sk(pid, 'reb');
     add(Math.max(0, L - 0.45), () => { const p = this.P(pid); if (p) { this.jump(p, 3 + Math.max(0, glass - 0.6) * 3, 0.55, 'reb'); this.label = { pid: p.pid, t: 0.9 }; } });
+    add(L, () => this.xf(pid, 'glass'));
     if (glass >= 0.75 && e.k === 'drb') add(L + 0.12, () => { const p = this.P(pid); if (p && this.ball.holder === pid) { p.next = undefined; this.setPose(p, 'chin', 0.5); } });
     add(L, () => {
       const p = this.P(pid);
@@ -3041,6 +3048,7 @@ export class PixelCourt {
         this.go(st, st.x + (px - st.x) * 0.7, st.d + (pd - st.d) * 0.7, RUN); st.beh = { k: 'spot' };
       });
     }
+    if (stl) add(L, () => this.xf(stl, 'thief'));
     if (v === 'pick' || v === 'bad') {
       add(T(0), () => { this.label = pid ? { pid, t: 2 } : null; const st = this.P(stl); if (st && tgt) { const a = A(); if (a) this.go(st, (a.x + tgt.x) / 2 + s * 2.5, (a.d + tgt.d) / 2, JOG); this.label2 = { pid: st.pid, t: 2 }; } });
       add(L - 0.5, () => {
@@ -4072,7 +4080,19 @@ export class PixelCourt {
     const ov = this.o.looks?.[pid]?.ovr ?? 75, h = this.sk(pid, 'handle');
     return Math.pow(Math.max(0.12, (ov - 62) / 28), 2) * (0.55 + 0.9 * h);
   }
-  showSkills = true;
+  private xfs: { pid: string; i: string; name: string; gold: boolean; at: number }[] = [];
+  private xfLast = new Map<string, number>();
+  /** a player's skill shows: only if he has it, not when fast-forwarding, and not the same one again too soon */
+  private xf(pid: string | null | undefined, k: string) {
+    if (!pid || this.ff || this.replaying) return;
+    const sk = ((this.o.looks?.[pid] as any)?.sk ?? []) as { k: string; i: string; n: string; g: boolean }[];
+    const s = sk.find(x => x.k === k); if (!s) return;
+    const key = pid + k, last = this.xfLast.get(key);
+    if (last != null && Math.abs(this.v - last) < 30) return;
+    this.xfLast.set(key, this.v);
+    this.xfs = this.xfs.filter(x => x.pid !== pid);
+    this.xfs.push({ pid, i: s.i, name: s.n.toUpperCase(), gold: s.g, at: this.v });
+  }
   starOf(pid: string) { const o = this.o.looks?.[pid]?.ovr ?? 0; return o >= 91 ? 2 : o >= 85 ? 1 : 0; }
   /** player height on the buffer (pixels) at depth d */
   private heightPx(lk: Look, d = 25) {
@@ -4291,20 +4311,22 @@ export class PixelCourt {
       for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? 0.75 : 1.8; g0.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad); }
       g0.closePath(); g0.fill(); g0.stroke(); g0.restore();
     };
-    // skills: their icons at the feet too (under the stars), as in the player cards
-    if (this.showSkills) for (const p of this.players.values()) {
-      if (p.leaving) continue;
-      const sk = (this.o.looks?.[p.pid] as any)?.sk as { i: string; g: boolean }[] | undefined; if (!sk?.length) continue;
-      const q = this.proj(p.x, p.d), sc = depthScale(p.d), rr = 3.4 * sc;
-      const fy = q.y + rr * 0.55 + (this.starOf(p.pid) ? 4.8 : 2.6) * sc, fs = 3.6 * sc, gap = 4.2 * sc;
-      g0.save(); g0.textAlign = 'center'; g0.textBaseline = 'middle'; g0.font = `${fs}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-      sk.forEach((s, i) => {
-        const x = q.x + (i - (sk.length - 1) / 2) * gap;
-        g0.globalAlpha = 0.85; g0.fillStyle = s.g ? 'rgba(224,184,79,.55)' : 'rgba(0,0,0,.45)';
-        g0.beginPath(); g0.arc(x, fy, fs * 0.62, 0, Math.PI * 2); g0.fill();
-        g0.globalAlpha = 1; g0.fillStyle = '#fff'; g0.fillText(s.i, x, fy + 0.1);
-      });
+    // a skill comes alive (as Madden's X-factors): a glowing ring at his feet, the skill's icon rising from it and its name
+    this.xfs = this.xfs.filter(x => this.v - x.at < 1.6 && this.v >= x.at);
+    for (const x of this.xfs) {
+      const p = this.players.get(x.pid); if (!p) continue;
+      const u = (this.v - x.at) / 1.6, q = this.proj(p.x, p.d), sc = depthScale(p.d), rr = 3.4 * sc;
+      const col = x.gold ? '#ffd34d' : '#6fe3ff', fade = u < 0.75 ? 1 : 1 - (u - 0.75) / 0.25;
+      g0.save();
+      g0.globalAlpha = 0.35 * fade; g0.fillStyle = col; g0.beginPath(); g0.ellipse(q.x, q.y, rr * (1.4 + u * 1.2), rr * (0.5 + u * 0.4), 0, 0, Math.PI * 2); g0.fill();
+      g0.globalAlpha = 0.95 * fade; g0.strokeStyle = col; g0.lineWidth = 0.6; g0.beginPath(); g0.ellipse(q.x, q.y, rr * (1.1 + u * 1.6), rr * (0.4 + u * 0.55), 0, 0, Math.PI * 2); g0.stroke();
+      const iy = q.y + rr * 0.9 + 2.2 * sc - u * 1.2, fs = 4.4 * sc;
+      g0.globalAlpha = fade; g0.textAlign = 'center'; g0.textBaseline = 'middle';
+      g0.fillStyle = 'rgba(0,0,0,.6)'; g0.beginPath(); g0.arc(q.x, iy, fs * 0.66, 0, Math.PI * 2); g0.fill();
+      g0.strokeStyle = col; g0.lineWidth = 0.45; g0.stroke();
+      g0.font = `${fs}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; g0.fillStyle = '#fff'; g0.fillText(x.i, q.x, iy + 0.15);
       g0.restore();
+      this.text(x.name, q.x, iy + fs * 0.9 + 1.5, col, 4, true, fade);
     }
     for (const p of this.players.values()) {
       if (p.leaving) continue;
