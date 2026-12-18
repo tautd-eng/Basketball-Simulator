@@ -47,6 +47,7 @@ import { teamChem } from '../league/chemistry';
 import { lockerRoom, moodLabel } from '../league/morale';
 import { coachOf, coachStars } from '../league/coach';
 import { StaffStep, StaffView, CL, CoachHost } from './staff';
+import { TeamHero, TeamHome } from './teamhome';
 import { AllStarHistory } from './allstar';
 import { gameStakes } from '../league/stakes';
 import { NewsToasts, NewsBell, NewsPanel, POP_LEVELS, newsPopLevel, setNewsPopLevel, useNewsEvent } from './newsfeed';
@@ -1453,7 +1454,7 @@ function TeamView({ lg, tid, setTid, openPlayer, openGame }: any) {
   const strat = t.mode ? { allin: 'All-in', tank: 'Tanking', rising: 'Rising', capclear: 'Clearing salary', retool: 'Retooling' }[t.mode] : { contend: 'Contender', middle: 'Middle of the pack', rebuild: 'Rebuilding' }[t.strategy];
   const titles = lg.history.filter((s: any) => s.champion === t.tid).map((s: any) => s.season);
   const plan = !isHuman(lg, t.tid) ? planOf(lg, t.tid) : null;
-  const [view, setView] = useNavState<'stats' | 'attr' | 'picks' | 'hist' | 'rec' | 'h2h'>('team.view', 'stats');
+  const [view, setView] = useNavState<'home' | 'stats' | 'attr' | 'picks' | 'hist' | 'rec' | 'h2h'>('team.view', 'home');
   const inSeason = lg.phase === 'regular' || lg.phase === 'playoffs';
   const calNow = inSeason ? nextCal(lg, todayIndex(lg)) : 0;
   const RT = (p: any, i: number) => attrOf(p.z, RATING_LABELS[i]);
@@ -1472,21 +1473,7 @@ function TeamView({ lg, tid, setTid, openPlayer, openGame }: any) {
   ]);
   return (
     <div className="panel">
-      <div className="team-head">
-        <Logo t={t} size={44} />
-        <select aria-label="Team" value={t.tid} onChange={e => setTid(e.target.value)}>
-          {teams.map((x: any) => <option key={x.tid} value={x.tid}>{x.name}</option>)}
-        </select>
-        <div className="team-facts">
-          <span><b>{t.w}–{t.l}</b> record</span>
-          <span>GM strategy: <b>{strat}</b></span>
-          <span>Payroll: <b>{Math.round(pay * 100)}% of the cap</b>{usd(pay, lg.season)}{hardCap(lg) < Infinity ? <>, hard cap <b className={pay > hardCap(lg) ? 'neg' : pay > hardCap(lg) - 0.05 ? 'warn-t' : ''}>{Math.round(hardCap(lg) * 100)}%</b></> : null}</span>
-          {titles.length > 0 && <span>Titles: <b>{titles.join(', ')}</b></span>}
-          {(() => { if (isHuman(lg, t.tid)) return <span>Coach: <b>you</b></span>; const c = coachOf(lg, t.tid); return c ? <span title="How well he reads his roster when he picks the tactics">Coach: <CL id={c.id} /> <span className="coach-stars">{'★'.repeat(coachStars(c.q))}{'☆'.repeat(5 - coachStars(c.q))}</span><span className="dim"> · since {sl2(c.from)}</span></span> : null; })()}
-          {(() => { const lr = lockerRoom(lg, t.tid); return <span title={`The mood of the rotation (role, winning, its leaders and egos). ${lr.leaders.length ? 'Leaders: ' + lr.leaders.map((p: any) => p.name).join(', ') + '. ' : ''}${lr.unhappy.length ? 'Unhappy: ' + lr.unhappy.map((p: any) => p.name).join(', ') + '.' : ''}`}>Locker room: <b className={lr.mood >= 0.45 ? 'pos' : lr.mood < -0.05 ? 'neg' : ''}>{lr.label}</b>{lr.leaders.length ? <span className="dim"> · leader{lr.leaders.length > 1 ? 's' : ''}: {lr.leaders.slice(0, 2).map((p: any) => p.name.split(' ').slice(-1)[0]).join(', ')}</span> : null}</span>; })()}
-          <span title={`How long the rotation has played together for this team: a season gets a player 70 % of the way, two seasons all of it. League average ${Math.round(chemAvg * 100)}%. Worth up to about three points a game.`}>Chemistry: <b className={chem >= chemAvg + 0.1 ? 'pos' : chem <= chemAvg - 0.1 ? 'neg' : ''}>{Math.round(chem * 100)}%</b></span>
-        </div>
-      </div>
+      <TeamHero lg={lg} t={t} teams={teams} setTid={setTid} strat={strat} chem={chem} chemAvg={chemAvg} />
       {plan && (
         <div className="fo-plan">
           <span className="fo-stage">Front office: <b>{({ contend: 'Contending', push: 'Pushing for more', build: 'Building around youth', rebuild: 'Rebuilding' } as any)[plan.stage]}</b> · {plan.act ? 'ready to spend future assets' : 'patient – keeping its picks and young players'}</span>
@@ -1497,6 +1484,7 @@ function TeamView({ lg, tid, setTid, openPlayer, openGame }: any) {
       )}
       <div className="def-row">
         <div className="seg view-toggle-l" role="group" aria-label="View">
+          <button className={view === 'home' ? 'on' : ''} onClick={() => setView('home')}>Overview</button>
           <button className={view === 'stats' ? 'on' : ''} onClick={() => setView('stats')}>Stats</button>
           <button className={view === 'attr' ? 'on' : ''} onClick={() => setView('attr')}>Attributes</button>
           <button className={view === 'picks' ? 'on' : ''} onClick={() => setView('picks')}>Draft picks</button>
@@ -1506,7 +1494,7 @@ function TeamView({ lg, tid, setTid, openPlayer, openGame }: any) {
         </div>
         {(view === 'stats' || view === 'attr') && <PosFilter value={pos} onChange={setPos} />}
       </div>
-      {view === 'h2h' ? <TeamH2H lg={lg} tid={t.tid} openTeam={setTid} /> : view === 'picks' ? <TeamPicks lg={lg} tid={t.tid} /> : view === 'hist' ? <TeamHistory lg={lg} tid={t.tid} openPlayer={openPlayer} /> : view === 'rec' ? <TeamRecords lg={lg} tid={t.tid} openPlayer={openPlayer} /> : view === 'attr' ? <SortTable cols={attrCols} rows={roster.map((p: any) => ({ key: p.id, p }))} initial="ovr" rowClass={(r: any) => (r.p.injury > 0 ? 'inj-row' : '')} /> : (
+      {view === 'home' ? <TeamHome lg={lg} t={t} openPlayer={openPlayer} chem={chem} chemAvg={chemAvg} /> : view === 'h2h' ? <TeamH2H lg={lg} tid={t.tid} openTeam={setTid} /> : view === 'picks' ? <TeamPicks lg={lg} tid={t.tid} /> : view === 'hist' ? <TeamHistory lg={lg} tid={t.tid} openPlayer={openPlayer} /> : view === 'rec' ? <TeamRecords lg={lg} tid={t.tid} openPlayer={openPlayer} /> : view === 'attr' ? <SortTable cols={attrCols} rows={roster.map((p: any) => ({ key: p.id, p }))} initial="ovr" rowClass={(r: any) => (r.p.injury > 0 ? 'inj-row' : '')} /> : (
       <div className="tbl-wrap">
           <table className="tbl roster">
             <thead><tr>
