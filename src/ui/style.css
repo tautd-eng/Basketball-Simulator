@@ -1904,3 +1904,7 @@ main select option { background: var(--surface); color: var(--ink); }
 .awh-p b { font-size: 15px; }
 .awh-ru { display: flex; flex-direction: column; font-size: 12px; opacity: .85; } .awh .link { color: inherit; }
 @media (max-width: 760px) { .awh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* starting fives: the name comes first – the skill icons give way */
+.sf-top .link { flex: 0 0 auto; max-width: 100%; }
+.sf-top .skills { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.sf-p .sf-txt { overflow: hidden; }
