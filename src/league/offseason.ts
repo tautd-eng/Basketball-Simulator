@@ -1,3 +1,4 @@
+import { closeStaff, ensureStaff } from './coach';
 import { isHuman, handTo, humans } from './humans';
 import { feedSigning, pushFeed } from './feed';
 import { addRoster, cleanRosters } from '../roster';
@@ -1472,17 +1473,23 @@ function offState(lg: League) {
   return lg.off!;
 }
 /** Step 2: retirements (players who walk away this summer, with the option to talk some of them out of it). */
+/** Step 2: the staff window – coaching jobs are filled (the user may hire a game-prep coordinator). */
+export function offStaff(lg: League) {
+  const o = offState(lg);
+  if (o.step === 'recap') { const rng = rngOf(lg); ensureStaff(lg, rng); o.step = 'staff'; save(lg, rng); }
+}
 export function offRetire(lg: League) {
   const o = offState(lg);
   if (o.retDone) return;
   const rng = rngOf(lg);
+  for (const t of closeStaff(lg, rng)) lg.news.push({ s: lg.season, t });
   const notes = lg.history[lg.history.length - 1].notes;
   flushFaLog(lg); // in-season signings and releases of the season that just ended
   reviewTradeRequests(lg);
   carryInjuries(lg, lg.endCal ?? 0);
   o.ret = retirements(lg, rng, notes);
   o.retDone = true;
-  if (o.step === 'recap') o.step = 'retire';
+  if (o.step === 'recap' || o.step === 'staff') o.step = 'retire';
   save(lg, rng);
 }
 /** Step 3: development – every player gets better or worse over the summer (and the league is recalibrated). */
@@ -1524,7 +1531,7 @@ export function offDevelop(lg: League) {
     w.league = total - w.total - c; w.cap = (w.cap ?? 0) + c; w.total = total;
   }
   o.devDone = true;
-  if (o.step === 'recap' || o.step === 'retire') o.step = 'dev';
+  if (o.step === 'recap' || o.step === 'staff' || o.step === 'retire') o.step = 'dev';
   save(lg, rng);
 }
 /** A retired player who would come back: he returns to his team (or, if it has no room, to free agency). */

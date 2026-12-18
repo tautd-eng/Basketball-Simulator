@@ -8,7 +8,7 @@ import { expireAiOffers } from './league/proposals';
 import { H } from './data';
 import { simDay, awaitingPlayoffs, currentRound, checkRosters, seasonGames } from './league/league';
 import { migrateChem } from './league/chemistry';
-import { initDraft, draftAdvance, enterFreeAgency, faStage, startSeason, offStep, offRetire, offDevelop, rosterProblems, softCapLeague } from './league/offseason';
+import { initDraft, draftAdvance, enterFreeAgency, faStage, startSeason, offStep, offStaff, offRetire, offDevelop, rosterProblems, softCapLeague } from './league/offseason';
 import { fantasyAdvance } from './league/fantasy';
 import { registerClones } from './league/classes';
 import { registerNew2027 } from './rosters2027';
@@ -25,7 +25,8 @@ export function stepOnce(lg: League): boolean {
   if (lg.phase === 'regular' || lg.phase === 'playoffs') { lg.previewOpen = null; simDay(lg); return true; }
   if (lg.phase === 'draft') {
     const st = offStep(lg);
-    if (st === 'recap') offRetire(lg);
+    if (st === 'recap') offStaff(lg);
+    else if (st === 'staff') offRetire(lg);
     else if (st === 'retire') offDevelop(lg);
     else if (!lg.draftDay || lg.draftDay.year !== lg.season) initDraft(lg);
     else if (!lg.draftDay.done) draftAdvance(lg, 'all');

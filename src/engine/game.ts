@@ -190,7 +190,7 @@ export interface Tactics { pace: number; three: number; crash: number; press: nu
   garb?: number;    // blowouts: -1 starters stay on … 1 empty the bench early
   load?: number;    // starters' minutes: -1 load management … 1 ride the starters
 }
-interface Side { tid: string; gps: GP[]; on: GP[]; pts: number; q: number[]; home: boolean; paceZ: number; tac: Tactics; minutes?: Record<string, number>; depth?: number; starters?: string[]; mm?: Record<string, string>; caps?: Record<string, number>; boost?: string[]; chem?: Record<string, number> }
+interface Side { tid: string; gps: GP[]; on: GP[]; pts: number; q: number[]; home: boolean; paceZ: number; tac: Tactics; minutes?: Record<string, number>; depth?: number; starters?: string[]; mm?: Record<string, string>; caps?: Record<string, number>; boost?: string[]; chem?: Record<string, number>; coachQ?: number; coachAi?: boolean }
 
 /** Shot-chart zones (feet on a half court, basket at 25, 5.25): restricted area, the rest of the paint, mid-range
  *  left / centre / right, corner threes left / right, threes above the break left / centre / right. */
@@ -215,6 +215,10 @@ export interface GameOpts { season: number; po: boolean; rng: Rng; pbp?: boolean
  * the same choice helps one roster and hurts another, lineup by lineup. FIT.k: logit per z per unit of emphasis.
  */
 export type FitNorms = Record<string, [number, number]>;
+/** (see league/coach.ts: COACH.missLate) */
+export const COACH_MISS = 0.55;
+/** game preparation: logit shift per unit of coach quality (around the league's mean coach) */
+export const PREP = { k: 0.05, mid: 0.6, po: 1.3 };
 export const FIT = { k: 0.065, to: 0.09, clip: 2.5, cx: 0.06 };
 export function fitZ(t: Record<string, number>, norms: FitNorms) {
   const z: Record<string, number> = {};
@@ -545,7 +549,7 @@ function chooseLineup(side: Side, period: number, rem: number, margin: number, s
   side.on = five;
 }
 
-type TeamIn = { tid: string; players: Player[]; paceZ: number; tac?: Tactics; minutes?: Record<string, number>; depth?: number; fitN?: FitNorms;
+type TeamIn = { tid: string; players: Player[]; paceZ: number; tac?: Tactics; minutes?: Record<string, number>; depth?: number; fitN?: FitNorms; coachQ?: number; coachAi?: boolean;
   pos?: Record<string, number>;   // the coach's positions: who plays the 1 … 5 (decides matchups and the floor balance)
   starters?: string[];            // the coach's starting five
   mm?: Record<string, string>;    // defensive assignments against this opponent: their player → who guards him
@@ -567,7 +571,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   const ctl = o.ctl;
   const mk = (t: typeof home, isHome: boolean): Side => ({
     tid: t.tid, gps: t.players.map(p => { const g = prep(p, season); if (t.pos?.[p.id]) g.posNum = t.pos[p.id]; return g; }), on: [], pts: 0, q: [], home: isHome, paceZ: t.paceZ, tac: t.tac ?? NO_TAC, minutes: t.minutes, depth: t.depth,
-    starters: t.starters?.filter(Boolean), mm: t.mm, caps: t.caps, boost: t.boost, chem: t.chem,
+    starters: t.starters?.filter(Boolean), mm: t.mm, caps: t.caps, boost: t.boost, chem: t.chem, coachQ: t.coachQ, coachAi: t.coachAi,
   });
   // the five on the floor: how long they have played together, against the league's usual
   const chemOn = (s: Side) => { if (!s.chem) return 0; let x = 0; for (const g of s.on) x += s.chem[g.p.id] ?? 0; return x / 5; };
@@ -868,7 +872,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
         if (off === user) { offCall = dec.off ?? 'auto'; isoPid = dec.pid ?? null; }
         else defCall = dec.def ?? 'normal';
       }
-      aiCalls(off, def, period, rem);
+      aiCalls(off, def, period, rem); coachMiss(def);
       pressSide = defCall === 'pressure' ? def : null;
       // transition: a steal or a long rebound starts a break before the defence is set
       const pushes = offCall === 'quick' || offCall === 'two4one' ? 1.5 : offCall === 'milk' || offCall === 'hold' ? 0 : 1;
@@ -881,7 +885,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       while (!possEnded) {
         // an offensive rebound is a new situation late in a game: the trailing side decides again (foul now that the
         // clock is short, rather than watch them dribble it out), and the offence again whether to milk it
-        if (!first && period >= 4 && rem <= 60) aiCalls(off, def, period, rem);
+        if (!first && period >= 4 && rem <= 60) { aiCalls(off, def, period, rem); coachMiss(def); }
         // possession length: most shots come mid-clock, few with the clock nearly gone
         // possession length (the shot clock as the NBA tracks it): a share are early-offense shots – pushed up the floor
         // and taken before the defence is set (not quite a break) – the rest come mid-clock, fewer with the clock
@@ -977,6 +981,17 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const o = (OT !== NO_TAC ? offFit(OT, fitZ(tacTraits(off.on), fitN)) : 0) + (FIT.cx / FIT.k) * counterEdge(OT, DT);
     const dd = DT !== NO_TAC ? defFit(DT, fitZ(tacTraits(def.on), fitN), defCall === 'pressure') : { d: 0, to: 0 };
     return { o, d: dd.d, to: dd.to };
+  }
+
+  /** A coach's game preparation (the scouting, the sets drawn up for this opponent, the adjustments): an AI coach above
+   *  the league's usual makes his team's shots a touch better and the opponent's a touch worse – a poor one the other way.
+   *  It counts more in the playoffs, where a series is prepared for. (A human team: its game-prep coordinator; the user makes the calls.) */
+  function coachPrep(s: Side) { const q = s.coachQ; return q == null ? 0 : PREP.k * (q - PREP.mid) * (o.po ? PREP.po : 1); }
+
+  /** An AI coach's late-game read: the poorer he is, the likelier he lets the clock run when he should foul. */
+  function coachMiss(def: Side) {
+    const q = def.coachQ;
+    if (q != null && def.coachAi && defCall === 'foul' && rng.chance((1 - q) * COACH_MISS)) defCall = 'normal';
   }
 
   function aiCalls(off: Side, def: Side, period: number, rem: number) {
@@ -1208,7 +1223,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     // a defender on heavy legs is a step slow
     defOn -= STAX.def * legs(md);
     const size = three ? 0 : C.mmHt * Math.max(-8, Math.min(8, actor.p.ht - md.p.ht));
-    const shift = passQ + homeAdv - fat + usgShift + FIT.k * (fitO - fitD - (fitN?._off?.[0] ?? 0)) - C.def * defOn * (three ? 0.7 : 1) + size + fitAll + (three ? e3 : fit2 + e2) + callShift + (defCall === 'pressure' ? 0.08 : 0) + (fb && !three ? C.fbMake : 0) - (lc ? C.lateClock : 0);
+    const shift = passQ + homeAdv - fat + usgShift + FIT.k * (fitO - fitD - (fitN?._off?.[0] ?? 0)) + coachPrep(off) - coachPrep(def) - C.def * defOn * (three ? 0.7 : 1) + size + fitAll + (three ? e3 : fit2 + e2) + callShift + (defCall === 'pressure' ? 0.08 : 0) + (fb && !three ? C.fbMake : 0) - (lc ? C.lateClock : 0);
     // what decided the shot, for the viewer (read only: nothing here draws a random number or changes the game)
     const meta: Partial<PbpEv> = log ? (() => {
       const od = Math.round((-C.def * defOn * (three ? 0.7 : 1) + size + (three ? e3 : e2) + (kick ? 0.3 : 0)) * 100) / 100;

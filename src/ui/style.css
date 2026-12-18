@@ -1525,3 +1525,4 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .ev-power td, .ev-power th { white-space: nowrap; }
 .ev-power .ev-team .short { display: none; }
 @media (max-width: 560px) { .ev-power .ev-team .full { display: none; } .ev-power .ev-team .short { display: inline; } }
+.coach-stars { color: #e0b84f; letter-spacing: 1px; font-size: 12px; }

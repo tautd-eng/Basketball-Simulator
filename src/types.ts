@@ -249,7 +249,7 @@ export interface League {
   pickRights?: (PickRight & { holder: string; from: string })[]; // outstanding swap / less-favourable rights // next draft's prospects, public from the start of the season
   fa?: FreeAgency;
   /** the offseason after season y, step by step: season recap → retirements → development → draft day (then free agency) */
-  off?: { y: number; step: 'recap' | 'retire' | 'dev' | 'draft'; retDone?: boolean; devDone?: boolean; ret?: RetRow[] };
+  off?: { y: number; step: 'recap' | 'staff' | 'retire' | 'dev' | 'draft'; retDone?: boolean; devDone?: boolean; ret?: RetRow[] };
   /** the season preview is shown before the first game of this season */
   previewOpen?: number | null;
   humans?: string[];                 // hot seat: every human-run team (userTid is the one being played now)

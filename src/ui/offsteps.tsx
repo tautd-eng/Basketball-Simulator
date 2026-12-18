@@ -9,7 +9,7 @@ import { posLabel, natural } from './positions';
 import { PL, TL, Linkify } from './nav';
 import { shownOvr as ovrOf, seasonInfo, H, histShown, LAST_SEASON } from '../data';
 import { ageIn } from '../players';
-import { offStep, offRetire, offDevelop, unretire, initDraft } from '../league/offseason';
+import { offStep, offStaff, offRetire, offDevelop, unretire, initDraft } from '../league/offseason';
 import { SortTable } from './sorttable';
 import { injName } from '../league/injuries';
 import { posNum } from '../engine/game';
@@ -26,6 +26,7 @@ export function stepsOf(lg: any) {
   const exp = (lastD?.newTeams?.length ?? 0) > 0 || (lg.phase === 'draft' && !d && nextHasNew);
   const steps = [
     { k: 'recap', t: 'Season recap' },
+    { k: 'staff', t: 'Coaching staff' },
     { k: 'retire', t: 'Retirements' },
     { k: 'dev', t: 'Development' },
     ...(exp ? [{ k: 'expansion', t: 'Expansion draft' }] : []),
@@ -72,10 +73,10 @@ export function RecapStep({ lg, onChange, children }: any) {
       <div className="panel accent step-head">
         <div className="team-head">
           <h2>The {seasonLabel(lg.season)} season is over</h2>
-          <button className="primary host-only" onClick={() => guardMove(lg, () => { offRetire(lg); onChange(); toTop(); })}>Start the offseason →</button>
+          <button className="primary host-only" onClick={() => guardMove(lg, () => { offStaff(lg); onChange(); toTop(); })}>Start the offseason →</button>
         </div>
         {last && <p className="lead"><b><TL tid={last.champion} /></b> are the champions{fin ? <> – they beat the <TL tid={fin.winner === fin.hi ? fin.lo : fin.hi} /> {Math.max(fin.hw, fin.lw)}–{Math.min(fin.hw, fin.lw)} in the Finals</> : ''}.{last.fmvp ? <> Finals MVP: <PL pid={last.fmvp} />.</> : null}</p>}
-        <p className="note">Next: retirements, then player development over the summer, the draft, contract decisions and free agency – one step at a time.</p>
+        <p className="note">Next: the coaching staff window, retirements, then player development over the summer, the draft, contract decisions and free agency – one step at a time.</p>
       </div>
       {children}
     </div>

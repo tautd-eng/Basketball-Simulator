@@ -153,7 +153,7 @@ export function famOf(fam: Record<string, Record<string, number>> | undefined, g
   return f;
 }
 /** After a game: the tactics used get more familiar, the others fade. (A team's first game sets its choices as known.) */
-export function famUpdate(t: { fam?: Record<string, Record<string, number>> }, ch: Record<string, string>) {
+export function famUpdate(t: { fam?: Record<string, Record<string, number>> }, ch: Record<string, string>, rate = 1) {
   const first = !t.fam;
   const fam = (t.fam ??= {});
   for (const g of GROUPS) {
@@ -161,7 +161,7 @@ export function famUpdate(t: { fam?: Record<string, Record<string, number>> }, c
     for (const o of g.opts) {
       if (!Object.keys(o.v).length) continue;
       const m = (fam[g.k] ??= {});
-      if (o.k === cur) m[o.k] = first ? 1 : Math.min(1, Math.round((famOf(fam, g.k, o.k) + FAM.gain) * 1000) / 1000);
+      if (o.k === cur) m[o.k] = first ? 1 : Math.min(1, Math.round((famOf(fam, g.k, o.k) + FAM.gain * rate) * 1000) / 1000);
       else if (m[o.k] != null) { m[o.k] = Math.round(m[o.k] * FAM.decay * 1000) / 1000; if (m[o.k] < FAM.start) delete m[o.k]; }
     }
   }

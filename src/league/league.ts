@@ -6,7 +6,7 @@ import { H, seasonInfo, LAST_SEASON, bpmOf, ovrOf, K, OVR_VOLUME, agingIndex } f
 import { regMatrix } from './h2h';
 import { noteGms, gmBaseline, gmPlayoffs, gmOfYear } from './gms';
 import { trackGame, playoffFinish } from './records';
-import { Rng } from '../rng';
+import { Rng, hash01 } from '../rng';
 import { simGame, planPreview, gameGen, PbpEv, GameState, Decision, prep, tacTraits, FitNorms, fitZ, offFit, defFit, counterEdge, FIT } from '../engine/game';
 import { GROUPS, tacFrom, famOf, famUpdate, FAM } from './tactics';
 import { aiTradeRound, ensurePicks, pastDeadline, deadlineDay, complyHardCap, isFreeAgent } from '../ai/trades';
@@ -18,6 +18,7 @@ import { buildClasses, ClassMode, FutureMode } from './classes';
 import { expireAiOffers } from './proposals';
 import { checkTradeRequests, REQ } from './requests';
 import { weeklyMorale } from './morale';
+import { coachQ, learnRate, misread, coachingChanges } from './coach';
 import { allStarDue, runAllStar } from './allstar';
 import { ROSTERS_2027, INACTIVE_2027, OUT_2027, RETIRED_2027, EXPERT_2027, EXPERT_PULL, registerNew2027 } from '../rosters2027';
 import { rookieContract } from './contracts';
@@ -429,7 +430,7 @@ export function teamIn(lg: League, t: Team, rng: Rng, opp?: string) {
     const youth = lg.phase === 'playoffs' ? 0 : aiYouth(t);
     for (const p of players) (p as any).rotQ = youth > 0 ? youthQ(ageIn(p, lg.season), youth) : 1;
     const aiCh = aiTacChoice(lg, t.tid);
-    return { tid: t.tid, players, paceZ: t.paceZ, chem: chemMap(lg, players, seasonGames(lg)), tac: Object.keys(aiCh).length ? tacFrom(aiCh, (g, o) => (t.fam ? famOf(t.fam, g, o) : 1)) : undefined, fitN: fitNormsAll(lg) };
+    return { tid: t.tid, players, paceZ: t.paceZ, chem: chemMap(lg, players, seasonGames(lg)), tac: Object.keys(aiCh).length ? tacFrom(aiCh, (g, o) => (t.fam ? famOf(t.fam, g, o) : 1)) : undefined, fitN: fitNormsAll(lg), coachQ: coachQ(lg, t.tid, false), coachAi: true };
   }
   if (m.mode === 'auto' && lg.phase !== 'playoffs' && m.youth > 0) {
     // more minutes for the young: the younger, the bigger the push
@@ -441,7 +442,7 @@ export function teamIn(lg: League, t: Team, rng: Rng, opp?: string) {
   const pos = Object.fromEntries(Object.entries(m.pos ?? {}).filter(([pid, v]) => here.has(pid) && v));
   (m.starters ?? []).forEach((pid, i) => { if (pid && here.has(pid)) pos[pid] = i + 1; }); // a starter plays the slot he was named to
   const mm = opp ? Object.fromEntries(Object.entries(m.mm?.[opp] ?? {}).filter(([, mine]) => here.has(mine))) : undefined;
-  return { tid: t.tid, players, paceZ: t.paceZ, tac: m.choice ? tacFrom(m.choice, (g, o) => (t.fam ? famOf(t.fam, g, o) : 1)) : m.tac, minutes: m.mode === 'manual' ? m.minutes : undefined, depth: m.mode === 'auto' && lg.phase !== 'playoffs' ? m.depth : undefined,
+  return { tid: t.tid, coachQ: coachQ(lg, t.tid, isHuman(lg, t.tid)), coachAi: !isHuman(lg, t.tid), players, paceZ: t.paceZ, tac: m.choice ? tacFrom(m.choice, (g, o) => (t.fam ? famOf(t.fam, g, o) : 1)) : m.tac, minutes: m.mode === 'manual' ? m.minutes : undefined, depth: m.mode === 'auto' && lg.phase !== 'playoffs' ? m.depth : undefined,
     pos, starters: (m.starters ?? []).filter(pid => pid && here.has(pid)), mm, caps: staminaCaps(lg, players, m), boost: boosted(m), chem: chemMap(lg, players, seasonGames(lg)), fitN: fitNormsAll(lg) };
 }
 
@@ -504,6 +505,7 @@ export function aiTactics(lg: League, tid: string) {
   // (a short injury does not change how a coach plays – only a long one does)
   const five = lg.teams[tid].roster.map(pid => lg.players[pid]).filter(p => p && !(p.injury > 15)).map(p => prep(p, lg.season)).sort((a, b) => b.bpm - a.bpm).slice(0, 5);
   const fam = lg.teams[tid].fam;
+  const cq = coachQ(lg, tid, false);   // the coach's read of his roster (a poor one picks some wrong emphases)
   const ch: Record<string, string> = {};
   if (five.length === 5) {
     const z = fitZ(tacTraits(five), fitNorms(lg));
@@ -519,7 +521,7 @@ export function aiTactics(lg: League, tid: string) {
         const lean = (coachLean(tid, g.k, o.k) - 0.5) * AI_TAC.lean + (STYLE[g.k + ':' + o.k] && coachLean(tid, 'style', g.k + o.k) < STYLE[g.k + ':' + o.k] ? 1.5 : 0);
         // what the team already knows counts: a coach does not throw away a learned system for a small gain
         const known = fam ? AI_TAC.stick * (famOf(fam, g.k, o.k) - FAM.start) : 0;
-        const f = (g.side === 'o' ? offFit(tc, z) : (() => { const d = defFit(tc, z, g.k === 'fcp'); return d.d + d.to; })()) + lean + known;
+        const f = (g.side === 'o' ? offFit(tc, z) : (() => { const d = defFit(tc, z, g.k === 'fcp'); return d.d + d.to; })()) + lean + known + misread(lg, tid, g.k, o.k, cq);
         if (f >= AI_TAC.min && (!top || f > top.f)) top = { o: o.k, f };
       }
       if (top) best.push({ side: g.side, g: g.k, o: top.o, f: top.f });
@@ -529,7 +531,7 @@ export function aiTactics(lg: League, tid: string) {
         const tc = tacFrom({ [g.k]: was });
         const lean = (coachLean(tid, g.k, was) - 0.5) * AI_TAC.lean + (STYLE[g.k + ':' + was] && coachLean(tid, 'style', g.k + was) < STYLE[g.k + ':' + was] ? 1.5 : 0);
         const known = fam ? AI_TAC.stick * (famOf(fam, g.k, was) - FAM.start) : 0;
-        prevS.push({ side: g.side, g: g.k, o: was, f: (g.side === 'o' ? offFit(tc, z) : (() => { const d = defFit(tc, z, g.k === 'fcp'); return d.d + d.to; })()) + lean + known });
+        prevS.push({ side: g.side, g: g.k, o: was, f: (g.side === 'o' ? offFit(tc, z) : (() => { const d = defFit(tc, z, g.k === 'fcp'); return d.d + d.to; })()) + lean + known + misread(lg, tid, g.k, was, cq) });
       } else if (was && top) prevS.push({ side: g.side, g: g.k, o: was, f: top.f });
     }
     for (const side of ['o', 'd']) {
@@ -672,7 +674,7 @@ function recordResult(lg: League, res: GameResult, rng: Rng) {
   lg.recent.push(res);
   gameLog(lg, res);
   // the tactics each side used grow more familiar (the others fade)
-  for (const tid of [res.home.tid, res.away.tid]) { const t = lg.teams[tid]; if (!t) continue; const m = isHuman(lg, tid) || (t.mgmt as any)?.imported ? t.mgmt : undefined; famUpdate(t, m ? (m.choice ?? {}) : aiTacChoice(lg, tid)); }
+  for (const tid of [res.home.tid, res.away.tid]) { const t = lg.teams[tid]; if (!t) continue; const m = isHuman(lg, tid) || (t.mgmt as any)?.imported ? t.mgmt : undefined; famUpdate(t, m ? (m.choice ?? {}) : aiTacChoice(lg, tid), learnRate(coachQ(lg, tid, isHuman(lg, tid)))); }
   trackGame(lg, res);
   // keep the latest 400 games, and every game of the user's team this season
   if (lg.recent.length > 400) {
@@ -1268,6 +1270,8 @@ function finishSeason(lg: League, rng: Rng) {
   }
   pushFeed(lg, { k: 'champ', lvl: 3, tid: champ, pid: aw.fmvp, d: { runner, w: Math.max(finals.hw, finals.lw), l: Math.min(finals.hw, finals.lw), fmvp: aw.fmvp }, title: `${lg.teams[champ].name} are the ${S} champions!`, text: `They beat the ${lg.teams[runner].name} in the Finals (${Math.max(finals.hw, finals.lw)}–${Math.min(finals.hw, finals.lw)})${aw.fmvp ? `. Finals MVP: ${lg.players[aw.fmvp].name}` : ''}.` });
   lg.news.push({ s: S, t: `${lg.teams[champ].name} are the ${S} champions! They beat the ${lg.teams[runner].name} in the Finals (${Math.max(finals.hw, finals.lw)}–${Math.min(finals.hw, finals.lw)}).` });
+  // coaching changes: a losing team lets a coach who is not good enough go
+  for (const t of coachingChanges(lg, new Rng(Math.floor(hash01('coach' + S) * 1e9)), tid => isHuman(lg, tid))) lg.news.push({ s: S, t });
   lg.phase = 'draft';
   lg.off = { y: S, step: 'recap' }; // the offseason goes step by step: recap → retirements → development → draft
 }
