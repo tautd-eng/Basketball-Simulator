@@ -452,7 +452,7 @@ export function fitNorms(lg: League): FitNorms {
   const top = ps.map(g => tacTraits(g.slice(0, 5))), mix = ps.filter(g => g.length >= 8).map(g => tacTraits([g[0], g[1], g[5], g[6], g[7]]));
   const n: FitNorms = {};
   const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / (v.length || 1);
-  for (const k of Object.keys(top[0] ?? {})) { const v = top.map(r => r[k]); const m = mean(v); n[k] = [0.72 * m + 0.28 * mean(mix.map(r => r[k])), Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length) || 1]; }
+  for (const k of Object.keys(top[0] ?? {})) { const v = top.map(r => r[k]); const m = mean(v); n[k] = [0.65 * m + 0.35 * mean(mix.map(r => r[k])), Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length) || 1]; }
   FITN.set(lg, { key, n });
   return n;
 }

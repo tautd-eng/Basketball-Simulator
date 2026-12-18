@@ -215,7 +215,7 @@ export interface GameOpts { season: number; po: boolean; rng: Rng; pbp?: boolean
  * the same choice helps one roster and hurts another, lineup by lineup. FIT.k: logit per z per unit of emphasis.
  */
 export type FitNorms = Record<string, [number, number]>;
-export const FIT = { k: 0.035, to: 0.05, clip: 2.5 };
+export const FIT = { k: 0.065, to: 0.09, clip: 2.5 };
 export function fitZ(t: Record<string, number>, norms: FitNorms) {
   const z: Record<string, number> = {};
   for (const k in t) { const nn = norms[k]; z[k] = nn ? Math.max(-FIT.clip, Math.min(FIT.clip, (t[k] - nn[0]) / (nn[1] || 1))) : 0; }
