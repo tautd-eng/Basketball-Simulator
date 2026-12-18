@@ -11,7 +11,7 @@ import { run } from '../league/commands';
 import { TL, useNavState } from './nav';
 import { shownOvr as ovrOf, bpmOf } from '../data';
 import { ageIn } from '../players';
-import { rotationPreview } from '../league/league';
+import { rotationPreview, fitNorms } from '../league/league';
 import { extendable } from '../league/extensions';
 import { ExtensionBox } from './player';
 import { TeamSalary } from './salaries';
@@ -19,7 +19,7 @@ import { RoleCell } from './roles';
 import { readSheet } from './xlsx';
 import { importRotations, rotationTemplate, ImportReport } from '../league/rotimport';
 import { humans, isHuman } from '../league/humans';
-import { posNum } from '../engine/game';
+import { posNum, prep, tacTraits, fitZ, offFit, defFit } from '../engine/game';
 
 const DEF = () => ({ mode: 'auto', depth: 10, youth: 0, minutes: {}, tac: { pace: 0, three: 0, crash: 0, press: 0 } });
 export const mgmtOf = (lg: any) => { const t = lg.teams[lg.userTid]; return (t.mgmt ??= DEF()); };
@@ -166,13 +166,26 @@ function TacticsPanel({ lg, onChange }: any) {
   const pick = (k: string, v: string) => { ch[k] = v; ch.system = ''; apply(); };
   const system = (s: any) => { for (const g of GROUPS) ch[g.k] = s.set[g.k] ?? defaultChoice(g); ch.system = s.k; apply(); };
   const groups = GROUPS.filter(g => !g.from || lg.season >= g.from);
+  // how each option fits your roster: your best five (healthy) against the league's teams, trait by trait
+  const prof = useMemo(() => {
+    const t = lg.teams[lg.userTid];
+    const five = t.roster.map((pid: string) => lg.players[pid]).filter((p: any) => p && !(p.injury > 0)).map((p: any) => prep(p, lg.season)).sort((a: any, b: any) => b.bpm - a.bpm).slice(0, 5);
+    if (five.length < 5) return null;
+    return fitZ(tacTraits(five), fitNorms(lg));
+  }, [lg, lg.day, lg.teams[lg.userTid].roster.length]);
+  const fitOf = (side: string, gk: string, ok: string) => {
+    if (!prof || side === 'g') return 0;
+    const tc = tacFrom({ [gk]: ok });
+    return side === 'o' ? offFit(tc, prof) : (() => { const f = defFit(tc, prof, true); return f.d + f.to; })();
+  };
+  const TRAIT: [string, string][] = [['shoot', 'Shooting'], ['mid', 'Mid-range'], ['rim', 'Finishing'], ['post', 'Post game'], ['star', 'Star power'], ['ath', 'Athleticism'], ['drw', 'Drawing fouls'], ['hb', 'Ball handling'], ['ast', 'Passing'], ['orb', 'Off. boards'], ['blk', 'Rim protection'], ['def', 'Defense'], ['stl', 'Steals']];
   const block = (side: 'o' | 'd' | 'g') => groups.filter(g => g.side === side).map(g => {
     const cur = ch[g.k] ?? defaultChoice(g);
     const o = g.opts.find(x => x.k === cur);
     return (
       <div key={g.k} className="tac">
         <div className="tac-head"><b>{g.t}</b><span className="dim small-t">{g.d}</span></div>
-        <div className="seg tac-opts">{g.opts.map(x => <button key={x.k} className={cur === x.k ? 'on' : ''} onClick={() => pick(g.k, x.k)}>{x.t}</button>)}</div>
+        <div className="seg tac-opts">{g.opts.map(x => { const f = fitOf(side, g.k, x.k); return <button key={x.k} className={cur === x.k ? 'on' : ''} onClick={() => pick(g.k, x.k)} title={f >= 0.6 ? 'Fits your players' : f <= -0.6 ? 'Your players do not suit it' : undefined}>{x.t}{f >= 0.6 ? <span className="fit-up"> ▲</span> : f <= -0.6 ? <span className="fit-dn"> ▼</span> : null}</button>; })}</div>
         {o?.d && <span className="small-t why-t">{o.d}</span>}
       </div>
     );
@@ -182,6 +195,8 @@ function TacticsPanel({ lg, onChange }: any) {
       <div className="panel">
         <div className="team-head"><h2>Preferred system</h2></div>
         <p className="note">A system sets all the points of emphasis below at once; change any of them afterwards. Every choice is a trade-off – none is free. Your in-game calls in clutch mode still come on top.</p>
+        {prof && <div className="tac-prof"><span className="dim small-t">Your best five against the league's teams:</span> {TRAIT.map(([k, l]) => { const v = prof[k] ?? 0; return <span key={k} className={`chip ${v >= 0.6 ? 'fit-up' : v <= -0.6 ? 'fit-dn' : ''}`} title={`${v >= 0 ? '+' : ''}${v.toFixed(1)} standard deviations`}>{l} {v >= 1.2 ? '▲▲' : v >= 0.6 ? '▲' : v <= -1.2 ? '▼▼' : v <= -0.6 ? '▼' : '·'}</span>; })}
+          <div className="dim small-t">▲ by an option: it suits your players (it pays more with them); ▼: it works against them. A tactic's effect depends on who is on the floor – the bench lineups too.</div></div>}
         <div className="tac-sys">{SYSTEMS.map(x => <button key={x.k} className={`sys ${ch.system === x.k ? 'on' : ''}`} onClick={() => system(x)}><b>{x.t}</b><span className="dim small-t">{x.d}</span></button>)}</div>
       </div>
       <div className="grid-2">

@@ -7,7 +7,7 @@ import { regMatrix } from './h2h';
 import { noteGms, gmBaseline, gmPlayoffs, gmOfYear } from './gms';
 import { trackGame, playoffFinish } from './records';
 import { Rng } from '../rng';
-import { simGame, planPreview, gameGen, PbpEv, GameState, Decision } from '../engine/game';
+import { simGame, planPreview, gameGen, PbpEv, GameState, Decision, prep, tacTraits, FitNorms } from '../engine/game';
 import { aiTradeRound, ensurePicks, pastDeadline, deadlineDay, complyHardCap, isFreeAgent } from '../ai/trades';
 import {
   Settings, League, Team, Player, Game, Series, PlayInGame, GameResult, StatLine, emptyLine, addLine, SeasonSummary, CareerSeason,
@@ -438,7 +438,23 @@ export function teamIn(lg: League, t: Team, rng: Rng, opp?: string) {
   (m.starters ?? []).forEach((pid, i) => { if (pid && here.has(pid)) pos[pid] = i + 1; }); // a starter plays the slot he was named to
   const mm = opp ? Object.fromEntries(Object.entries(m.mm?.[opp] ?? {}).filter(([, mine]) => here.has(mine))) : undefined;
   return { tid: t.tid, players, paceZ: t.paceZ, tac: m.tac, minutes: m.mode === 'manual' ? m.minutes : undefined, depth: m.mode === 'auto' && lg.phase !== 'playoffs' ? m.depth : undefined,
-    pos, starters: (m.starters ?? []).filter(pid => pid && here.has(pid)), mm, caps: staminaCaps(lg, players, m), boost: boosted(m), chem: chemMap(lg, players, seasonGames(lg)) };
+    pos, starters: (m.starters ?? []).filter(pid => pid && here.has(pid)), mm, caps: staminaCaps(lg, players, m), boost: boosted(m), chem: chemMap(lg, players, seasonGames(lg)), fitN: fitNorms(lg) };
+}
+
+/** The league's teams by trait (their best five by quality: mean and spread) – what a lineup's tactical fit is measured against. Cached for two weeks of the season. */
+const FITN = new WeakMap<League, { key: string; n: FitNorms }>();
+export function fitNorms(lg: League): FitNorms {
+  const key = `${lg.season}:${Math.floor((lg.day ?? 0) / 14)}`;
+  const c = FITN.get(lg); if (c && c.key === key) return c.n;
+  // the spread from the teams' best fives; the centre from the lineups that really play – the starters most of the
+  // game, a five with bench players the rest (else every bench minute would count as a poor fit)
+  const ps = activeTeams(lg).map(t => t.roster.map(pid => lg.players[pid]).filter(Boolean).map(p => prep(p, lg.season)).sort((a, b) => b.bpm - a.bpm));
+  const top = ps.map(g => tacTraits(g.slice(0, 5))), mix = ps.filter(g => g.length >= 8).map(g => tacTraits([g[0], g[1], g[5], g[6], g[7]]));
+  const n: FitNorms = {};
+  const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / (v.length || 1);
+  for (const k of Object.keys(top[0] ?? {})) { const v = top.map(r => r[k]); const m = mean(v); n[k] = [0.72 * m + 0.28 * mean(mix.map(r => r[k])), Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length) || 1]; }
+  FITN.set(lg, { key, n });
+  return n;
 }
 
 export function availablePlayers(lg: League, tid: string, rng: Rng) {

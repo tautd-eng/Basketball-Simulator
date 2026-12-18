@@ -207,6 +207,52 @@ export function szOf(x: number, y: number, three: boolean) {
 }
 export interface GameOpts { season: number; po: boolean; rng: Rng; pbp?: boolean; ctl?: Control }
 
+/**
+ * Roster fit of the tactics. A tactic pays off with the players for it: shooters for "get shooters open", a post
+ * scorer for "feed the post", athletes to press and run, a rim protector to protect the paint or drop. The five on
+ * the floor are compared with the league's teams (their best five: mean and spread of each trait – the norms); each
+ * chosen emphasis turns its trait's z-score into a small edge on the shots (offense) or against them (defense), so
+ * the same choice helps one roster and hurts another, lineup by lineup. FIT.k: logit per z per unit of emphasis.
+ */
+export type FitNorms = Record<string, [number, number]>;
+export const FIT = { k: 0.035, to: 0.05, clip: 2.5 };
+export function fitZ(t: Record<string, number>, norms: FitNorms) {
+  const z: Record<string, number> = {};
+  for (const k in t) { const nn = norms[k]; z[k] = nn ? Math.max(-FIT.clip, Math.min(FIT.clip, (t[k] - nn[0]) / (nn[1] || 1))) : 0; }
+  return z;
+}
+const P = (v: number | undefined) => Math.max(0, v ?? 0), N = (v: number | undefined) => Math.max(0, -(v ?? 0));
+/** The offence's fit: each emphasis times the z-score of the trait it needs. */
+export function offFit(OT: Tactics, z: Record<string, number>) {
+  return P(OT.three) * z.shoot + N(OT.three) * 0.5 * (z.rim + z.drw)
+    + N(OT.mid) * 0.5 * (z.shoot + z.rim) + P(OT.mid) * z.mid
+    + P(OT.focus) * z.star + N(OT.focus) * z.ast
+    + P(OT.post) * z.post + P(OT.pnr) * 0.5 * (z.hb + z.rim)
+    + P(OT.pace) * z.ath - N(OT.pace) * z.ath
+    + P(OT.draw) * z.drw + P(OT.hunt) * z.star + P(OT.crash) * z.orb;
+}
+/** The defence's fit (against the shots) and the turnovers its pressure forces. */
+export function defFit(DT: Tactics, z: Record<string, number>, pressing: boolean) {
+  const d = N(DT.scheme) * z.blk + P(DT.scheme) * z.def + P(DT.phys) * z.def
+    + (DT.cover === 'drop' ? z.blk : DT.cover === 'switch' ? z.def : DT.cover === 'blitz' ? z.stl : 0)
+    + N(DT.dreb) * 0.5 * z.ath;
+  const to = P(DT.press) * z.stl + (pressing && P(DT.fcp) ? 0.5 * (z.ath + z.stl) : 0);
+  return { d, to };
+}
+export function tacTraits(on: { bpm: number; usg: number; p3: number; p2: number; rim: number; post: number; posNum: number; ath: number; drw: number; hb: number; ast: number; orb: number; blk: number; def: number; stl: number }[]) {
+  const n = on.length || 1, U = on.reduce((a, g) => a + g.usg, 0) || 1;
+  const uw = (f: (g: any) => number) => on.reduce((a, g) => a + g.usg * f(g), 0) / U;
+  const av = (f: (g: any) => number) => on.reduce((a, g) => a + f(g), 0) / n;
+  const s = [...on].sort((a, b) => b.bpm - a.bpm);
+  const bigs = on.filter(g => g.posNum >= 3.5);
+  return {
+    shoot: uw(g => g.p3), mid: uw(g => g.p2), rim: av(g => g.rim), post: bigs.length ? Math.max(...bigs.map(g => g.post)) : 0,
+    star: s.length > 1 ? s[0].bpm - s.slice(1).reduce((a, g) => a + g.bpm, 0) / (s.length - 1) : 0,
+    ath: av(g => g.ath), drw: uw(g => g.drw), hb: av(g => g.hb), ast: av(g => g.ast), orb: av(g => g.orb),
+    blk: Math.max(...on.map(g => g.blk)), def: av(g => g.def), stl: av(g => g.stl),
+  } as Record<string, number>;
+}
+
 /** Interactive control (clutch mode): from `fromRem` seconds left in the 4th quarter the game pauses before every possession. */
 export interface Control { side: 'h' | 'a'; fromRem: number; timeouts: number; all?: boolean }   // all: the whole game is live (every possession pauses; the user's five only when he sets one)
 export type OffCall = 'auto' | 'three' | 'inside' | 'iso' | 'milk' | 'quick' | 'two4one' | 'hold';
@@ -457,7 +503,7 @@ function chooseLineup(side: Side, period: number, rem: number, margin: number, s
   side.on = five;
 }
 
-type TeamIn = { tid: string; players: Player[]; paceZ: number; tac?: Tactics; minutes?: Record<string, number>; depth?: number;
+type TeamIn = { tid: string; players: Player[]; paceZ: number; tac?: Tactics; minutes?: Record<string, number>; depth?: number; fitN?: FitNorms;
   pos?: Record<string, number>;   // the coach's positions: who plays the 1 … 5 (decides matchups and the floor balance)
   starters?: string[];            // the coach's starting five
   mm?: Record<string, string>;    // defensive assignments against this opponent: their player → who guards him
@@ -473,6 +519,7 @@ export function simGame(home: TeamIn, away: TeamIn, o: GameOpts) {
 }
 
 export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<GameState, ReturnType<typeof finishBox>, Decision> {
+  const fitN = home.fitN ?? away.fitN;
   const { season, rng } = o;
   const seasonOf = season;
   const ctl = o.ctl;
@@ -622,7 +669,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const mix: [number, number][] = [[r, C.zoneGap / 2], [1 - r, -C.zoneGap / 2]];
     // (a coach's shot selection moves twos from the mid-range to the rim or back: his own mix stays the reference, so
     // more rim shots really are better shots – and a mid-range team gets a little rhythm on its jumpers)
-    const rr = fb || !mid ? r : Math.max(0.05, Math.min(0.9, r - 0.1 * mid));
+    const rr = fb || !mid ? r : Math.max(0.05, Math.min(0.9, r - (mid < 0 ? 0.08 : 0.1) * mid));
     return cr.chance(rr) ? { k: 'rim', mix, adj: C.zoneGap / 2 } : { k: 'mid', mix, adj: -C.zoneGap / 2 + (mid > 0 ? 0.08 * mid : 0) };
   };
   /** make probability from this zone, keeping the player's average over his zone mix at p */
@@ -881,6 +928,15 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   }
   /** The AI side's late-game strategy in interactive games. */
   /** Situational strategy of every AI-coached side (the user's calls stand in clutch mode). */
+  /** How well the floor's players fit the chosen emphases (see FIT): offense edge, defense edge, turnovers forced. */
+  function tacFit(off: Side, def: Side) {
+    const OT = off.tac, DT = def.tac;
+    if (!fitN || (OT === NO_TAC && DT === NO_TAC)) return { o: 0, d: 0, to: 0 };
+    const o = OT !== NO_TAC ? offFit(OT, fitZ(tacTraits(off.on), fitN)) : 0;
+    const dd = DT !== NO_TAC ? defFit(DT, fitZ(tacTraits(def.on), fitN), defCall === 'pressure') : { d: 0, to: 0 };
+    return { o, d: dd.d, to: dd.to };
+  }
+
   function aiCalls(off: Side, def: Side, period: number, rem: number) {
     const user = ctl && clutch ? (ctl.side === 'h' ? H : A) : null;
     const lead = off.pts - def.pts;
@@ -989,6 +1045,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const huntK = 1 + ((off.tac.hunt ?? 0) > 0 ? 1.2 : 0.7) * (off.tac.hunt ?? 0);
     const edge = (g: GP) => { const d = guard(g); return huntK * (C.mmUsg * (defZ - d.def) + C.mmSize * Math.max(-6, Math.min(6, g.p.ht - d.p.ht)) * (g.posNum >= 3.5 ? 1 : 0.4)); };
     const fo = off.tac.focus ?? 0, OT = off.tac, DT = def.tac;
+    const { o: fitO, d: fitD, to: fitTo } = tacFit(off, def);
     const postW = (g: GP) => 1 + 0.7 * (OT.post ?? 0) * (g.posNum >= 4 ? 1 : -0.15);
     const pnrW = (g: GP) => 1 + 0.4 * (OT.pnr ?? 0) * (g.posNum <= 2 || g.posNum >= 4.5 ? 1 : -0.3);
     // winning time: the ball goes to the stars (a close game in the last five minutes, overtime) – the role players
@@ -1048,7 +1105,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
 
     // turnover
     // ball pressure: his own defender's hands count as much as the team's
-    const pTov = sigm(logit(actor.tov) + C.tov + E.tov + C.stlDef * (C.mmDef * md.stlZ + (1 - C.mmDef) * stlZ) + 0.8 * fat - 0.5 * homeAdv - 0.3 * usgShift + (defCall === 'pressure' ? 0.35 : 0) + 0.12 * def.tac.press + 0.05 * -(OT.mid ?? 0) + 0.06 * (OT.draw ?? 0) + 0.03 * Math.max(0, OT.hunt ?? 0) + 0.08 * Math.max(0, -(off.tac.focus ?? 0)) + 0.05 * (off.tac.pnr ?? 0) + (def.tac.cover === 'blitz' ? 0.12 : 0) + dblTov + (offCall === 'milk' ? 0.1 : 0) + (lc ? 0.15 : 0) - C.fitHd * (fHd - F0.hd) - eT + ATHX.tov * mismatch(aN(md), aN(actor)) + ATHX.tovN);
+    const pTov = sigm(logit(actor.tov) + C.tov + E.tov + C.stlDef * (C.mmDef * md.stlZ + (1 - C.mmDef) * stlZ) + 0.8 * fat - 0.5 * homeAdv - 0.3 * usgShift + (defCall === 'pressure' ? 0.35 : 0) + 0.12 * def.tac.press + 0.07 * -(OT.mid ?? 0) + 0.04 * (OT.draw ?? 0) + 0.03 * Math.max(0, OT.hunt ?? 0) + FIT.to * fitTo + 0.08 * Math.max(0, -(off.tac.focus ?? 0)) + 0.05 * (off.tac.pnr ?? 0) + (def.tac.cover === 'blitz' ? 0.12 : 0) + dblTov + (offCall === 'milk' ? 0.1 : 0) + (lc ? 0.15 : 0) - C.fitHd * (fHd - F0.hd) - eT + ATHX.tov * mismatch(aN(md), aN(actor)) + ATHX.tovN);
     if (rng.chance(pTov)) {
       inc(actor, 'tov');
       const sumStl = dOn.reduce((a, g) => a + g.stl, 0);
@@ -1109,7 +1166,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     // a defender on heavy legs is a step slow
     defOn -= STAX.def * legs(md);
     const size = three ? 0 : C.mmHt * Math.max(-8, Math.min(8, actor.p.ht - md.p.ht));
-    const shift = passQ + homeAdv - fat + usgShift - C.def * defOn * (three ? 0.7 : 1) + size + fitAll + (three ? e3 : fit2 + e2) + callShift + (defCall === 'pressure' ? 0.08 : 0) + (fb && !three ? C.fbMake : 0) - (lc ? C.lateClock : 0);
+    const shift = passQ + homeAdv - fat + usgShift + FIT.k * (fitO - fitD) - C.def * defOn * (three ? 0.7 : 1) + size + fitAll + (three ? e3 : fit2 + e2) + callShift + (defCall === 'pressure' ? 0.08 : 0) + (fb && !three ? C.fbMake : 0) - (lc ? C.lateClock : 0);
     // what decided the shot, for the viewer (read only: nothing here draws a random number or changes the game)
     const meta: Partial<PbpEv> = log ? (() => {
       const od = Math.round((-C.def * defOn * (three ? 0.7 : 1) + size + (three ? e3 : e2) + (kick ? 0.3 : 0)) * 100) / 100;
@@ -1123,7 +1180,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     let made: boolean;
     let blocker: GP | null = null;
     if (three) {
-      made = rng.chance(zoneP(zoneP(sigm(logit(actor.p3) + C.p3 + E.p3 + shift - (sch < 0 ? 0.17 : 0.12) * sch + 0.05 * mov - 0.05 * (DT.phys ?? 0) + (DT.cover === 'blitz' ? 0.12 : DT.cover === 'drop' && actor.posNum <= 2.5 ? 0.08 : 0) + 0.04 * Math.max(0, DT.press) + (kick ? 0.1 : 0) + single), zone), look));
+      made = rng.chance(zoneP(zoneP(sigm(logit(actor.p3) + C.p3 + E.p3 + shift - (sch < 0 ? 0.11 : 0.12) * sch + 0.05 * mov - 0.05 * (DT.phys ?? 0) + (DT.cover === 'blitz' ? 0.12 : DT.cover === 'drop' && actor.posNum <= 2.5 ? 0.08 : 0) + 0.04 * Math.max(0, DT.press) + (kick ? 0.1 : 0) + single), zone), look));
     } else {
       // shots at the rim get blocked far more often than jumpers (same total)
       const rimW = zone.mix[0][0], blkZ = zone.k === 'rim' ? 1.4 / (rimW * 1.4 + (1 - rimW) * 0.45) : zone.k === 'mid' ? 0.45 / (rimW * 1.4 + (1 - rimW) * 0.45) : 1;
