@@ -1776,3 +1776,5 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .sal-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: #e0b84f; }
 .sal-mark.hard { background: var(--neg, #e05a5a); }
 .sal-mark i { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 10px; white-space: nowrap; opacity: .8; }
+.mg-head { padding: 12px 16px; margin-bottom: 10px; }
+.mg-head .th-name-h .link { color: #fff; }

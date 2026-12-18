@@ -144,7 +144,7 @@ export function DraftRoom({ lg, onChange, onTick = () => {}, openPlayer, openTea
   const board = d.pool.map((pid: string) => lg.players[pid]).filter((p: any) => posOk(p, pos));
   const suggestion = myTurn ? draftSuggest(lg, lg.userTid) : null;
   const cols = [
-    { key: 'name', label: 'Player', left: true, get: (p: any) => p.name, fmt: (v: any, p: any) => <button className="link" onClick={() => openPlayer(p.id)}>{v}</button> },
+    { key: 'name', label: 'Player', left: true, get: (p: any) => p.name, fmt: (v: any, p: any) => <><PFace lg={lg} p={p} /><button className="link" onClick={() => openPlayer(p.id)}>{v}</button></> },
     { key: 'pos', label: 'Pos', get: (p: any) => natural(p), fmt: (_: any, p: any) => <span className="dim">{posLabel(p)}</span> },
     { key: 'age', label: 'Age', asc: true, get: (p: any) => ageIn(p, d.year + 1) },
     { key: 'cons', label: 'Rank', title: 'Consensus rank of the scouts (his overall stays hidden until he is picked)', asc: true, get: (p: any) => p.draft?.realPick ?? 99 },
@@ -252,7 +252,7 @@ export function DraftSummary({ lg, d, openPlayer, openTeam, onNext }: any) {
   const cols = [
     { key: 'pick', label: 'No.', asc: true, get: (r: any) => r.pick },
     { key: 'team', label: 'Team', left: true, get: (r: any) => lg.teams[r.tid].abbr, fmt: (v: any, r: any) => <><button className="link" onClick={() => openTeam(r.tid)}>{v}</button>{r.via ? <span className="dim"> (via {lg.teams[r.via].abbr})</span> : null}</> },
-    { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <><button className="link" onClick={() => openPlayer(r.pid)}>{v}</button><PickTag x={r} /></> },
+    { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <><PFace lg={lg} p={r.p} /><button className="link" onClick={() => openPlayer(r.pid)}>{v}</button><PickTag x={r} /></> },
     { key: 'cons', label: 'Cons.', title: 'Where the scouts\' consensus had him', asc: true, get: (r: any) => consOf(r), fmt: (v: any) => <span className="dim">{v > 60 ? '–' : v}</span> },
     { key: 'pos', label: 'Pos', get: (r: any) => natural(r.p), fmt: (_: any, r: any) => <span className="dim">{posLabel(r.p)}</span> },
     { key: 'age', label: 'Age', asc: true, get: (r: any) => ageIn(r.p, S) },

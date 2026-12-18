@@ -50,7 +50,7 @@ import { StaffStep, StaffView, StaffSummary, CL, CoachHost } from './staff';
 import { TeamHero, TeamHome } from './teamhome';
 import { MyTeamBanner, LeadersStrip, GameHero, ChampionsWall } from './dashboard';
 import { Skills } from './skills';
-import { projCol } from './projection';
+import { projCol, ProjCell } from './projection';
 import { redraft } from './draftgrade';
 import { AllStarHistory } from './allstar';
 import { gameStakes } from '../league/stakes';
@@ -1648,7 +1648,7 @@ function UpcomingClass({ lg, openPlayer, onChange }: any) {
   const cols = [
     { key: 'cons', label: 'Rank', title: 'Consensus rank of the scouts', asc: true, get: (r: any) => r.cons },
     ...(yours ? [{ key: 'mine', label: 'Your board', title: 'Where your own scouts rank him (talent, their projection and your needs) – other teams do not see this', asc: true, get: (r: any) => r.mine }] : []),
-    { key: 'name', label: 'Prospect', left: true, asc: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <button className="link" onClick={() => openPlayer(r.p.id)}>{v}</button> },
+    { key: 'name', label: 'Prospect', left: true, asc: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <><PFace lg={lg} p={r.p} /><button className="link" onClick={() => openPlayer(r.p.id)}>{v}</button></> },
     ...(you ? [{ key: 'my', label: 'My board', title: 'Your own board – + adds him, the number is his place on it', asc: true, get: (r: any) => { const i = boardOf(lg, c.year).indexOf(r.p.id); return i < 0 ? 999 : i; }, fmt: (_: any, r: any) => <BoardToggle lg={lg} year={c.year} pid={r.p.id} onChange={changed} /> }] : []),
     { key: 'pos', label: 'Pos', left: true, get: (r: any) => natural(r.p), fmt: (_: any, r: any) => posLabel(r.p) },
     { key: 'age', label: 'Age', get: (r: any) => Math.floor(c.year + 1 - r.p.born) },
@@ -1661,6 +1661,15 @@ function UpcomingClass({ lg, openPlayer, onChange }: any) {
     <div className="panel">
       <div className="team-head"><h2>{c.year} draft class</h2><PosFilter value={pos} onChange={setPos} /></div>
       <p className="dim">Announced at the start of the season – every front office scouts it all year and values this season's picks by how deep it is.{you ? ' Your board is your scouts\' view and your needs; other teams have their own, which you do not see.' : ''}</p>
+      <div className="fa-best">{cons.slice(0, 5).map((p: any, i: number) => (
+        <button key={p.id} className="fa-card" onClick={() => openPlayer(p.id)}>
+          <span className="th-ovr fa-ovr">#{i + 1}</span>
+          <PFace lg={lg} p={p} size={52} />
+          <b className="fa-n">{p.name}</b>
+          <span className="dim small-t">{posLabel(p)} · {Math.floor(c.year + 1 - p.born)} yrs · pot. <PotGrade v={potOf(p, c.year + 1)} /></span>
+          <ProjCell p={p} S={c.year + 1} />
+        </button>))}
+      </div>
       <SortTable cols={cols} rows={rows.slice(0, 60)} initial="cons" initialAsc={true} />
       {you && <MyBoard lg={lg} year={c.year} pool={c.pool} openPlayer={openPlayer} onChange={changed} />}
     </div>

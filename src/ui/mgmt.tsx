@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { Logo, PFace, colorsOf } from './art';
 import { capNow, staRating } from '../athletic';
 import { download } from './export';
 // Team management – only for the user's team: the rotation (automatic, with how deep and how much the young
@@ -38,7 +39,10 @@ export function TeamMgmt({ lg, openPlayer, onChange }: any) {
   return (
     <div className="col">
       <div className="panel accent">
-        <div className="team-head"><h2>Team management · <TL tid={t.tid} /></h2></div>
+        <div className="mg-head th-hero" style={{ '--c1': colorsOf(t.tid, t.abbr)[0], '--c2': colorsOf(t.tid, t.abbr)[1] } as any}>
+          <span className="th-logo"><Logo t={t} size={56} /></span>
+          <div className="th-main"><span className="dash-kicker">Team management</span><h2 className="th-name-h"><TL tid={t.tid} /></h2><span className="small-t">{t.w}–{t.l} · {t.roster.length} players</span></div>
+        </div>
         <div className="seg" role="tablist">
           {[['rot', 'Rotation'], ['pos', 'Lineup & positions'], ['mm', 'Matchups'], ['tac', 'Tactics'], ['ext', `Extensions${nExt ? ` (${nExt})` : ''}`]].map(([k, l]) => <button key={k} role="tab" aria-selected={sec === k} className={sec === k ? 'on' : ''} onClick={() => setSec(k as any)}>{l}</button>)}
         </div>
@@ -97,7 +101,7 @@ function Rotation({ lg, openPlayer, onChange }: any) {
         <tbody>{rows.map((p: any) => {
           const v = plan[p.id];
           return <tr key={p.id} className={p.injury ? 'dim' : ''}>
-            <td className="l"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button>{(m.starters ?? []).includes(p.id) ? <span className="chip tiny on-clock" title="Named starter (Lineup & positions)">Starter · {SLOTS[(m.starters ?? []).indexOf(p.id)]}</span> : null}{p.injury ? <span className="inj"> out {p.injury}</span> : null}</td>
+            <td className="l"><PFace lg={lg} p={p} /><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button>{(m.starters ?? []).includes(p.id) ? <span className="chip tiny on-clock" title="Named starter (Lineup & positions)">Starter · {SLOTS[(m.starters ?? []).indexOf(p.id)]}</span> : null}{p.injury ? <span className="inj"> out {p.injury}</span> : null}</td>
             <td className="dim">{posLabel(p)}</td><td>{ageIn(p, lg.season)}</td><td>{ovrOf(p.z, p.id)}</td><td>{mpg(p) ? mpg(p).toFixed(1) : '–'}</td>
             <td title={`Stamina ${staRating(p, lg.season)} – heavy legs after ~${Math.round(capNow(p, lg.season))} minutes${ageIn(p, lg.season) >= 30 ? ' (less than in his prime: it shrinks from 30)' : ''}`}>{Math.round(capNow(p, lg.season))}</td>
             <td><span className="pr-bar" style={{ width: `${Math.round((v ?? 0) * 1.6)}px` }}></span>{v === undefined ? '–' : v.toFixed(0)}{v !== undefined && v > capNow(p, lg.season) + 0.5 ? <span className="chip tiny prof-warn" title={`${(v - capNow(p, lg.season)).toFixed(0)} minutes past his stamina: he wears down late in games and carries extra fatigue into the next ones`}>heavy</span> : null}</td>
@@ -282,7 +286,7 @@ function Positions({ lg, openPlayer, onChange }: any) {
           <tbody>{ps.map((p: any) => {
             const i = st.indexOf(p.id);
             return <tr key={p.id}>
-              <td className="l"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button></td>
+              <td className="l"><PFace lg={lg} p={p} /><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button></td>
               <td className="dim">{posLabel(p)}</td><td>{ovrOf(p.z, p.id)}</td>
               <td className="l">{i >= 0 ? <span>{SLOTS[i]} <span className="dim small-t">(starter)</span></span> :
                 <select aria-label={`Position for ${p.name}`} value={m.pos?.[p.id] ?? 0} onChange={e => setPos(p.id, +e.target.value)}>
@@ -334,7 +338,7 @@ function Matchups({ lg, openPlayer, onChange }: any) {
         <tbody>{theirs.map((p: any) => {
           const d = cur[p.id] ? lg.players[cur[p.id]] : null;
           return <tr key={p.id}>
-            <td className="l"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button></td>
+            <td className="l"><PFace lg={lg} p={p} /><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button></td>
             <td className="dim">{posLabel(p)}</td><td>{ovrOf(p.z, p.id)}</td>
             <td className="l"><RoleCell p={p} S={lg.season} /></td>
             <td className="l"><select aria-label={`Who guards ${p.name}`} value={cur[p.id] ?? ''} onChange={e => set(p.id, e.target.value)}>
