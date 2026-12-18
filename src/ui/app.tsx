@@ -1146,7 +1146,6 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
       <section className="col">
         {lg.phase === 'playoffs' && lg.playIn?.some((g: any) => !g.winner) && <Fold id="playin" title="Play-in previews"><PlayInPreviews lg={lg} /></Fold>}
         {lg.phase === 'playoffs' && <Fold id="series" title="Series previews"><PlayoffPreviews lg={lg} openGame={openGame} /></Fold>}
-        {lg.phase === 'playoffs' && lg.seasonAwards && <Fold id="awards" title="Awards"><RegAwardsCard lg={lg} a={lg.seasonAwards} openPlayer={openPlayer} /></Fold>}
         {last && (lg.phase === 'draft' || lg.phase === 'offseason') && <Fold id="results" title="Season results"><SeasonCard lg={lg} s={last} openPlayer={openPlayer} /></Fold>}
         <Fold id="latest" title="Latest games"><TodayGames lg={lg} openGame={openGame} /></Fold>
         <Fold id="reporter" title="Daily roundup" sel=".eyebrow"><Reporter lg={lg} sampler={sampler} busy={busy} onSaved={onSaved} /></Fold>
