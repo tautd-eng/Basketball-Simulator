@@ -921,7 +921,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
         if (rem <= 0) possEnded = true;
       }
       // silent (non-shooting, non-bonus) fouls by the defence
-      if (rem > 0 && rng.chance(C.silentPf * E.pf * leaguePf * 10 * (1 + 0.3 * (def.tac.phys ?? 0)))) foulOn(def);
+      if (rem > 0 && rng.chance(C.silentPf * E.pf * leaguePf * 10 * (1 + 0.3 * (def.tac.phys ?? 0)) * (fitN?._pf?.[0] ?? 1))) foulOn(def);
       offense = def;
       // substitutions only on a dead ball: a whistle (free throws, a violation, a ball out of bounds, a timeout)
       // or a made basket in the last two minutes, when the clock stops – never on a live rebound or a steal.
@@ -1147,7 +1147,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
 
     // turnover
     // ball pressure: his own defender's hands count as much as the team's
-    const pTov = sigm(logit(actor.tov) + C.tov + E.tov + C.stlDef * (C.mmDef * md.stlZ + (1 - C.mmDef) * stlZ) + 0.8 * fat - 0.5 * homeAdv - 0.3 * usgShift + (defCall === 'pressure' ? 0.35 : 0) + 0.12 * def.tac.press + 0.07 * -(OT.mid ?? 0) + 0.04 * (OT.draw ?? 0) + 0.03 * Math.max(0, OT.hunt ?? 0) + FIT.to * fitTo + 0.08 * Math.max(0, -(off.tac.focus ?? 0)) + 0.05 * (off.tac.pnr ?? 0) + (def.tac.cover === 'blitz' ? 0.12 : 0) + dblTov + (offCall === 'milk' ? 0.1 : 0) + (lc ? 0.15 : 0) - C.fitHd * (fHd - F0.hd) - eT + ATHX.tov * mismatch(aN(md), aN(actor)) + ATHX.tovN);
+    const pTov = sigm(logit(actor.tov) + C.tov + E.tov + C.stlDef * (C.mmDef * md.stlZ + (1 - C.mmDef) * stlZ) + 0.8 * fat - 0.5 * homeAdv - 0.3 * usgShift + (defCall === 'pressure' ? 0.35 : 0) + 0.12 * def.tac.press + 0.07 * -(OT.mid ?? 0) + 0.04 * (OT.draw ?? 0) + 0.03 * Math.max(0, OT.hunt ?? 0) + FIT.to * fitTo + (fitN?._tov?.[0] ?? 0) + 0.08 * Math.max(0, -(off.tac.focus ?? 0)) + 0.05 * (off.tac.pnr ?? 0) + (def.tac.cover === 'blitz' ? 0.12 : 0) + dblTov + (offCall === 'milk' ? 0.1 : 0) + (lc ? 0.15 : 0) - C.fitHd * (fHd - F0.hd) - eT + ATHX.tov * mismatch(aN(md), aN(actor)) + ATHX.tovN);
     if (rng.chance(pTov)) {
       inc(actor, 'tov');
       const sumStl = dOn.reduce((a, g) => a + g.stl, 0);
@@ -1172,7 +1172,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     // free-throw trip without a field-goal attempt (shooting foul / bonus)
     const defPf = dOn.reduce((a, g) => a + g.pf, 0) / 5;
     const r = Math.max(0, actor.drw - C.andOne * 0.5);
-    const qTrip = Math.min(0.45, (r / (2 + r)) * C.foulTrip * E.ftr * Math.sqrt(defPf / leaguePf) * (offCall === 'inside' ? 1.35 : 1) * (fb ? 1.2 : 1) * (1 + 0.25 * def.tac.press + 0.32 * (def.tac.phys ?? 0)) * (1 + 0.07 * (off.tac.post ?? 0)) * (1 + 0.16 * (off.tac.draw ?? 0) + 0.06 * -(off.tac.mid ?? 0)) * Math.exp(ATHX.drw * mismatch(aN(actor), aN(md)) + ATHX.drwN) * (1 + STAX.foul * legs(md)));
+    const qTrip = Math.min(0.45, (r / (2 + r)) * C.foulTrip * E.ftr * Math.sqrt(defPf / leaguePf) * (offCall === 'inside' ? 1.35 : 1) * (fb ? 1.2 : 1) * (1 + 0.25 * def.tac.press + 0.32 * (def.tac.phys ?? 0)) * (1 + 0.07 * (off.tac.post ?? 0)) * (1 + 0.16 * (off.tac.draw ?? 0) + 0.06 * -(off.tac.mid ?? 0)) * Math.exp(ATHX.drw * mismatch(aN(actor), aN(md)) + ATHX.drwN) * (1 + STAX.foul * legs(md)) * (fitN?._ft?.[0] ?? 1));
     if (rng.chance(qTrip)) {
       foulOn(def);
       return ftTrip(off, def, actor, 2);

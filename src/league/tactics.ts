@@ -113,9 +113,38 @@ export const SYSTEMS: { k: string; t: string; d: string; set: Record<string, str
   { k: 'defense', t: 'Defense first', d: 'Slow, physical, protect the rim, double the star.', set: { tempo: 'patient', df: 'paint', aggr: 'phys', dreb: 'crash', dbl: 'always' } },
 ];
 /** The engine's numbers from the coach's choices. */
-export function tacFrom(ch: Record<string, string>) {
+export function tacFrom(ch: Record<string, string>, fam?: (g: string, o: string) => number) {
   const t: any = { pace: 0, three: 0, crash: 0, press: 0 };
-  for (const g of GROUPS) Object.assign(t, (g.opts.find(o => o.k === ch[g.k]) ?? g.opts.find(o => !Object.keys(o.v).length) ?? g.opts[0]).v);
+  for (const g of GROUPS) {
+    const o = g.opts.find(o => o.k === ch[g.k]) ?? g.opts.find(o => !Object.keys(o.v).length) ?? g.opts[0];
+    const f = fam && Object.keys(o.v).length ? fam(g.k, o.k) : 1;
+    // a tactic not yet learned is played only in part: its emphases at the strength of the team's familiarity
+    for (const [k, v] of Object.entries(o.v)) t[k] = typeof v === 'number' ? v * f : f >= 0.5 ? v : t[k];
+  }
   return t;
+}
+
+/**
+ * Familiarity: a team plays a tactic fully only once it knows it – about ten games (FAM.gain a game from FAM.start);
+ * a tactic left unused fades slowly (FAM.decay a game), so going back to an old one is quicker than learning a new one.
+ * Switching every game means always playing half-learned tactics.
+ */
+export const FAM = { start: 0.1, gain: 0.09, decay: 0.985 };
+export function famOf(fam: Record<string, Record<string, number>> | undefined, g: string, o: string) {
+  return fam?.[g]?.[o] ?? FAM.start;
+}
+/** After a game: the tactics used get more familiar, the others fade. (A team's first game sets its choices as known.) */
+export function famUpdate(t: { fam?: Record<string, Record<string, number>> }, ch: Record<string, string>) {
+  const first = !t.fam;
+  const fam = (t.fam ??= {});
+  for (const g of GROUPS) {
+    const cur = ch[g.k] ?? defaultChoice(g);
+    for (const o of g.opts) {
+      if (!Object.keys(o.v).length) continue;
+      const m = (fam[g.k] ??= {});
+      if (o.k === cur) m[o.k] = first ? 1 : Math.min(1, Math.round(((m[o.k] ?? FAM.start) + FAM.gain) * 1000) / 1000);
+      else if (m[o.k] != null) { m[o.k] = Math.round(m[o.k] * FAM.decay * 1000) / 1000; if (m[o.k] < FAM.start) delete m[o.k]; }
+    }
+  }
 }
 export const defaultChoice = (g: typeof GROUPS[number]) => (g.opts.find(o => !Object.keys(o.v).length) ?? g.opts[0]).k;

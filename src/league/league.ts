@@ -7,8 +7,8 @@ import { regMatrix } from './h2h';
 import { noteGms, gmBaseline, gmPlayoffs, gmOfYear } from './gms';
 import { trackGame, playoffFinish } from './records';
 import { Rng } from '../rng';
-import { simGame, planPreview, gameGen, PbpEv, GameState, Decision, prep, tacTraits, FitNorms, fitZ, offFit, defFit } from '../engine/game';
-import { GROUPS, tacFrom } from './tactics';
+import { simGame, planPreview, gameGen, PbpEv, GameState, Decision, prep, tacTraits, FitNorms, fitZ, offFit, defFit, counterEdge, FIT } from '../engine/game';
+import { GROUPS, tacFrom, famOf, famUpdate } from './tactics';
 import { aiTradeRound, ensurePicks, pastDeadline, deadlineDay, complyHardCap, isFreeAgent } from '../ai/trades';
 import {
   Settings, League, Team, Player, Game, Series, PlayInGame, GameResult, StatLine, emptyLine, addLine, SeasonSummary, CareerSeason,
@@ -426,7 +426,8 @@ export function teamIn(lg: League, t: Team, rng: Rng, opp?: string) {
     // AI coaches give the young minutes to develop – the more the team builds for later, the more (never in the playoffs)
     const youth = lg.phase === 'playoffs' ? 0 : aiYouth(t);
     for (const p of players) (p as any).rotQ = youth > 0 ? youthQ(ageIn(p, lg.season), youth) : 1;
-    return { tid: t.tid, players, paceZ: t.paceZ, chem: chemMap(lg, players, seasonGames(lg)), tac: aiTactics(lg, t.tid), fitN: fitNormsAll(lg) };
+    const aiCh = aiTacChoice(lg, t.tid);
+    return { tid: t.tid, players, paceZ: t.paceZ, chem: chemMap(lg, players, seasonGames(lg)), tac: Object.keys(aiCh).length ? tacFrom(aiCh, (g, o) => (t.fam ? famOf(t.fam, g, o) : 1)) : undefined, fitN: fitNormsAll(lg) };
   }
   if (m.mode === 'auto' && lg.phase !== 'playoffs' && m.youth > 0) {
     // more minutes for the young: the younger, the bigger the push
@@ -438,7 +439,7 @@ export function teamIn(lg: League, t: Team, rng: Rng, opp?: string) {
   const pos = Object.fromEntries(Object.entries(m.pos ?? {}).filter(([pid, v]) => here.has(pid) && v));
   (m.starters ?? []).forEach((pid, i) => { if (pid && here.has(pid)) pos[pid] = i + 1; }); // a starter plays the slot he was named to
   const mm = opp ? Object.fromEntries(Object.entries(m.mm?.[opp] ?? {}).filter(([, mine]) => here.has(mine))) : undefined;
-  return { tid: t.tid, players, paceZ: t.paceZ, tac: m.tac, minutes: m.mode === 'manual' ? m.minutes : undefined, depth: m.mode === 'auto' && lg.phase !== 'playoffs' ? m.depth : undefined,
+  return { tid: t.tid, players, paceZ: t.paceZ, tac: m.choice ? tacFrom(m.choice, (g, o) => (t.fam ? famOf(t.fam, g, o) : 1)) : m.tac, minutes: m.mode === 'manual' ? m.minutes : undefined, depth: m.mode === 'auto' && lg.phase !== 'playoffs' ? m.depth : undefined,
     pos, starters: (m.starters ?? []).filter(pid => pid && here.has(pid)), mm, caps: staminaCaps(lg, players, m), boost: boosted(m), chem: chemMap(lg, players, seasonGames(lg)), fitN: fitNormsAll(lg) };
 }
 
@@ -453,6 +454,15 @@ export function fitNormsAll(lg: League): FitNorms {
   const key = `${lg.season}:${Math.floor((lg.day ?? 0) / 14)}:${lg.phase === 'playoffs' ? 'po' : ''}`;
   const c = FITOFF.get(lg); if (c && c.key === key) return c.n;
   let o = 0, d = 0, n = 0;
+  // the fouls and turnovers the league's styles add (calibrated with everyone neutral): taken back on average
+  let tripD = 0, tripO = 0, pfS = 0, tovS = 0;
+  for (const t of activeTeams(lg)) {
+    const m = isHuman(lg, t.tid) || (t.mgmt as any)?.imported ? t.mgmt : undefined;
+    const T: any = m?.choice ? tacFrom(m.choice) : (aiTactics(lg, t.tid) ?? { pace: 0, three: 0, crash: 0, press: 0 });
+    tripD += (1 + 0.25 * (T.press ?? 0) + 0.32 * (T.phys ?? 0)); tripO += (1 + 0.07 * (T.post ?? 0)) * (1 + 0.16 * (T.draw ?? 0) + 0.06 * -(T.mid ?? 0));
+    pfS += 1 + 0.3 * (T.phys ?? 0);
+    tovS += 0.12 * (T.press ?? 0) + 0.07 * -(T.mid ?? 0) + 0.04 * (T.draw ?? 0) + 0.03 * Math.max(0, T.hunt ?? 0) + 0.08 * Math.max(0, -(T.focus ?? 0)) + 0.05 * (T.pnr ?? 0) + (T.cover === 'blitz' ? 0.12 : 0);
+  }
   for (const t of activeTeams(lg)) {
     const tac = aiTactics(lg, t.tid); n++;
     if (!tac) continue;
@@ -461,7 +471,13 @@ export function fitNormsAll(lg: League): FitNorms {
     const z = fitZ(tacTraits(five), base);
     o += offFit(tac, z); const dd = defFit(tac, z, false); d += dd.d;
   }
-  const out = { ...base, _off: [AI_TAC.dilute * (o - d) / Math.max(1, n), 0] as [number, number] };
+  const N = Math.max(1, n);
+  // and the average tactic-against-tactic edge over all the pairings (counters are relative, the league mean is not)
+  const tacs = activeTeams(lg).map(t => { const m = isHuman(lg, t.tid) || (t.mgmt as any)?.imported ? t.mgmt : undefined; return (m?.choice ? tacFrom(m.choice) : aiTactics(lg, t.tid)) ?? { pace: 0, three: 0, crash: 0, press: 0 }; });
+  let cx = 0, pairs = 0;
+  for (const a of tacs) for (const b of tacs) if (a !== b) { cx += counterEdge(a, b); pairs++; }
+  cx = pairs ? (cx / pairs) * (FIT.cx / FIT.k) : 0;
+  const out = { ...base, _off: [AI_TAC.dilute * (o - d) / N + cx, 0] as [number, number], _ft: [N * N / (tripD * tripO), 0] as [number, number], _pf: [N / pfS, 0] as [number, number], _tov: [-tovS / N, 0] as [number, number] };
   FITOFF.set(lg, { key, n: out });
   return out;
 }
@@ -471,7 +487,10 @@ export function fitNormsAll(lg: League): FitNorms {
  * fit the player's team gets: ▲ in the tactics screen) and uses up to two on offense and two on defense – only
  * clear fits; everything else stays neutral. Tempo, zone and the full-court press are left to the team's own style.
  */
-export const AI_TAC = { groups: ['of', 'shots', 'hunt', 'oreb', 'df', 'dreb', 'cover'], min: 1.0, per: 1, dilute: 0.6 };
+export const AI_TAC = { groups: ['of', 'tempo', 'shots', 'contact', 'hunt', 'oreb', 'df', 'aggr', 'dreb', 'cover', 'fcp', 'zone'], min: 1.0, per: 1, dilute: 0.5, lean: 0.8 };
+/** Styles some coaches play by taste (share of coaches): a zone, the press, a slow game, physical defense. */
+const STYLE: Record<string, number> = { 'zone:often': 0.12, 'fcp:makes': 0.08, 'tempo:patient': 0.1, 'aggr:phys': 0.12, 'contact:draw': 0.06 };
+function coachLean(tid: string, a: string, b: string) { let h = 2166136261; for (const ch of tid + '|' + a + '|' + b) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10000) / 10000; }
 const AITAC = new WeakMap<League, Map<string, { key: string; tac: any; ch: Record<string, string> }>>();
 export function aiTacChoice(lg: League, tid: string): Record<string, string> { aiTactics(lg, tid); return AITAC.get(lg)?.get(tid)?.ch ?? {}; }
 export function aiTactics(lg: League, tid: string) {
@@ -489,7 +508,10 @@ export function aiTactics(lg: League, tid: string) {
       for (const o of g.opts) {
         if (!Object.keys(o.v).length) continue;
         const tc = tacFrom({ [g.k]: o.k });
-        const f = g.side === 'o' ? offFit(tc, z) : (() => { const d = defFit(tc, z, false); return d.d + d.to; })();
+        // the coach's own leanings (the same for his team, season to season): some like to zone, press or play slow
+        // whatever the roster – a style a fit alone would never pick
+        const lean = (coachLean(tid, g.k, o.k) - 0.5) * AI_TAC.lean + (STYLE[g.k + ':' + o.k] && coachLean(tid, 'style', g.k + o.k) < STYLE[g.k + ':' + o.k] ? 1.5 : 0);
+        const f = (g.side === 'o' ? offFit(tc, z) : (() => { const d = defFit(tc, z, g.k === 'fcp'); return d.d + d.to; })()) + lean;
         if (f >= AI_TAC.min && (!top || f > top.f)) top = { o: o.k, f };
       }
       if (top) best.push({ side: g.side, g: g.k, o: top.o, f: top.f });
@@ -627,6 +649,8 @@ function recordResult(lg: League, res: GameResult, rng: Rng) {
   addLoad(lg, res);
   lg.recent.push(res);
   gameLog(lg, res);
+  // the tactics each side used grow more familiar (the others fade)
+  for (const tid of [res.home.tid, res.away.tid]) { const t = lg.teams[tid]; if (!t) continue; const m = isHuman(lg, tid) || (t.mgmt as any)?.imported ? t.mgmt : undefined; famUpdate(t, m?.choice ?? aiTacChoice(lg, tid)); }
   trackGame(lg, res);
   // keep the latest 400 games, and every game of the user's team this season
   if (lg.recent.length > 400) {

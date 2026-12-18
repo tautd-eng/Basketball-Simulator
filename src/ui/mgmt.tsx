@@ -24,7 +24,7 @@ import { posNum, prep, tacTraits, fitZ, offFit, defFit, counterEdge } from '../e
 const DEF = () => ({ mode: 'auto', depth: 10, youth: 0, minutes: {}, tac: { pace: 0, three: 0, crash: 0, press: 0 } });
 export const mgmtOf = (lg: any) => { const t = lg.teams[lg.userTid]; return (t.mgmt ??= DEF()); };
 
-import { GROUPS, SYSTEMS, tacFrom, defaultChoice } from '../league/tactics';
+import { GROUPS, SYSTEMS, tacFrom, defaultChoice, famOf, FAM } from '../league/tactics';
 export { GROUPS, SYSTEMS, tacFrom };
 export { natural as naturalSlot };
 
@@ -185,6 +185,15 @@ function TacticsPanel({ lg, onChange }: any) {
     return (
       <div key={g.k} className="tac">
         <div className="tac-head"><b>{g.t}</b><span className="dim small-t">{g.d}</span></div>
+        {(() => {
+          // how well the team knows the chosen option: a new one takes about ten games to play fully
+          if (!o || !Object.keys(o.v).length) return null;
+          const tf = lg.teams[lg.userTid].fam;
+          const fm = tf ? famOf(tf, g.k, o.k) : 1;
+          if (fm >= 0.999) return null;
+          const left = Math.ceil((1 - fm) / FAM.gain);
+          return <div className="tac-fam"><span className="fam-bar"><span style={{ width: `${Math.round(fm * 100)}%` }} /></span> <span className="dim small-t">Learning: {Math.round(fm * 100)}% – about {left} game{left === 1 ? '' : 's'} to play it fully</span></div>;
+        })()}
         <div className="seg tac-opts">{g.opts.map(x => { const f = fitOf(side, g.k, x.k); return <button key={x.k} className={cur === x.k ? 'on' : ''} onClick={() => pick(g.k, x.k)} title={f >= 0.6 ? 'Fits your players' : f <= -0.6 ? 'Your players do not suit it' : undefined}>{x.t}{f >= 0.6 ? <span className="fit-up"> ▲</span> : f <= -0.6 ? <span className="fit-dn"> ▼</span> : null}</button>; })}</div>
         {o?.d && <span className="small-t why-t">{o.d}</span>}
       </div>
@@ -194,7 +203,7 @@ function TacticsPanel({ lg, onChange }: any) {
     <div className="col">
       <div className="panel">
         <div className="team-head"><h2>Preferred system</h2></div>
-        <p className="note">A system sets all the points of emphasis below at once; change any of them afterwards. Every choice is a trade-off – none is free. Your in-game calls in clutch mode still come on top.</p>
+        <p className="note">A system sets all the points of emphasis below at once; change any of them afterwards. Every choice is a trade-off – none is free. Your in-game calls in clutch mode still come on top. A new tactic has to be learned: it is played in part at first and fully after about ten games – switching every game means never playing any of them well.</p>
         {(() => {
           // the next opponent's coach: what he plays, and how your choices match up against it
           const g = lg.schedule?.find((x: any) => !x.done && (x.home === lg.userTid || x.away === lg.userTid));
