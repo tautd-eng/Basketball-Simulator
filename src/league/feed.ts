@@ -4,8 +4,9 @@
 import type { League, GameResult } from '../types';
 import { shownOvr } from '../data';
 import { teamStrength } from '../ai/value';
+import { computeAwards } from './awards';
 
-export type FeedKind = 'trade' | 'injury' | 'power' | 'game' | 'streak' | 'sign' | 'award' | 'champ' | 'request' | 'draft' | 'retire';
+export type FeedKind = 'trade' | 'injury' | 'power' | 'game' | 'streak' | 'sign' | 'award' | 'champ' | 'request' | 'draft' | 'retire' | 'ladder' | 'allstar';
 export interface FeedItem {
   id: number; s: number; day: number; ph: string;
   k: FeedKind; lvl: 1 | 2 | 3;
@@ -139,6 +140,32 @@ export function feedPower(lg: League, G: number) {
   const me = mine >= 5 ? ` Your ${nick(lg, lg.userTid!)}: No. ${mine + 1}${arrow(mv(lg.userTid!, mine))}.` : '';
   pr.rk = Object.fromEntries(rows.map((r, i) => [r.tid, i + 1]));
   pushFeed(lg, { k: 'power', lvl: 2, tid: rows[0].tid, title: `Power rankings, month ${pr.n}: ${nick(lg, rows[0].tid)} on top`, text: `${top}.${riser}${faller}${me}`, d: { n: pr.n, rows: rows.map((r, i) => [r.tid, r.w, r.l, mv(r.tid, i), Math.round(r.p * 10) / 10]) } });
+}
+
+/**
+ * The award races: every ~seventh of the season from a fifth of it on, the ladder – MVP, defense, rookies,
+ * sixth man, most improved – as the votes would go today, with who moved since the last one.
+ */
+export const LADDER = { from: 0.2, every: 0.12, max: 6 };
+export function feedLadder(lg: League, G: number) {
+  const L = lg as any;
+  const ld = L.ladder && L.ladder.s === lg.season ? L.ladder : (L.ladder = { s: lg.season, n: 0, rk: {} });
+  if (ld.n >= LADDER.max) return;
+  const act = Object.values(lg.teams).filter(t => t.active);
+  const avgGp = act.reduce((a, t: any) => a + (t.w + t.l), 0) / Math.max(1, act.length);
+  if (avgGp < G * (LADDER.from + ld.n * LADDER.every)) return;
+  ld.n++;
+  const aw = computeAwards(lg, lg.season, Math.max(1, Math.round(avgGp)));
+  const keys = ['mvp', 'dpoy', 'roy', 'smoy', 'mip'] as const;
+  const rows: Record<string, [string, number, number][]> = {};
+  for (const k of keys) rows[k] = (aw.votes[k] ?? []).slice(0, 5).map((v, i) => { const old = ld.rk[k]?.[v.pid]; return [v.pid, v.v, old ? old - (i + 1) : 0] as [string, number, number]; });
+  ld.rk = Object.fromEntries(keys.map(k => [k, Object.fromEntries(rows[k].map(([pid], i) => [pid, i + 1]))]));
+  const nm = (pid?: string) => (pid ? lg.players[pid]?.name ?? '?' : '–');
+  const lead = rows.mvp[0]?.[0];
+  const text = `MVP: ${rows.mvp.slice(0, 3).map(([pid], i) => `${i + 1}. ${nm(pid)}`).join(', ')} · Defense: ${nm(rows.dpoy[0]?.[0])} · Rookie: ${nm(rows.roy[0]?.[0])} · Sixth man: ${nm(rows.smoy[0]?.[0])} · Most improved: ${nm(rows.mip[0]?.[0])}`;
+  const mine = lg.userTid ? keys.flatMap(k => rows[k].map(([pid], i) => ({ k, pid, i }))).filter(x => lg.players[x.pid]?.tid === lg.userTid) : [];
+  pushFeed(lg, { k: 'ladder', lvl: mine.some(x => x.i === 0) ? 3 : 2, pid: lead, tid: lead ? lg.players[lead]?.tid ?? undefined : undefined,
+    title: `Award ladder ${ld.n}: ${nm(lead)} leads the MVP race`, text, d: { n: ld.n, rows } });
 }
 
 /** A free agent of note signs. */

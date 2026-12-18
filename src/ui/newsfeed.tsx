@@ -5,6 +5,7 @@ import { injTime, calDate, fmtDate } from '../league/calendar';
 import { calDay } from '../league/fatigue';
 import { useEffect, useRef, useState } from 'react';
 import { PFace, TLogo } from './art';
+import { AllStarView } from './allstar';
 import { Linkify, nav, PL, TL } from './nav';
 import { describeAssets } from '../ai/trades';
 import { shownOvr } from '../data';
@@ -21,7 +22,7 @@ export const POP_LEVELS: [Lvl, string, string][] = [
   [1, 'Everything', 'Every story in the feed.'],
 ];
 
-const KIND: Record<string, string> = { trade: 'Trade', injury: 'Injury', power: 'Power rankings', game: 'Big night', streak: 'Streak', sign: 'Signing', award: 'Awards', champ: 'Champions', request: 'Trade request', draft: 'Draft', retire: 'Retirement' };
+const KIND: Record<string, string> = { trade: 'Trade', injury: 'Injury', power: 'Power rankings', game: 'Big night', streak: 'Streak', sign: 'Signing', award: 'Awards', champ: 'Champions', request: 'Trade request', draft: 'Draft', retire: 'Retirement', ladder: 'Award race', allstar: 'All-Star' };
 const feedOf = (lg: any): any[] => lg?.feed ?? [];
 const when = (lg: any, it: any) => {
   const s = `${it.s - 1}–${String(it.s).slice(2)}`;
@@ -38,7 +39,7 @@ function Pic({ lg, it, size }: any) {
 }
 const openProfile = (it: any) => { if (it.pid) nav.player(it.pid); else if (it.tid) nav.team(it.tid); };
 /** What a story opens: its game, the trade, the rankings, the injury … (stories about one player open him). */
-export const hasEvent = (it: any) => ['trade', 'power', 'injury', 'game', 'streak', 'award', 'champ'].includes(it.k);
+export const hasEvent = (it: any) => ['trade', 'power', 'injury', 'game', 'streak', 'award', 'champ', 'ladder', 'allstar'].includes(it.k);
 
 /** One story: picture, kind, title (opens the player or team), text with names linked. */
 function Card({ lg, it, size = 44, onClose, onOpen }: any) {
@@ -61,14 +62,17 @@ export function NewsToasts({ lg, openPanel, hidden, openEvent }: any) {
   const [shown, setShown] = useState<any[]>([]);
   const [more, setMore] = useState(0);
   const timers = useRef<Record<number, any>>({});
+  const seenRef = useRef(0);   // (the league object can be swapped for a copy with an older mark: never pop a story twice)
   const L = lg;
   const f = feedOf(L);
   const last = f.length ? f[f.length - 1].id : 0;
   useEffect(() => {
-    if (L.feedSeen == null) { L.feedSeen = last; return; }   // an older save or a new league: start from now
-    if (last <= L.feedSeen) return;
-    const fresh = f.filter(x => x.id > L.feedSeen);
-    L.feedSeen = last;
+    if (L.feedSeen == null && !seenRef.current) { L.feedSeen = last; seenRef.current = last; return; }   // an older save or a new league: start from now
+    if (seenRef.current > last) seenRef.current = 0;   // another league
+    const from = Math.max(L.feedSeen ?? 0, seenRef.current);
+    if (last <= from) { L.feedSeen = from; return; }
+    const fresh = f.filter(x => x.id > from);
+    L.feedSeen = last; seenRef.current = last;
     const lvl = newsPopLevel();
     if (!lvl) return;
     // your own team's stories pop a level earlier (not your own trades – you made them)
@@ -77,7 +81,7 @@ export function NewsToasts({ lg, openPanel, hidden, openEvent }: any) {
     if (!pick.length) return;
     // a big batch (a week or a month simmed): the biggest stories pop, the rest are counted
     const best = [...pick].sort((a, b) => b.lvl - a.lvl || b.id - a.id).slice(0, 3).sort((a, b) => a.id - b.id);
-    setShown(s => [...s, ...best].slice(-3));
+    setShown(s => { const m = new Map<number, any>(); for (const x of [...s, ...best]) m.set(x.id, x); return [...m.values()].slice(-3); });
     setMore(m => m + pick.length - best.length);
   });
   useEffect(() => {
@@ -110,6 +114,7 @@ const FILTERS: [string, string, (it: any) => boolean][] = [
   ['trade', 'Trades', it => it.k === 'trade' || it.k === 'request' || it.k === 'sign'],
   ['injury', 'Injuries', it => it.k === 'injury'],
   ['power', 'Power rankings', it => it.k === 'power'],
+  ['ladder', 'Award races & All-Star', it => it.k === 'ladder' || it.k === 'allstar' || it.k === 'award'],
   ['game', 'Games & streaks', it => it.k === 'game' || it.k === 'streak'],
   ['mine', 'My team', it => false],
 ];
@@ -206,6 +211,24 @@ function PowerView({ lg, it }: any) {
   );
 }
 
+const LADDER_NAMES: [string, string][] = [['mvp', 'MVP'], ['dpoy', 'Defensive Player'], ['roy', 'Rookie'], ['smoy', 'Sixth Man'], ['mip', 'Most Improved']];
+/** The award races as they stood: the top five in each, who moved since the last ladder. */
+function LadderView({ lg, it }: any) {
+  const rows = it.d?.rows;
+  if (!rows) return <p className="note"><Linkify text={it.text} /></p>;
+  return (
+    <div className="ladder">
+      {LADDER_NAMES.map(([k, t]) => rows[k]?.length ? (
+        <div key={k} className="ladder-col">
+          <h3>{t}</h3>
+          <ol>{rows[k].map(([pid, v, mv]: any, i: number) => { const p = lg.players[pid]; return p ? (
+            <li key={pid} className={p.tid === lg.userTid ? 'me' : ''}><PFace lg={lg} p={p} size={i === 0 ? 34 : 24} /> <span><PL pid={pid}>{p.name}</PL> <span className="dim">{p.tid ? lg.teams[p.tid]?.abbr : ''}</span> {arrow(mv)}</span></li>) : null; })}</ol>
+        </div>) : null)}
+      <p className="note">How the votes would go today. Ladder {it.d.n}; the next one comes in a few weeks.</p>
+    </div>
+  );
+}
+
 function InjuryView({ lg, it }: any) {
   const p = lg.players[it.pid]; const d = it.d ?? {};
   if (!p) return null;
@@ -266,6 +289,8 @@ function EventView({ lg, it, close }: any) {
   else if (it.k === 'injury') body = <InjuryView lg={lg} it={it} />;
   else if (it.k === 'award') body = <AwardView lg={lg} it={it} />;
   else if (it.k === 'champ') body = <ChampView lg={lg} it={it} />;
+  else if (it.k === 'ladder') body = <LadderView lg={lg} it={it} />;
+  else if (it.k === 'allstar') body = <AllStarView lg={lg} season={it.s} />;
   else body = <><p><Linkify text={it.text} /></p><p className="note">The box score of this game is no longer kept.</p></>;
   return (
     <div className="overlay center ev-overlay" onClick={close}>

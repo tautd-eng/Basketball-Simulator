@@ -1,5 +1,5 @@
 import { capNow } from '../athletic';
-import { feedGame, feedGames, feedPower, feedStreak, pushFeed } from './feed';
+import { feedGame, feedGames, feedPower, feedLadder, feedStreak, pushFeed } from './feed';
 import { addRoster } from '../roster';
 import { chemMap, tickChem, seedChem } from './chemistry';
 import { H, seasonInfo, LAST_SEASON, bpmOf, ovrOf, K, OVR_VOLUME, agingIndex } from '../data';
@@ -17,6 +17,8 @@ import { newPlayer, ageIn, realTarget, prospectZ, tagOf, snapRatings } from '../
 import { buildClasses, ClassMode, FutureMode } from './classes';
 import { expireAiOffers } from './proposals';
 import { checkTradeRequests, REQ } from './requests';
+import { weeklyMorale } from './morale';
+import { allStarDue, runAllStar } from './allstar';
 import { ROSTERS_2027, INACTIVE_2027, OUT_2027, RETIRED_2027, EXPERT_2027, EXPERT_PULL, registerNew2027 } from '../rosters2027';
 import { rookieContract } from './contracts';
 import { nextCal, fatigueAt, addLoad, fatigueExcess, calDay } from './fatigue';
@@ -455,12 +457,14 @@ export function fitNormsAll(lg: League): FitNorms {
   const c = FITOFF.get(lg); if (c && c.key === key) return c.n;
   let o = 0, d = 0, n = 0;
   // the fouls and turnovers the league's styles add (calibrated with everyone neutral): taken back on average
-  let tripD = 0, tripO = 0, pfS = 0, tovS = 0;
+  let tripD = 0, tripO = 0, pfS = 0, tovS = 0, paceS = 0, tpaS = 0;
   for (const t of activeTeams(lg)) {
     const m = isHuman(lg, t.tid) || (t.mgmt as any)?.imported ? t.mgmt : undefined;
     const T: any = m?.choice ? tacFrom(m.choice) : (aiTactics(lg, t.tid) ?? { pace: 0, three: 0, crash: 0, press: 0 });
     tripD += (1 + 0.25 * (T.press ?? 0) + 0.32 * (T.phys ?? 0)); tripO += (1 + 0.07 * (T.post ?? 0)) * (1 + 0.16 * (T.draw ?? 0) + 0.06 * -(T.mid ?? 0));
     pfS += 1 + 0.3 * (T.phys ?? 0);
+    paceS += T.pace ?? 0;
+    tpaS += 0.45 * (T.three ?? 0) - 0.22 * (T.mid ?? 0) - 0.35 * (T.scheme ?? 0) * (lg.season < 2002 ? 0.3 : 1);
     tovS += 0.12 * (T.press ?? 0) + 0.07 * -(T.mid ?? 0) + 0.04 * (T.draw ?? 0) + 0.03 * Math.max(0, T.hunt ?? 0) + 0.08 * Math.max(0, -(T.focus ?? 0)) + 0.05 * (T.pnr ?? 0) + (T.cover === 'blitz' ? 0.12 : 0);
   }
   for (const t of activeTeams(lg)) {
@@ -477,7 +481,7 @@ export function fitNormsAll(lg: League): FitNorms {
   let cx = 0, pairs = 0;
   for (const a of tacs) for (const b of tacs) if (a !== b) { cx += counterEdge(a, b); pairs++; }
   cx = pairs ? (cx / pairs) * (FIT.cx / FIT.k) : 0;
-  const out = { ...base, _off: [AI_TAC.dilute * (o - d) / N + cx, 0] as [number, number], _ft: [N * N / (tripD * tripO), 0] as [number, number], _pf: [N / pfS, 0] as [number, number], _tov: [-tovS / N, 0] as [number, number] };
+  const out = { ...base, _off: [AI_TAC.dilute * (o - d) / N + cx, 0] as [number, number], _ft: [N * N / (tripD * tripO), 0] as [number, number], _pf: [N / pfS, 0] as [number, number], _tov: [-tovS / N, 0] as [number, number], _pace: [paceS / N, 0] as [number, number], _tpa: [tpaS / N, 0] as [number, number] };
   FITOFF.set(lg, { key, n: out });
   return out;
 }
@@ -727,11 +731,14 @@ function regularDayEnd(lg: League, day: number, rng: Rng) {
   if (day % 30 === 20 && !pastDeadline(lg)) aiRecallStash(lg, rng, 0.25);
   if (day % 10 === 3 && !pastDeadline(lg)) complyHardCap(lg, rng);
   if (day % 7 === 2) lateMarket(lg, rng);
+  if (day % 7 === 4) weeklyMorale(lg, rng);   // moods move, the locker room settles (or not)
   if (day % 10 === 6) checkRosters(lg);
   // the trade deadline rush: the last ten days before it bring more talks
   const dl = deadlineDay(lg);
   if (day >= dl - 14 && day <= dl) aiTradeRound(lg, rng, 1.2);
   feedPower(lg, seasonGames(lg));
+  feedLadder(lg, seasonGames(lg));
+  if (allStarDue(lg, seasonGames(lg))) runAllStar(lg, rng);   // All-Star weekend, a little past mid-season
   lg.day = Math.max(lg.day, day + 1);
   // the last game: the season stops on the awards screen; the playoffs start with the next step
   if (!lg.schedule.some(g => !g.done)) endRegularSeason(lg);

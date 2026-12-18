@@ -124,7 +124,7 @@ export function careerSummary(lg: any, p: any) {
     first: ys[0], last: ys[ys.length - 1], n: ys.length, gp, path, peak,
     ppg: gp ? pts / gp : 0, rpg: gp ? reb / gp : 0, apg: gp ? ast / gp : 0, pts: Math.round(pts),
     rings: aw.filter((a: string) => /Champion$/.test(a)).length + realRings,
-    mvp: aw.filter((a: string) => /\bMVP$/.test(a) && !/Finals/.test(a)).length,
+    mvp: aw.filter((a: string) => /\bMVP$/.test(a) && !/Finals|All-Star/.test(a)).length,
     allLg: aw.filter((a: string) => /All-League/.test(a)).length,
     avg5: best5.reduce((a, b) => a + b, 0) / 5,
     // his real Hall of Fame counts only for the part of that career he had really played before this league began:

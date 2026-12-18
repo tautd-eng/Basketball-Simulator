@@ -576,7 +576,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   const leagueTov = rate(K.tov, 0, season);
   const F0 = fit0(season), CT0 = ctr0(season);
   const leaguePf = rate(K.pf, 0, season);
-  const pace = seasonPace(season) * (1 + 0.03 * (H.paceZ + A.paceZ) / 2) * (1 + 0.04 * (H.tac.pace + A.tac.pace) / 2);
+  const pace = seasonPace(season) * (1 + 0.03 * (H.paceZ + A.paceZ) / 2) * (1 + 0.04 * ((H.tac.pace + A.tac.pace) / 2 - (fitN?._pace?.[0] ?? 0)));
   const T0 = (2880 / (2 * pace)) * 0.86 * C.possSec * E.pace;
 
   planSeason = season;
@@ -1179,7 +1179,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     }
     // field-goal attempt
     const sch = (def.tac.scheme ?? 0) * (seasonOf < 2002 ? 0.3 : 1), mov = Math.max(0, -(off.tac.focus ?? 0));
-    let tprAdj = sigm(logit(Math.min(0.97, Math.max(0.003, actor.tpr))) + C.tpa + E.tpa + 0.45 * off.tac.three - 0.22 * (OT.mid ?? 0) - 0.35 * sch
+    let tprAdj = sigm(logit(Math.min(0.97, Math.max(0.003, actor.tpr))) + C.tpa + E.tpa + 0.45 * off.tac.three - 0.22 * (OT.mid ?? 0) - 0.35 * sch - (fitN?._tpa?.[0] ?? 0)
       - 0.35 * (OT.post ?? 0) * (actor.posNum >= 4 ? 1 : 0) + (DT.cover === 'drop' && actor.posNum <= 2.5 ? 0.25 : 0) + (DT.cover === 'blitz' ? 0.2 : 0) + (kick ? 0.8 : 0));
     // down three late there is no point in a two: everybody hunts a three, also after an offensive rebound
     if (offCall === 'three') tprAdj = Math.max(tprAdj, def.pts - off.pts === 3 ? 0.97 : 0.88);

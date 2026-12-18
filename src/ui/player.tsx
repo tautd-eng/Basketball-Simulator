@@ -1,6 +1,8 @@
 // @ts-nocheck
 // Player card: ratings, progression year by year, and sortable career statistics.
 import { injTime, dayLabel } from '../league/calendar';
+import { personaTags, moodLabel } from '../league/morale';
+import { playerTacImpact } from '../league/tacfit';
 import { ProfileTags } from './profile';
 import { athRating, athPhase, staRating, staCap, capNow } from '../athletic';
 import { htStr, htCol, htDiff } from './units';
@@ -159,8 +161,14 @@ function HistoryTab({ lg, p, openTeam }: any) {
 function Priorities({ lg, p, onChange }: any) {
   const tr = traits(p, lg.season);
   const why = lg.userTid && lg.userTid !== p.tid ? reasons(lg, p, lg.userTid) : [];
+  const tags = personaTags(p, lg.season);
+  const m = (p as any).mood ?? 0.15;
   return (
     <>
+      <h3>Personality</h3>
+      <div className="persona">{tags.length ? tags.map(x => <span key={x.t} className={`chip ${x.good ? 'pos-chip' : x.bad ? 'neg-chip' : ''}`} title={x.d}>{x.t}</span>) : <span className="dim">Nothing that stands out – an easy teammate.</span>}</div>
+      {p.tid && <p className="mood-line">Mood: <b className={m >= 0.45 ? 'pos' : m >= 0.05 ? '' : m >= -0.3 ? 'warn-t' : 'neg'}>{moodLabel(m)}</b>{(p as any).moodWhy?.length ? <span className="dim"> – {(p as any).moodWhy.join('; ')}</span> : null}</p>}
+      <TacImpact lg={lg} p={p} />
       <h3>What matters to him</h3>
       <div className="ratings prio">
         {TRAIT_LABELS.map(([k, l]) => (
@@ -330,7 +338,7 @@ export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades, op
             {p.tid && (lg.phase === 'regular' || lg.phase === 'playoffs') && <p className="dim">Status: {p.injury > 0 ? `injured – ${p.inj ? injName(p.inj.k) : 'injury'}, ${injTime(lg, p)?.long ?? `out ~${p.injury} more games`} (~${p.injury} games)` : fatigueLabel(fatigueAt(lg, p, nextCal(lg, todayIndex(lg)))).toLowerCase()}</p>}
             {p.tid && !p.retired && !p.prospect && p.contract && <ContractLine lg={lg} p={p} />}
             <p className="edit-row"><EditButton lg={lg} p={p} onSaved={() => { bump(x => x + 1); onChange?.(); }} /> <EditedChip lg={lg} p={p} /></p>
-            {(p as any).treq && (p as any).treq.tid === p.tid && <p><span className="chip neg-chip" title="He will not extend or re-sign with this team">Has asked for a trade</span></p>}
+            {(p as any).treq && (p as any).treq.tid === p.tid && <p><span className="chip neg-chip" title={(p as any).treq.why === 'mood' ? 'He is unhappy with his situation: no extension, no re-signing – unless he is happy again (more minutes, winning)' : 'He will not extend or re-sign with this team'}>Has asked for a trade</span></p>}
             {p.draft?.tid && <p className="dim">Draft {p.draft.year}: No. {p.draft.pick} ({lg.teams[p.draft.tid]?.abbr ?? p.draft.tid})</p>}
             {(p as any).stash && <p className="dim">Playing overseas – expected to come over for {(p as any).stash - 1}–{String((p as any).stash).slice(2)}.{(p as any).rights === lg.userTid && <> <button className="small primary" onClick={() => { const r = run(lg, { t: 'recall', pid: p.id }); setRecallMsg(r.msg); onChange?.(); bump(x => x + 1); }}>Bring him over now</button></>}</p>}
             {recallMsg && <p className="hint">{recallMsg}</p>}
@@ -524,5 +532,23 @@ function GameLog({ lg, p, openGame }: any) {
         <tfoot><tr className="tot"><td className="l" colSpan={3}>Average</td><td>{avg(9)}</td><td>{avg(10)}</td><td>{avg(11)}</td><td>{avg(12)}</td><td>{avg(13)}</td><td>{avg(14)}</td><td>{avg(15)}</td><td colSpan={4}></td></tr></tfoot>
       </table></div>
     </div>
+  );
+}
+
+/** What he does to the user's tactics: the options that suit the team better (or worse) with him in its best five. */
+function TacImpact({ lg, p }: any) {
+  const im = useMemo(() => { try { return playerTacImpact(lg, p.id); } catch { return null; } }, [lg, p.id, lg.day]);
+  if (!im || !lg.userTid) return null;
+  const arrows = (d: number) => (Math.abs(d) >= 0.8 ? (d > 0 ? '▲▲' : '▼▼') : d > 0 ? '▲' : '▼');
+  const none = !im.up.length && !im.down.length;
+  return (
+    <>
+      <h3>Tactics {im.mine ? 'he makes work' : `with the ${lg.teams[lg.userTid].name}`}</h3>
+      {none ? <p className="note">{im.mine ? 'He does not change how your tactics suit the team (he is not in your best five, or he is like the man who would replace him).' : 'He would not change how your tactics suit your team (he would not make your best five, or he is like the man he would replace).'}</p>
+        : <div className="persona">
+          {im.up.map((x: any) => <span key={x.g + x.o} className="chip pos-chip" title={`${x.gt}: ${x.t} – suits your best five better ${im.mine ? 'with him' : 'if he joins'}`}>{arrows(x.d)} {x.t}</span>)}
+          {im.down.map((x: any) => <span key={x.g + x.o} className="chip neg-chip" title={`${x.gt}: ${x.t} – suits your best five less ${im.mine ? 'with him' : 'if he joins'}`}>{arrows(x.d)} {x.t}</span>)}
+        </div>}
+    </>
   );
 }

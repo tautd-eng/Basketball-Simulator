@@ -1,5 +1,6 @@
 import type { League, Player } from '../types';
 import { H } from '../data';
+import { moodRel } from './morale';
 
 /**
  * Team chemistry: players who have been together a while play a little better together.
@@ -53,7 +54,8 @@ function leagueMean(lg: League, G: number) {
 /** For the game engine: each player's chemistry relative to the league's. */
 export function chemMap(lg: League, players: Player[], G: number) {
   const m = leagueMean(lg, G);
-  return Object.fromEntries(players.map(p => [p.id, chemOfPlayer(p, G) - m]));
+  // (the mood of the locker room plays into it: a happy player plays better with the others – see morale.ts)
+  return Object.fromEntries(players.map(p => [p.id, chemOfPlayer(p, G) - m + moodRel(lg, p)]));
 }
 
 /** Opening rosters: seasons in a row he had already been with the team in reality (two at most). */

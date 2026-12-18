@@ -1605,7 +1605,7 @@ function retirements(lg: League, rng: Rng, notes: string[]): RetRow[] {
     else if (rk <= 40) pr *= 0.35;
     if (rng.chance(pr)) {
       (p as any).retWhy = uns >= Math.max(hist, base) ? 'unsigned' : hist > base ? 'history' : 'age';
-      if (bpmOf(p.z) > 3 || p.awards.some(a => a.includes('MVP'))) { famous.push(tagOf(p, Y)); pushFeed(lg, { k: 'retire', lvl: p.awards.some(a => a.includes('MVP')) || p.awards.length >= 8 ? 3 : 2, pid: p.id, tid: p.tid ?? undefined, title: `${p.name} retires`, text: `After ${new Set(p.career.filter(c => !c.po).map(c => c.s)).size} seasons, at ${age}${p.awards.length ? ` – ${p.awards.length} honours, among them ${p.awards.slice(-1)[0].replace(/^\d{4} /, '')}` : ''}.` }); }
+      if (bpmOf(p.z) > 3 || p.awards.some(a => a.includes('MVP') && !a.includes('All-Star'))) { famous.push(tagOf(p, Y)); pushFeed(lg, { k: 'retire', lvl: p.awards.some(a => a.includes('MVP') && !a.includes('All-Star')) || p.awards.length >= 8 ? 3 : 2, pid: p.id, tid: p.tid ?? undefined, title: `${p.name} retires`, text: `After ${new Set(p.career.filter(c => !c.po).map(c => c.s)).size} seasons, at ${age}${p.awards.length ? ` – ${p.awards.length} honours, among them ${p.awards.slice(-1)[0].replace(/^\d{4} /, '')}` : ''}.` }); }
       const why = (p as any).retWhy, o = shownOvr(p.z, p.id);
       // would he come back if asked? a player who can still play and did not leave because nobody wanted him
       const back = why !== 'unsigned' && p.injury < 40 && ((why === 'history' && o >= 70 && age <= 38) || (o >= 74 && age <= 37));

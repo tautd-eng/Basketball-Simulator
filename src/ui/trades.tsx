@@ -5,6 +5,7 @@ import { TL } from './nav';
 import { run } from '../league/commands';
 import { money, usd } from './money';
 import { useEffect, useMemo, useState } from 'react';
+import { fitChange } from '../league/tacfit';
 import { shownOvr as ovrOf, shownFromRaw, shownFromBpm, seasonInfo } from '../data';
 import { ageIn } from '../players';
 import { aiResponse, executeTrade, fillRoster, ensurePicks, deadlineDay, pastDeadline, describeAssets, tradeableValue, pickTradeValue, pickUsed, rightOptions, describeRight, rightTradeValue, pickTied } from '../ai/trades';
@@ -220,6 +221,7 @@ export function Trades({ lg, openPlayer, onDone, seed }: any) {
           <Side tid={a} sel={selA} setSel={setSelA} label={`${lg.teams[a].abbr} send`} />
           <Side tid={b} sel={selB} setSel={setSelB} label={`${lg.teams[b].abbr} send`} />
         </div>
+        {a === lg.userTid && (aGives.some((x: any) => x.pid) || bGives.some((x: any) => x.pid)) && <TradeTacImpact lg={lg} tid={a} out={aGives.filter((x: any) => x.pid).map((x: any) => x.pid)} inn={bGives.filter((x: any) => x.pid).map((x: any) => x.pid)} />}
         <div className={`verdict ${reply ? (reply.accept ? 'yes' : 'no') : ''}`}>
           {reply ? <>
             <p><b>{reply.text}</b></p>
@@ -296,4 +298,23 @@ function AskedOut({ lg, openPlayer, offer, mine }: any) {
       </tr>)}</tbody>
     </table></div> : <p className="note">{all ? 'Nobody at that position.' : 'Nobody has asked for a trade right now.'}</p>}
   </div>;
+}
+
+/** How the trade changes the way your tactics suit your best five: your choices before → after, and what else opens up. */
+function TradeTacImpact({ lg, tid, out, inn }: any) {
+  const ch = useMemo(() => { const r = lg.teams[tid].roster; try { return fitChange(lg, r, [...r.filter((x: string) => !out.includes(x)), ...inn]); } catch { return []; } }, [lg, tid, out.join(), inn.join()]);
+  if (!ch.length) return null;
+  const choice = lg.teams[tid].mgmt?.choice ?? {};
+  const mine = ch.filter((x: any) => choice[x.g] === x.o);
+  const mark = (v: number) => v >= 1.2 ? '▲▲' : v >= 0.6 ? '▲' : v <= -1.2 ? '▼▼' : v <= -0.6 ? '▼' : '·';
+  const opens = [...ch].filter((x: any) => choice[x.g] !== x.o && x.d >= 0.4 && x.a >= 0.6).sort((p: any, q: any) => q.d - p.d).slice(0, 3);
+  const moved = mine.filter((x: any) => Math.abs(x.d) >= 0.15);
+  if (!moved.length && !opens.length) return <p className="note">Your tactics: the trade does not change how they suit your best five.</p>;
+  return (
+    <div className="trade-tac note">
+      <b>Your tactics after the trade:</b>{' '}
+      {moved.length ? moved.map((x: any) => <span key={x.g} className={`chip ${x.d > 0 ? 'pos-chip' : 'neg-chip'}`} title={x.gt}>{x.t} {mark(x.b)} → {mark(x.a)}</span>) : <span className="dim">your choices suit the team as before</span>}
+      {opens.length > 0 && <> · <span className="dim">would suit you more:</span> {opens.map((x: any) => <span key={x.g + x.o} className="chip" title={x.gt}>{x.t} {mark(x.a)}</span>)}</>}
+    </div>
+  );
 }

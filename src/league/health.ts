@@ -562,7 +562,7 @@ export function develop(lg: League, rng: Rng) {
     }
     // a player named to an All-League or All-Defensive team (or MVP / DPOY) had a good season by definition:
     // no penalty for not matching an already sky-high rating
-    const honored = (p.awards ?? []).some(a => a.startsWith(`${Y} `) && /All-League|All-Defensive|MVP$|DPOY$/.test(a) && !/Finals/.test(a));
+    const honored = (p.awards ?? []).some(a => a.startsWith(`${Y} `) && /All-League|All-Defensive|MVP$|DPOY$/.test(a) && !/Finals|All-Star/.test(a));
     if (pf && honored && pf.ovrGain < 0) { pf.ovrGain = 0; pf.dz.fill(0); }
     const flop = !!pf && pf.ovrGain < YOUNG.flop;
     (dev as any).flop = flop;

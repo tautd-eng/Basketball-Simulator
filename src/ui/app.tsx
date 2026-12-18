@@ -44,6 +44,8 @@ import { createRoot } from 'react-dom/client';
 import { loadHistory, H, RATING_LABELS, shownOvr as ovrOf, shownFromRaw, shownFromBpm, ratingOf, seasonInfo, bpmOf, LAST_SEASON, attrOf } from '../data';
 import { setEraCal } from '../engine/game';
 import { teamChem } from '../league/chemistry';
+import { lockerRoom, moodLabel } from '../league/morale';
+import { AllStarHistory } from './allstar';
 import { gameStakes } from '../league/stakes';
 import { NewsToasts, NewsBell, NewsPanel, POP_LEVELS, newsPopLevel, setNewsPopLevel, useNewsEvent } from './newsfeed';
 import { newLeague, standings, playoffFormat, realChampion, simDayWatching, commitWatched, watchableToday, playedToday, seasonGames, applySettings, startClutch, finishClutch, todayIndex, awaitingPlayoffs } from '../league/league';
@@ -1473,6 +1475,7 @@ function TeamView({ lg, tid, setTid, openPlayer, openGame }: any) {
           <span>GM strategy: <b>{strat}</b></span>
           <span>Payroll: <b>{Math.round(pay * 100)}% of the cap</b>{usd(pay, lg.season)}{hardCap(lg) < Infinity ? <>, hard cap <b className={pay > hardCap(lg) ? 'neg' : pay > hardCap(lg) - 0.05 ? 'warn-t' : ''}>{Math.round(hardCap(lg) * 100)}%</b></> : null}</span>
           {titles.length > 0 && <span>Titles: <b>{titles.join(', ')}</b></span>}
+          {(() => { const lr = lockerRoom(lg, t.tid); return <span title={`The mood of the rotation (role, winning, its leaders and egos). ${lr.leaders.length ? 'Leaders: ' + lr.leaders.map((p: any) => p.name).join(', ') + '. ' : ''}${lr.unhappy.length ? 'Unhappy: ' + lr.unhappy.map((p: any) => p.name).join(', ') + '.' : ''}`}>Locker room: <b className={lr.mood >= 0.45 ? 'pos' : lr.mood < -0.05 ? 'neg' : ''}>{lr.label}</b>{lr.leaders.length ? <span className="dim"> · leader{lr.leaders.length > 1 ? 's' : ''}: {lr.leaders.slice(0, 2).map((p: any) => p.name.split(' ').slice(-1)[0]).join(', ')}</span> : null}</span>; })()}
           <span title={`How long the rotation has played together for this team: a season gets a player 70 % of the way, two seasons all of it. League average ${Math.round(chemAvg * 100)}%. Worth up to about three points a game.`}>Chemistry: <b className={chem >= chemAvg + 0.1 ? 'pos' : chem <= chemAvg - 0.1 ? 'neg' : ''}>{Math.round(chem * 100)}%</b></span>
         </div>
       </div>
@@ -1499,7 +1502,7 @@ function TeamView({ lg, tid, setTid, openPlayer, openGame }: any) {
       <div className="tbl-wrap">
           <table className="tbl roster">
             <thead><tr>
-              <th className="l">Player</th><th>Pos</th><th className="l role-col">Role</th><th>Age</th><th>OVR</th><th title="Potential as the scouts project it – they can be wrong">Pot.</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th><th title="Fatigue before the next game">Fat.</th><th className="l">Contract</th>
+              <th className="l">Player</th><th>Pos</th><th className="l role-col">Role</th><th>Age</th><th>OVR</th><th title="Potential as the scouts project it – they can be wrong">Pot.</th><th>GP</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>FG%</th><th>3P%</th><th title="Fatigue before the next game">Fat.</th><th title="Mood: how happy he is (role, winning, the locker room)">Mood</th><th className="l">Contract</th>
             </tr></thead>
             <tbody>
               {roster.map((p: any) => (
@@ -1523,6 +1526,7 @@ function TeamView({ lg, tid, setTid, openPlayer, openGame }: any) {
                   <td>{pct(p.cur.fgm, p.cur.fga)}</td>
                   <td>{pct(p.cur.tpm, p.cur.tpa)}</td>
                   <td><FatigueBar f={inSeason ? fatigueAt(lg, p, calNow) : 0} /></td>
+                  <td><MoodTag p={p} /></td>
                   <td className="l dim">{money(p.contract.sal, lg.season)} through {p.contract.exp}{optLabel(p.contract) ? <span className="chip tiny" title="TO – team option, PO – player option (for that season)">{optLabel(p.contract)}</span> : null}{p.contract.rookie ? <span className="chip tiny" title="Rookie contract: he becomes a restricted free agent (RFA) when it ends">RFA</span> : null}{p.ext ? <span className="chip tiny ext" title={`Extended: ${money(p.ext.sal, lg.season + 1)} per season through ${p.ext.exp}`}>extended through {p.ext.exp}</span> : p.tid === lg.userTid && p.contract.exp === lg.season && lg.phase === 'regular' ? <span className="chip tiny" title="Open the player card to offer an extension">can extend</span> : null}</td>
                 </tr>
               ))}
@@ -1744,10 +1748,11 @@ function HistoryView({ lg, openPlayer, openTeam, onSaved }: any) {
   const [tab, setTab] = useNavState<'main' | 'stand' | 'tstats' | 'fa' | 'hof' | 'gms' | 'edits'>('history.tab', 'main');
   const tabs = (
     <div className="seg hist-tabs" role="group" aria-label="History section">
-      {([['main', 'Champions & records'], ['stand', 'Standings'], ['tstats', 'Team stats'], ['fa', 'Free agency'], ['hof', 'Hall of Fame'], ['gms', 'GMs'], ['edits', 'Edit log']] as const).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+      {([['main', 'Champions & records'], ['stand', 'Standings'], ['tstats', 'Team stats'], ['fa', 'Free agency'], ['asg', 'All-Star'], ['hof', 'Hall of Fame'], ['gms', 'GMs'], ['edits', 'Edit log']] as const).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
     </div>
   );
   if (tab === 'gms') return <div className="col">{tabs}<GmHistory lg={lg} openTeam={openTeam} /></div>;
+  if (tab === 'asg') return <div className="col">{tabs}<AllStarHistory lg={lg} /></div>;
   if (tab === 'edits') return <div className="col">{tabs}<EditLog lg={lg} openPlayer={openPlayer} /></div>;
   if (tab === 'hof') return <div className="col">{tabs}<HallOfFameView lg={lg} openPlayer={openPlayer} onChange={onSaved} /></div>;
   if (tab !== 'main') return <div className="col">{tabs}{tab === 'stand' ? <StandingsHistory lg={lg} openTeam={openTeam} /> : tab === 'tstats' ? <TeamStatsExplorer lg={lg} openTeam={openTeam} /> : <FaMoves lg={lg} openPlayer={openPlayer} openTeam={openTeam} />}</div>;
@@ -1856,3 +1861,9 @@ const histEl = document.getElementById('hist');
 loadHistory(JSON.parse(histEl!.textContent!));
 histEl!.remove();
 createRoot(document.getElementById('app')!).render(<App />);
+
+/** A player's mood as a small colored word (why on hover). */
+function MoodTag({ p }: any) {
+  const m = p.mood ?? 0.15, l = moodLabel(m);
+  return <span className={`mood-tag ${m >= 0.45 ? 'pos' : m >= 0.05 ? '' : m >= -0.3 ? 'warn-t' : 'neg'}`} title={(p.moodWhy ?? []).join('; ') || l}>{l}</span>;
+}
