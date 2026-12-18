@@ -26,7 +26,7 @@ import { deadlineDay } from '../ai/trades';
 import { maxSalary } from '../ai/value';
 import { seasonInfo } from '../data';
 import { describeLog, recallStash } from '../league/offseason';
-import { PFace, SKINS, HAIR_STYLES, FACIAL_STYLES, faceOf } from './art';
+import { PFace, SKINS, HAIR_STYLES, FACIAL_STYLES, faceOf, Logo, colorsOf } from './art';
 import { RoleCard } from './roles';
 import { ExactPct } from './offseason';
 import { EditButton, EditedChip } from './editplayer';
@@ -331,8 +331,9 @@ export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades, op
     <div className="overlay" onClick={close}>
       <aside className="drawer wide" role="dialog" aria-label={p.name} onClick={e => e.stopPropagation()}>
         <button className="close ghost" onClick={close} aria-label="Close">✕</button>
-        <div className="p-head">
-          <button className="face-btn" title="Edit face" onClick={() => setEditFace(!editFace)}><PFace lg={lg} p={p} size={76} /></button>
+        <div className="p-head p-hero" style={(() => { const [c1, c2] = p.tid && lg.teams[p.tid] ? colorsOf(p.tid, lg.teams[p.tid].abbr) : ['#3a4a5e', '#7a8aa0']; return { '--c1': c1, '--c2': c2 } as any; })()}>
+          {p.tid && lg.teams[p.tid] && <span className="p-hero-logo" aria-hidden="true"><Logo t={lg.teams[p.tid]} size={150} /></span>}
+          <button className="face-btn" title="Edit face" onClick={() => setEditFace(!editFace)}><PFace lg={lg} p={p} size={104} /></button>
           {p.prospect ? <span className="ovr low" title="Overall stays hidden until he is drafted – judge him by his ratings">?</span> : <Ovr v={ovrOf(p.z, p.id)} />}
           <div>
             <h2>{p.name}</h2>
@@ -356,6 +357,16 @@ export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades, op
               {blockMsg && <span className="dim small-t">{blockMsg}</span>}</p>}
           </div>
         </div>
+        {!p.prospect && (() => { const c = p.cur?.gp ? p.cur : [...p.career].reverse().find((x: any) => !x.po && x.gp); if (!c) return null; const f = (v: number) => (v / c.gp).toFixed(1), pc = (m: number, a: number) => (a ? (100 * m / a).toFixed(1) : '–');
+          return <div className="p-cards">
+            <span className="p-cards-k">{p.cur?.gp ? 'This season' : `${c.s - 1}–${String(c.s).slice(2)}`}</span>
+            <div className="th-card"><span className="th-k">PTS</span><b className="th-v">{f(c.pts)}</b></div>
+            <div className="th-card"><span className="th-k">REB</span><b className="th-v">{f(c.orb + c.drb)}</b></div>
+            <div className="th-card"><span className="th-k">AST</span><b className="th-v">{f(c.ast)}</b></div>
+            <div className="th-card"><span className="th-k">FG%</span><b className="th-v">{pc(c.fgm, c.fga)}</b></div>
+            <div className="th-card"><span className="th-k">3P%</span><b className="th-v">{pc(c.tpm, c.tpa)}</b></div>
+            <div className="th-card"><span className="th-k">GP · MIN</span><b className="th-v">{c.gp} · {f(c.min)}</b></div>
+          </div>; })()}
         {editFace && <FaceEditor p={p} season={lg.season} onChange={() => bump(x => x + 1)} />}
         {!p.prospect && <RoleCard p={p} />}
         {p.prospect && <p className="prof-line"><span className="dim">Scouts' read: </span><ProfileTags p={p} S={(p.draft?.year ?? lg.season) + 1} /></p>}

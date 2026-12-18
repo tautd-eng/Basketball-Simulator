@@ -48,6 +48,7 @@ import { lockerRoom, moodLabel } from '../league/morale';
 import { coachOf, coachStars, staffOpen } from '../league/coach';
 import { StaffStep, StaffView, StaffSummary, CL, CoachHost } from './staff';
 import { TeamHero, TeamHome } from './teamhome';
+import { MyTeamBanner, LeadersStrip } from './dashboard';
 import { Skills } from './skills';
 import { projCol } from './projection';
 import { redraft } from './draftgrade';
@@ -1129,6 +1130,9 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
     </div>
   );
   return (
+    <>
+    <MyTeamBanner lg={lg} openTeam={openTeam} />
+    <LeadersStrip lg={lg} openPlayer={openPlayer} />
     <div className="grid-2">
       <section className="col">
         <Fold id="today" title={lg.phase === 'playoffs' ? 'Next playoff games' : 'Today\'s games'}><Today lg={lg} watch={watch} clutch={clutch} busy={busy} playable={playable} replay={replay} openGame={openGame} /></Fold>
@@ -1145,6 +1149,7 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
         <Fold id="news" title="League news"><News lg={lg} /></Fold>
       </section>
     </div>
+    </>
   );
 }
 
