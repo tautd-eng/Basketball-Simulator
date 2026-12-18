@@ -21,6 +21,15 @@ import { injName } from '../league/injuries';
 import { Skills } from './skills';
 import { legends } from '../league/legends';
 
+const sl = (s: number) => `${s - 1}–${String(s).slice(2)}`;
+const per = (p: any, k: string) => (p.cur.gp ? (k === 'reb' ? p.cur.orb + p.cur.drb : p.cur[k]) / p.cur.gp : 0);
+const ord = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+const pctS = (w: number, l: number) => (w / Math.max(1, w + l)).toFixed(3).replace(/^0/, '');
+
+function Card({ k, v, sub, cls }: any) {
+  return <div className={`th-card ${cls ?? ''}`}><span className="th-k">{k}</span><b className="th-v">{v}</b>{sub ? <span className="th-sub">{sub}</span> : null}</div>;
+}
+
 export function TeamHero({ lg, t, teams, setTid, strat, chem, chemAvg }: any) {
   const [c1, c2] = colorsOf(t.tid, t.abbr);
   const inSeason = lg.phase === 'regular' || lg.phase === 'playoffs';

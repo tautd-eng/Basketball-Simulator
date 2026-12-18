@@ -90,7 +90,7 @@ export function installTableExport() {
   const place = (t: HTMLTableElement) => {
     const box = (t.closest('.tbl-wrap') as HTMLElement ?? t).getBoundingClientRect();
     bar.style.top = `${window.scrollY + box.top - 26}px`;
-    bar.style.left = `${window.scrollX + box.right - 112}px`;
+    bar.style.left = `${window.scrollX + Math.max(4, Math.min(box.right, document.documentElement.clientWidth - 4) - 112)}px`;
     bar.style.display = 'flex';
   };
   document.addEventListener('mouseover', e => {
