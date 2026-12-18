@@ -48,6 +48,7 @@ import { lockerRoom, moodLabel } from '../league/morale';
 import { coachOf, coachStars, staffOpen } from '../league/coach';
 import { StaffStep, StaffView, StaffSummary, CL, CoachHost } from './staff';
 import { TeamHero, TeamHome } from './teamhome';
+import { BracketView } from './bracket';
 import { MyTeamBanner, LeadersStrip, GameHero, ChampionsWall } from './dashboard';
 import { Skills } from './skills';
 import { projCol, ProjCell } from './projection';
@@ -1222,29 +1223,7 @@ function Bracket({ lg, openTeam, openGame }: any) {
   return (
     <div className="panel">
       <h2>{lg.season} Playoffs</h2>
-      {lg.playIn.length > 0 && (
-        <div className="playin">
-          {lg.playIn.map((g: any) => <span key={g.label} className="chip">{g.txt ?? g.label}: {ab(g.a)}–{ab(g.b)} {g.winner ? `→ ${ab(g.winner)}` : ''}</span>)}
-        </div>
-      )}
-      <div className="bracket">
-        {rounds.map((r: any) => (
-          <div key={r} className="round">
-            <h3>{nameOf(r)}</h3>
-            {lg.series.filter((s: any) => s.round === r).map((s: any, i: number) => (
-              <div key={i} className={`series ${s.winner ? 'done' : ''} ${s.hi && s.lo ? 'clickable' : ''}`} title={s.hi && s.lo ? 'Series: preview and games' : undefined} onClick={() => s.hi && s.lo && setPrev(s)}>
-                {[['hi', s.hiSeed, s.hw], ['lo', s.loSeed, s.lw]].map(([k, seed, w]: any) => (
-                  <div key={k} className={`side ${s.winner && s.winner === s[k] ? 'win' : ''} ${s[k] === lg.userTid ? 'mine' : ''}`}>
-                    <span className="seed">{s[k] ? seed : ''}</span>
-                    <button className="link" disabled={!s[k]} onClick={e => { e.stopPropagation(); openTeam(s[k]); }}>{ab(s[k])}</button>
-                    <span className="w">{s[k] ? w : ''}</span>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
+      <BracketView lg={lg} series={lg.series} playIn={lg.playIn} nameOf={nameOf} onSeries={setPrev} onTeam={openTeam} mark={lg.userTid} />
       {prev && <SeriesDialog lg={lg} s={prev} close={() => setPrev(null)} openGame={openGame} />}
     </div>
   );

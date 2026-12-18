@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Franchise history (season by season), franchise and league record books.
+import { BracketView } from './bracket';
 import { h2h as h2hOf } from '../league/h2h';
 import { gmOf, gmRecords } from '../league/gms';
 import { TL } from './nav';
@@ -327,25 +328,7 @@ export function SeasonArchive({ lg, openPlayer, initSeason, initTid }: any) {
       <h3>Playoffs</h3>
       {b ? (
         <>
-          {b.playIn.length > 0 && <div className="playin">{b.playIn.map((g: any, i: number) => <span key={i} className="chip">{g.txt ?? g.label}: {ab(g.a)}–{ab(g.b)}{g.winner ? ` → ${ab(g.winner)}` : ''}</span>)}</div>}
-          <div className="bracket">
-            {rounds.map(r => (
-              <div key={r} className="round">
-                <h3>{nameOf(r)}</h3>
-                {b.series.filter((s: any) => s.round === r).map((s: any, i: number) => (
-                  <div key={i} className="series done">
-                    {[['hi', s.hiSeed, s.hw], ['lo', s.loSeed, s.lw]].map(([k, seed, w]: any) => (
-                      <div key={k} className={`side ${s.winner === s[k] ? 'win' : ''} ${s[k] === tid ? 'mine' : ''}`}>
-                        <span className="seed">{seed}</span>
-                        <button className="link" onClick={() => pick(s[k])}>{ab(s[k])}</button>
-                        <span className="w">{w}</span>
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
+          <BracketView lg={lg} series={b.series} playIn={b.playIn} nameOf={nameOf} onTeam={pick} mark={tid} abOf={ab} />
         </>
       ) : (
         <p className="note">The bracket of this season was not recorded (it was played before brackets were kept). Playoff finish: {Object.entries(h.po ?? {}).filter(([, v]: any) => v > 0).sort((a: any, z: any) => z[1] - a[1]).map(([t, v]: any, i) => <span key={t}>{i ? ' · ' : ''}<button className="link" onClick={() => pick(t)}>{ab(t)}</button> <span className="dim">{finishLabel(v, h.poRounds)}</span></span>)}</p>
