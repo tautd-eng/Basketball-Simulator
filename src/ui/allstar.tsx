@@ -18,16 +18,16 @@ export function AllStarView({ lg, season }: any) {
     <div className="asg">
       {g && <p className="asg-score"><b>East {g.e} – {g.w} West</b> · All-Star MVP: {P(g.mvp)} {(() => { const l = g.lines.find((x: any) => x[0] === g.mvp); return l ? <span className="dim">({l[3]} pts, {l[4]} reb, {l[5]} ast)</span> : null; })()}</p>}
       <div className="grid-2">{team(w.east, w.startE, 'East')}{team(w.west, w.startW, 'West')}</div>
-      {g && <><h3>Top scorers</h3><p className="dim">{g.lines.slice(0, 6).map((l: any, i: number) => <span key={l[0]}>{i ? ' · ' : ''}{lg.players[l[0]]?.name} {l[3]}</span>)}</p></>}
+      {g && <><h3>Top scorers</h3><p className="dim">{g.lines.slice(0, 6).map((l: any, i: number) => <span key={l[0]}>{i ? ' · ' : ''}<PL pid={l[0]}>{lg.players[l[0]]?.name}</PL> {l[3]}</span>)}</p></>}
       <div className="grid-2">
         {w.three && <div><h3>Three-point contest</h3>
           <p>Winner: <b>{P(w.three.winner)}</b></p>
-          <p className="dim">Final: {w.three.fin.map(([pid, s]: any, i: number) => <span key={pid}>{i ? ', ' : ''}{lg.players[pid]?.name} {s}</span>)}</p>
-          <p className="dim">First round: {w.three.r1.map(([pid, s]: any, i: number) => <span key={pid}>{i ? ', ' : ''}{lg.players[pid]?.name} {s}</span>)}</p></div>}
+          <p className="dim">Final: {w.three.fin.map(([pid, s]: any, i: number) => <span key={pid}>{i ? ', ' : ''}<PL pid={pid}>{lg.players[pid]?.name}</PL> {s}</span>)}</p>
+          <p className="dim">First round: {w.three.r1.map(([pid, s]: any, i: number) => <span key={pid}>{i ? ', ' : ''}<PL pid={pid}>{lg.players[pid]?.name}</PL> {s}</span>)}</p></div>}
         {w.dunk && <div><h3>Slam dunk contest</h3>
           <p>Winner: <b>{P(w.dunk.winner)}</b></p>
-          <p className="dim">Final: {w.dunk.fin.map(([pid, d]: any, i: number) => <span key={pid}>{i ? ', ' : ''}{lg.players[pid]?.name} {d.join(' + ')} = {d[0] + d[1]}</span>)}</p>
-          <p className="dim">First round: {w.dunk.r1.map(([pid, d]: any, i: number) => <span key={pid}>{i ? ', ' : ''}{lg.players[pid]?.name} {d[0] + d[1]}</span>)}</p></div>}
+          <p className="dim">Final: {w.dunk.fin.map(([pid, d]: any, i: number) => <span key={pid}>{i ? ', ' : ''}<PL pid={pid}>{lg.players[pid]?.name}</PL> {d.join(' + ')} = {d[0] + d[1]}</span>)}</p>
+          <p className="dim">First round: {w.dunk.r1.map(([pid, d]: any, i: number) => <span key={pid}>{i ? ', ' : ''}<PL pid={pid}>{lg.players[pid]?.name}</PL> {d[0] + d[1]}</span>)}</p></div>}
       </div>
     </div>
   );
@@ -38,7 +38,7 @@ export function AllStarHistory({ lg }: any) {
   const ss = Object.keys(lg.allStars ?? {}).map(Number).sort((a, b) => b - a);
   const [s, setS] = useState<number | null>(ss[0] ?? null);
   if (!ss.length) return <div className="panel"><h2>All-Star weekends</h2><p className="note">The first All-Star weekend comes a little past the middle of the season.</p></div>;
-  const nm = (pid?: string) => (pid ? lg.players[pid]?.name ?? '?' : '–');
+  const nm = (pid?: string) => (pid && lg.players[pid] ? <span onClick={e => e.stopPropagation()}><PL pid={pid}>{lg.players[pid].name}</PL></span> : '–');
   return (
     <div className="col">
       <div className="panel"><h2>All-Star weekends</h2>

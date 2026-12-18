@@ -88,6 +88,8 @@ export function NewsToasts({ lg, openPanel, hidden, openEvent }: any) {
     for (const it of shown) if (!timers.current[it.id]) timers.current[it.id] = setTimeout(() => setShown(s => s.filter(x => x.id !== it.id)), 9000 + it.lvl * 2000);
   }, [shown]);
   useEffect(() => { if (hidden) { setShown([]); setMore(0); } }, [hidden]);
+  // the “more stories” button does not sit over the page for ever: it goes after a while (the bell keeps the count)
+  useEffect(() => { if (!more) return; const t = setTimeout(() => setMore(0), 15000); return () => clearTimeout(t); }, [more]);
   if (hidden || (!shown.length && !more)) return null;
   return (
     <div className="nf-toasts" role="status" aria-live="polite">

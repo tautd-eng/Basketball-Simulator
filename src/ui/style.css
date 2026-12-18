@@ -1516,3 +1516,7 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .asg-team li { display: flex; align-items: center; gap: 5px; margin: 2px 0; font-size: 13px; }
 .asg-team li.me { font-weight: 600; }
 .asg-score { font-size: 15px; }
+/* trade packages never push the page sideways on a phone: the table scrolls inside its column */
+.pop-sides > div { min-width: 0; }
+.pkg { max-width: 100%; overflow-x: auto; }
+.pkg .tbl-export { display: none; }
