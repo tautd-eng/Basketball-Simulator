@@ -19,6 +19,7 @@ import { expireAiOffers } from './proposals';
 import { checkTradeRequests, REQ } from './requests';
 import { weeklyMorale } from './morale';
 import { coachQ, misread, coachingChanges } from './coach';
+import { keepGreats } from './legends';
 import { allStarDue, runAllStar } from './allstar';
 import { ROSTERS_2027, INACTIVE_2027, OUT_2027, RETIRED_2027, EXPERT_2027, EXPERT_PULL, registerNew2027 } from '../rosters2027';
 import { rookieContract } from './contracts';
@@ -1273,6 +1274,7 @@ function finishSeason(lg: League, rng: Rng) {
   pushFeed(lg, { k: 'champ', lvl: 3, tid: champ, pid: aw.fmvp, d: { runner, w: Math.max(finals.hw, finals.lw), l: Math.min(finals.hw, finals.lw), fmvp: aw.fmvp }, title: `${lg.teams[champ].name} are the ${S} champions!`, text: `They beat the ${lg.teams[runner].name} in the Finals (${Math.max(finals.hw, finals.lw)}–${Math.min(finals.hw, finals.lw)})${aw.fmvp ? `. Finals MVP: ${lg.players[aw.fmvp].name}` : ''}.` });
   lg.news.push({ s: S, t: `${lg.teams[champ].name} are the ${S} champions! They beat the ${lg.teams[runner].name} in the Finals (${Math.max(finals.hw, finals.lw)}–${Math.min(finals.hw, finals.lw)}).` });
   // coaching changes: a losing team lets a coach who is not good enough go
+  keepGreats(lg);
   for (const t of coachingChanges(lg, new Rng(Math.floor(hash01('coach' + S) * 1e9)), tid => isHuman(lg, tid))) lg.news.push({ s: S, t });
   lg.phase = 'draft';
   lg.off = { y: S, step: 'recap' }; // the offseason goes step by step: recap → retirements → development → draft

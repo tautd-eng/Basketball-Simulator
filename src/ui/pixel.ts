@@ -4072,6 +4072,7 @@ export class PixelCourt {
     const ov = this.o.looks?.[pid]?.ovr ?? 75, h = this.sk(pid, 'handle');
     return Math.pow(Math.max(0.12, (ov - 62) / 28), 2) * (0.55 + 0.9 * h);
   }
+  showSkills = true;
   starOf(pid: string) { const o = this.o.looks?.[pid]?.ovr ?? 0; return o >= 91 ? 2 : o >= 85 ? 1 : 0; }
   /** player height on the buffer (pixels) at depth d */
   private heightPx(lk: Look, d = 25) {
@@ -4290,6 +4291,21 @@ export class PixelCourt {
       for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? 0.75 : 1.8; g0.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad); }
       g0.closePath(); g0.fill(); g0.stroke(); g0.restore();
     };
+    // skills: their icons at the feet too (under the stars), as in the player cards
+    if (this.showSkills) for (const p of this.players.values()) {
+      if (p.leaving) continue;
+      const sk = (this.o.looks?.[p.pid] as any)?.sk as { i: string; g: boolean }[] | undefined; if (!sk?.length) continue;
+      const q = this.proj(p.x, p.d), sc = depthScale(p.d), rr = 3.4 * sc;
+      const fy = q.y + rr * 0.55 + (this.starOf(p.pid) ? 4.8 : 2.6) * sc, fs = 3.6 * sc, gap = 4.2 * sc;
+      g0.save(); g0.textAlign = 'center'; g0.textBaseline = 'middle'; g0.font = `${fs}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+      sk.forEach((s, i) => {
+        const x = q.x + (i - (sk.length - 1) / 2) * gap;
+        g0.globalAlpha = 0.85; g0.fillStyle = s.g ? 'rgba(224,184,79,.55)' : 'rgba(0,0,0,.45)';
+        g0.beginPath(); g0.arc(x, fy, fs * 0.62, 0, Math.PI * 2); g0.fill();
+        g0.globalAlpha = 1; g0.fillStyle = '#fff'; g0.fillText(s.i, x, fy + 0.1);
+      });
+      g0.restore();
+    }
     for (const p of this.players.values()) {
       if (p.leaving) continue;
       const st = this.starOf(p.pid); if (!st) continue;

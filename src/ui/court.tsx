@@ -1,6 +1,6 @@
 // @ts-nocheck
 // Shared pieces for the game viewers: the pixel court canvas and box scores of both teams.
-import { Skills } from './skills';
+import { Skills, skillsOf } from './skills';
 import { useEffect, useRef } from 'react';
 import { PixelCourt, posNumOf } from './pixel';
 import { nav } from './nav';
@@ -55,7 +55,7 @@ export function looksFor(names: Record<string, string>) {
       facial: f.facial === 'beard' && era >= 2010 && h('lb') < 0.25 ? 'longbeard' : f.facial,
       knee: (pn >= 4 && h('k') < 0.3) || h('k2') < 0.06,
     };
-    out[pid] = { skin: f.skin, hair: f.hair, hairColor: f.hairColor, facial: gear.facial, band, num, ht: p.ht ?? 79, build, socks, sockH, shoe, sleeve, knee: gear.knee, tat: era >= 1998 && h('tt') < (era >= 2010 ? 0.5 : 0.3) ? (h('tt2') < 0.45 ? 2 : 1) : 0, goggles: GOGGLES.has(pid) || h('gg') < 0.012, legSleeve: era >= 2008 && h('ls') < (era >= 2015 ? 0.2 : 0.12) ? (h('ls2') < 0.5 ? 1 : -1) : 0, wrist: h('w') < (era < 1995 ? 0.35 : 0.2), ovr: shownOvr(p.z, p.id), tz: p.z?.[4] ?? 0, az: p.z?.[7] ?? 0, ath: Math.max(0, Math.min(1, 0.5 + (p.z?.[3] ?? 0) * 0.15 + (p.z?.[0] ?? 0) * 0.1 - Math.max(0, (p.ht ?? 79) - 82) * 0.04)),
+    out[pid] = { sk: skillsOf(p, lg.season).slice(0, 2).map(x => ({ i: x.icon, g: x.gold })), skin: f.skin, hair: f.hair, hairColor: f.hairColor, facial: gear.facial, band, num, ht: p.ht ?? 79, build, socks, sockH, shoe, sleeve, knee: gear.knee, tat: era >= 1998 && h('tt') < (era >= 2010 ? 0.5 : 0.3) ? (h('tt2') < 0.45 ? 2 : 1) : 0, goggles: GOGGLES.has(pid) || h('gg') < 0.012, legSleeve: era >= 2008 && h('ls') < (era >= 2015 ? 0.2 : 0.12) ? (h('ls2') < 0.5 ? 1 : -1) : 0, wrist: h('w') < (era < 1995 ? 0.35 : 0.2), ovr: shownOvr(p.z, p.id), tz: p.z?.[4] ?? 0, az: p.z?.[7] ?? 0, ath: Math.max(0, Math.min(1, 0.5 + (p.z?.[3] ?? 0) * 0.15 + (p.z?.[0] ?? 0) * 0.1 - Math.max(0, (p.ht ?? 79) - 82) * 0.04)),
       // the arena reads these: how well he defends (0..1) and his role, so plays and matchups look like the player
       def: Math.max(0, Math.min(1, 0.5 + (p.z?.[13] ?? 0) * 0.2 + (p.z?.[10] ?? 0) * 0.08 + (pn >= 4 ? (p.z?.[11] ?? 0) * 0.08 : 0))),
       // raw skills (z) for the arena: how well each move works grows with them, archetype or not
