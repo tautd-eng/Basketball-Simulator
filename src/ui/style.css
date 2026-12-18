@@ -1596,3 +1596,11 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
   .th-fr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .th-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.skills { display: inline-flex; flex-wrap: wrap; gap: 3px; vertical-align: middle; margin-left: 4px; }
+.skills.block { display: flex; justify-content: center; margin: 2px 0 0; }
+.skill { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; line-height: 1; padding: 2px 4px; border-radius: 6px; background: rgba(127,127,127,.16); border: 1px solid rgba(127,127,127,.25); cursor: help; }
+.skill.gold { background: rgba(224,184,79,.22); border-color: #e0b84f; }
+.skills.lab .skill { font-size: 12.5px; padding: 3px 7px; }
+.skills.lab .nm { font-weight: 600; }
+.skill .ic { font-size: 12px; }
+.p-skills { margin: 4px 0; } .p-skills .skills { margin-left: 0; }

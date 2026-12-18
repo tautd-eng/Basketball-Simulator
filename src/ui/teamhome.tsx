@@ -18,6 +18,7 @@ import { CL } from './staff';
 import { isHuman } from '../league/humans';
 import { lockerRoom } from '../league/morale';
 import { injName } from '../league/injuries';
+import { Skills } from './skills';
 
 const sl = (s: number) => `${s - 1}–${String(s).slice(2)}`;
 const per = (p: any, k: string) => (p.cur.gp ? (k === 'reb' ? p.cur.orb + p.cur.drb : p.cur[k]) / p.cur.gp : 0);
@@ -103,6 +104,7 @@ export function TeamHome({ lg, t, openPlayer, chem, chemAvg }: any) {
             <span className="th-ovr">{ovrOf(p.z, p.id)}</span>
             <b className="th-name">{p.name}</b>
             <span className="dim">{posLabel(p)} · {ageIn(p, S)} yrs</span>
+            <Skills p={p} season={S} max={4} size="block" />
             <span className="th-stat">{per(p, 'pts').toFixed(1)} <i>pts</i> {per(p, 'reb').toFixed(1)} <i>reb</i> {per(p, 'ast').toFixed(1)} <i>ast</i></span>
           </button>
         ))}
@@ -112,7 +114,7 @@ export function TeamHome({ lg, t, openPlayer, chem, chemAvg }: any) {
         {bench.map((p: any) => (
           <button key={p.id} className={`th-bp ${p.injury > 0 ? 'hurt' : ''}`} onClick={() => openPlayer(p.id)} title={p.injury > 0 ? `Injured${p.inj ? ': ' + injName(p.inj.k) : ''}` : ''}>
             <PFace lg={lg} p={p} size={44} />
-            <span><b>{p.name}</b><br /><span className="dim small-t">{posLabel(p)} · OVR {ovrOf(p.z, p.id)} · {per(p, 'pts').toFixed(1)} pts{p.injury > 0 ? ' · out' : ''}</span></span>
+            <span><b>{p.name}</b> <Skills p={p} season={S} max={3} /><br /><span className="dim small-t">{posLabel(p)} · OVR {ovrOf(p.z, p.id)} · {per(p, 'pts').toFixed(1)} pts{p.injury > 0 ? ' · out' : ''}</span></span>
           </button>
         ))}
       </div>

@@ -11,6 +11,7 @@ import { TLogo, PFace } from './art';
 import { PL, TL, Linkify } from './nav';
 import { injName } from '../league/injuries';
 import { posNum } from '../engine/game';
+import { Skills } from './skills';
 
 const HOME = 3;       // home court, points per 100 possessions
 const SCALE = 9;      // logistic scale: 1 point of net rating ≈ 3% per game
@@ -105,7 +106,7 @@ export function toSlots(lg: any, tid: string, five: any[]): any[] {
 function StartingFives({ lg, a, b }: any) {
   const A = startingFive(lg, a), B = startingFive(lg, b);
   const per = (p: any, k: string) => (p.cur.gp ? (k === 'reb' ? (p.cur.orb + p.cur.drb) : p.cur[k]) / p.cur.gp : 0).toFixed(1);
-  const cell = (p: any, right: boolean) => p ? <div className={`sf-p ${right ? 'r' : ''}`}><PFace lg={lg} p={p} size={26} /><span><PL pid={p.id} /><br /><span className="dim small-t">{posLabel(p)} · {per(p, 'pts')} pts · {per(p, 'reb')} reb · {per(p, 'ast')} ast</span></span></div> : <div className="dim">–</div>;
+  const cell = (p: any, right: boolean) => p ? <div className={`sf-p ${right ? 'r' : ''}`}><PFace lg={lg} p={p} size={26} /><span><PL pid={p.id} /> <Skills p={p} season={lg.season} max={3} /><br /><span className="dim small-t">{posLabel(p)} · {per(p, 'pts')} pts · {per(p, 'reb')} reb · {per(p, 'ast')} ast</span></span></div> : <div className="dim">–</div>;
   const sum = (xs: any[]) => xs.reduce((x, p) => x + ovrOf(p.z, p.id), 0) / Math.max(1, xs.length);
   return (
     <div className="pv-fives">

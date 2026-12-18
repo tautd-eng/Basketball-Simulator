@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Player card: ratings, progression year by year, and sortable career statistics.
+import { Skills } from './skills';
 import { injTime, dayLabel } from '../league/calendar';
 import { personaTags, moodLabel } from '../league/morale';
 import { playerTacImpact } from '../league/tacfit';
@@ -337,6 +338,7 @@ export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades, op
             <p className="dim">{posLabel(p)} · {htStr(p.ht)} · age {ageIn(p, lg.season)} · {p.tid ? <button className="link" onClick={() => openTeam(p.tid)}>{status}</button> : status}</p>
             {p.tid && (lg.phase === 'regular' || lg.phase === 'playoffs') && <p className="dim">Status: {p.injury > 0 ? `injured – ${p.inj ? injName(p.inj.k) : 'injury'}, ${injTime(lg, p)?.long ?? `out ~${p.injury} more games`} (~${p.injury} games)` : fatigueLabel(fatigueAt(lg, p, nextCal(lg, todayIndex(lg)))).toLowerCase()}</p>}
             {p.tid && !p.retired && !p.prospect && p.contract && <ContractLine lg={lg} p={p} />}
+            <p className="p-skills"><Skills p={p} season={lg.season} max={8} labels /></p>
             <p className="edit-row"><EditButton lg={lg} p={p} onSaved={() => { bump(x => x + 1); onChange?.(); }} /> <EditedChip lg={lg} p={p} /></p>
             {(p as any).treq && (p as any).treq.tid === p.tid && <p><span className="chip neg-chip" title={(p as any).treq.why === 'mood' ? 'He is unhappy with his situation: no extension, no re-signing – unless he is happy again (more minutes, winning)' : 'He will not extend or re-sign with this team'}>Has asked for a trade</span></p>}
             {p.draft?.tid && <p className="dim">Draft {p.draft.year}: No. {p.draft.pick} ({lg.teams[p.draft.tid]?.abbr ?? p.draft.tid})</p>}
