@@ -497,6 +497,8 @@ export const AI_TAC = { groups: ['of', 'tempo', 'shots', 'contact', 'hunt', 'ore
 const STYLE: Record<string, number> = { 'zone:often': 0.12, 'fcp:makes': 0.08, 'tempo:patient': 0.1, 'aggr:phys': 0.12, 'contact:draw': 0.06 };
 function coachLean(tid: string, a: string, b: string) { let h = 2166136261; for (const ch of tid + '|' + a + '|' + b) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10000) / 10000; }
 const AITAC = new WeakMap<League, Map<string, { key: string; tac: any; ch: Record<string, string> }>>();
+/** (tests: forget the AI tactic choices, e.g. after changing the coaches) */
+export const resetAiTac = (lg: League) => { AITAC.delete(lg); };
 export function aiTacChoice(lg: League, tid: string): Record<string, string> { aiTactics(lg, tid); return AITAC.get(lg)?.get(tid)?.ch ?? {}; }
 export function aiTactics(lg: League, tid: string) {
   const key = `${lg.season}:${Math.floor((lg.day ?? 0) / 14)}:${lg.phase === 'playoffs' ? 'po' : ''}`;
