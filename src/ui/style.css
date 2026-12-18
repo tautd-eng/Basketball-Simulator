@@ -1615,3 +1615,15 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .dg-g { font-size: 20px; min-width: 32px; text-align: center; }
 .dg-g.pos { color: var(--pos, #3fb565); } .dg-g.neg { color: var(--neg, #e05a5a); }
 .pos-chip { background: rgba(63,181,101,.18); border-color: rgba(63,181,101,.5); }
+.skills.of-sk, .skills.fcr-sk { margin-left: 3px; gap: 1px; flex-wrap: nowrap; }
+.skills.of-sk .skill, .skills.fcr-sk .skill { padding: 0 2px; font-size: 10px; background: transparent; border-color: transparent; }
+.skills.of-sk .skill.gold, .skills.fcr-sk .skill.gold { border-color: #e0b84f; }
+.skills.of-sk .ic, .skills.fcr-sk .ic { font-size: 10px; }
+.th-titles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.th-title { display: flex; flex-direction: column; padding: 6px 8px; border-radius: 8px; background: rgba(224,184,79,.12); border: 1px solid rgba(224,184,79,.4); min-width: 0; }
+.th-trophy { font-size: 18px; }
+.th-legends { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.th-legends li { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.th-rank { width: 18px; text-align: right; font-weight: 700; opacity: .6; }
+.th-ini { width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; background: var(--c1, #555); color: #fff; flex: none; }
+.th-lg-main { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

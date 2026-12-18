@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Live game viewer: replays a recorded game's play-by-play at a chosen speed,
 // on the pixel court or the shot chart, with both teams' box scores side by side.
+import { Skills } from './skills';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CourtCanvas, BoxPair, rosterMaps, fmtTxt, mmss, periodName, looksFor, FloorCorners } from './court';
 import { colorsOf, TLogo } from './art';
@@ -214,7 +215,7 @@ export function OnFloor({ teams, on, st, names, nums, pl, openPlayer }: any) {
             const short = (names[pid] ?? '').split(' ').slice(1).join(' ') || names[pid];
             return (
               <button key={pid} className="of-p" onClick={() => openPlayer?.(pid)} title={`${names[pid]} · #${n.num} · ${posLabel(pl(pid))}`}>
-                <span className="of-top"><span className="of-ovr">{n.ovr}</span><span className="of-name">{short}</span></span>
+                <span className="of-top"><span className="of-ovr">{n.ovr}</span><span className="of-name">{short}</span>{pl(pid) && <Skills p={pl(pid)} season={nav.lg?.season} max={3} size="of-sk" />}</span>
                 <span className="of-line"><b>{Math.floor(s.min ?? 0)}</b>m · <b>{s.pts ?? 0}</b>p <b>{(s.orb ?? 0) + (s.drb ?? 0)}</b>r <b>{s.ast ?? 0}</b>a{pf > 0 && <span className={pf >= 5 ? 'of-pf hot' : pf >= 4 ? 'of-pf warm' : 'of-pf'}> · {pf}F</span>}</span>
                 <span className="of-sub">#{n.num} {posLabel(pl(pid))}{(s.fga ?? 0) > 0 ? ` · ${s.fgm}/${s.fga} FG` : ''}{(s.tpa ?? 0) > 0 ? ` · ${s.tpm}/${s.tpa} 3P` : ''}</span>
               </button>

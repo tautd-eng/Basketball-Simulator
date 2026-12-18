@@ -19,6 +19,29 @@ import { isHuman } from '../league/humans';
 import { lockerRoom } from '../league/morale';
 import { injName } from '../league/injuries';
 import { Skills } from './skills';
+import { H } from '../data';
+
+/** The franchise's best players ever: its real seasons before this league began and its seasons in this league,
+ *  ranked by what they gave the team (games × points, rebounds and assists – the box score of their years here). */
+function legends(lg: any, tid: string) {
+  const start = lg.start ?? lg.history?.[0]?.season ?? lg.season;
+  const by = new Map<string, { id: string; name: string; pid?: string; gp: number; pts: number; reb: number; ast: number; ss: Set<number>; titles: number }>();
+  const pidOf = new Map<string, string>(); for (const id of Object.keys(lg.players)) pidOf.set(id.split('~')[0], id);
+  const champ = new Set<number>(lg.history.filter((h: any) => h.champion === tid).map((h: any) => h.season));
+  for (const [y, t] of Object.entries(H.champions ?? {})) if (t === tid && +y < start) champ.add(+y);
+  const add = (id: string, name: string, s: number, gp: number, pts: number, reb: number, ast: number) => {
+    let r = by.get(id); if (!r) { r = { id, name, pid: pidOf.get(id), gp: 0, pts: 0, reb: 0, ast: 0, ss: new Set(), titles: 0 }; by.set(id, r); }
+    r.gp += gp; r.pts += pts; r.reb += reb; r.ast += ast; if (!r.ss.has(s)) { r.ss.add(s); if (champ.has(s)) r.titles++; }
+  };
+  for (const [id, hp] of Object.entries(H.players) as any) for (const r of hp.s) if (r[1] === tid && r[0] < start && r[2] > 0) add(id, hp.n, r[0], r[2], r[4] * r[2], r[5] * r[2], r[6] * r[2]);
+  for (const p of Object.values(lg.players) as any[]) {
+    const id = p.id.split('~')[0];
+    for (const c of p.career) if (!c.po && c.tid === tid && c.s >= start && c.gp > 0) add(id, p.name, c.s, c.gp, c.pts, c.orb + c.drb, c.ast);
+    if (p.tid === tid && p.cur?.gp && (lg.phase === 'regular' || lg.phase === 'playoffs')) add(id, p.name, lg.season, p.cur.gp, p.cur.pts, p.cur.orb + p.cur.drb, p.cur.ast);
+  }
+  const v = (r: any) => r.pts + 1.1 * r.reb + 1.6 * r.ast + 400 * r.titles;
+  return { list: [...by.values()].filter(r => r.gp >= 82).sort((a, b) => v(b) - v(a)).slice(0, 10), champ: [...champ].sort((a, b) => b - a) };
+}
 
 const sl = (s: number) => `${s - 1}–${String(s).slice(2)}`;
 const per = (p: any, k: string) => (p.cur.gp ? (k === 'reb' ? p.cur.orb + p.cur.drb : p.cur[k]) / p.cur.gp : 0);
@@ -144,6 +167,38 @@ export function TeamHome({ lg, t, openPlayer, chem, chemAvg }: any) {
             <p className="note">Win share of the last seasons · gold: title, team colour: playoffs.</p>
           </>}
         </div>
+      </div>
+      <Legacy lg={lg} t={t} />
+    </div>
+  );
+}
+
+/** Titles (with the Finals MVP where this league crowned one) and the franchise's all-time greats. */
+function Legacy({ lg, t }: any) {
+  const { list, champ } = useMemo(() => legends(lg, t.tid), [lg, t.tid, lg.season, lg.history.length]);
+  const f1 = (x: number) => x.toFixed(1);
+  return (
+    <div className="th-cols">
+      <div className="th-box">
+        <h3 className="th-h">Titles {champ.length ? `· ${champ.length}` : ''}</h3>
+        {!champ.length ? <p className="note">No championship yet.</p> : <div className="th-titles">{champ.map(y => {
+          const h = lg.history.find((x: any) => x.season === y); const st = h?.standings?.find((x: any) => x.tid === t.tid);
+          return <div key={y} className="th-title" title={h ? 'Won in this league' : 'Real NBA title (before this league began)'}>
+            <span className="th-trophy">🏆</span><b>{sl(y)}</b>
+            <span className="dim small-t">{st ? `${st.w}–${st.l}` : 'NBA history'}{h?.fmvp && lg.players[h.fmvp] ? <> · FMVP <PL pid={h.fmvp} /></> : null}</span>
+          </div>; })}</div>}
+      </div>
+      <div className="th-box">
+        <h3 className="th-h">All-time greats</h3>
+        {!list.length ? <p className="note">No one has played a full season here yet.</p> : <ol className="th-legends">{list.map((r, i) => {
+          const p = r.pid ? lg.players[r.pid] : null; const ys = [...r.ss].sort((a, b) => a - b);
+          return <li key={r.id}>
+            <span className="th-rank">{i + 1}</span>
+            {p ? <PFace lg={lg} p={p} size={34} /> : <span className="th-ini">{r.name.split(' ').map((x: string) => x[0]).join('').slice(0, 2)}</span>}
+            <span className="th-lg-main">{p ? <PL pid={p.id}>{r.name}</PL> : <b>{r.name}</b>}{r.titles ? <span className="dim"> {'🏆'.repeat(Math.min(r.titles, 5))}</span> : null}<br />
+              <span className="dim small-t">{ys[0] - 1}–{String(ys[ys.length - 1]).slice(2)} · {ys.length} season{ys.length > 1 ? 's' : ''} · {r.gp} GP · {f1(r.pts / r.gp)} pts {f1(r.reb / r.gp)} reb {f1(r.ast / r.gp)} ast</span></span>
+          </li>; })}</ol>}
+        <p className="note">Ranked by what they gave this team (points, rebounds, assists over their games here; titles count extra). Real seasons before the league began included.</p>
       </div>
     </div>
   );

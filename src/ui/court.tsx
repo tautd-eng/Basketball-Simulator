@@ -1,5 +1,6 @@
 // @ts-nocheck
 // Shared pieces for the game viewers: the pixel court canvas and box scores of both teams.
+import { Skills } from './skills';
 import { useEffect, useRef } from 'react';
 import { PixelCourt, posNumOf } from './pixel';
 import { nav } from './nav';
@@ -160,7 +161,7 @@ export function FloorCorners({ on, st, names, nums, teams, top }: any) {
             return (
               <div key={pid} className="fcr-row" title={nm}>
                 {nums?.[pid]?.num != null && <span className="fcr-num">{nums[pid].num}</span>}
-                <span className="fcr-name">{short}</span>
+                <span className="fcr-name">{short}</span>{nav.lg?.players?.[pid] && <Skills p={nav.lg.players[pid]} season={nav.lg.season} max={2} size="fcr-sk" />}
                 <span className="fcr-st">{s.pts ?? 0}<small>p</small> {(s.orb ?? 0) + (s.drb ?? 0)}<small>r</small> {s.ast ?? 0}<small>a</small>{pf > 0 && <span className={pf >= 5 ? 'fcr-pf hot' : pf >= 4 ? 'fcr-pf warm' : 'fcr-pf'}> {pf}F</span>}</span>
               </div>
             );
