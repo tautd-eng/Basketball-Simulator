@@ -2,6 +2,7 @@
 // The offseason, step by step: a bar showing where the league is (season recap → retirements →
 // development → expansion draft → lottery → draft → contract decisions → free agency → season preview →
 // new season), and the screens of the steps that have no room of their own elsewhere.
+import { PFace, Logo, colorsOf } from './art';
 import { injTime } from '../league/calendar';
 import { guardMove } from './guard';
 import { useState } from 'react';
@@ -263,10 +264,15 @@ export function HonorsPanel({ lg, pids, title, note, onChange, openPlayer, showB
       <div className="grid-2 honors">
         <section>
           <h3>Hall of Fame</h3>
-          {inn.length ? <ul className="news">{inn.map((x: any) => (
-            <li key={x.p.id}><span className="yr">🏛</span><span>{nm(x.p)} <span className="dim">class of {x.p.retired}{x.manual ? ' · put in by you' : ''}</span><br /><span className="small-t">{hofWhy(x.c)}.</span>
-              {x.manual && <> <button className="small ghost" onClick={() => { hofInduct(lg, x.p.id, false); bump(); }}>Remove</button></>}</span></li>
-          ))}</ul> : <p className="note">Nobody gets in this time.</p>}
+          {inn.length ? <div className="hof-grid">{inn.map((x: any) => (
+            <div key={x.p.id} className="hof-plaque">
+              <PFace lg={lg} p={x.p} size={60} />
+              <b>{nm(x.p)}</b>
+              <span className="hof-class">Class of {x.p.retired}{x.manual ? ' · by you' : ''}</span>
+              <span className="small-t">{hofWhy(x.c)}.</span>
+              {x.manual && <button className="small ghost" onClick={() => { hofInduct(lg, x.p.id, false); bump(); }}>Remove</button>}
+            </div>
+          ))}</div> : <p className="note">Nobody gets in this time.</p>}
           {ballot.length > 0 && <>
             <h3>Close, but not in</h3>
             <ul className="news">{ballot.map((x: any) => (
@@ -276,10 +282,14 @@ export function HonorsPanel({ lg, pids, title, note, onChange, openPlayer, showB
         </section>
         <section>
           <h3>Retired jerseys</h3>
-          {jer.length ? <ul className="news">{jer.map((x: any) => (
-            <li key={x.p.id + x.t.tid}><span className="yr">{lg.teams[x.t.tid] ? <TL tid={x.t.tid} abbr /> : x.t.tid}</span><span>{nm(x.p)} <span className="dim">– the {teamName(lg, x.t.tid)} retire his jersey{x.t.manual ? ' (by you)' : ''}</span><br /><span className="small-t">{jerseyWhy(x.t)}.</span>
-              {x.t.manual && <> <button className="small ghost" onClick={() => { jerseyRetire(lg, x.p.id, x.t.tid, false); bump(); }}>Undo</button></>}</span></li>
-          ))}</ul> : <p className="note">No jerseys retired this time.</p>}
+          {jer.length ? <div className="hof-grid">{jer.map((x: any) => { const t = lg.teams[x.t.tid]; const [c1, c2] = t ? colorsOf(x.t.tid, t.abbr) : ['#555', '#888']; return (
+            <div key={x.p.id + x.t.tid} className="jersey" style={{ '--c1': c1, '--c2': c2 } as any}>
+              {t && <span className="jersey-logo"><Logo t={t} size={26} /></span>}
+              <PFace lg={lg} p={x.p} size={52} />
+              <b>{nm(x.p)}</b>
+              <span className="small-t">{teamName(lg, x.t.tid)}{x.t.manual ? ' · by you' : ''}</span>
+              {x.t.manual && <button className="small ghost" onClick={() => { jerseyRetire(lg, x.p.id, x.t.tid, false); bump(); }}>Undo</button>}
+            </div>); })}</div> : <p className="note">No jerseys retired this time.</p>}
           {jerNear.length > 0 && <>
             <h3>Could have their jerseys retired</h3>
             <ul className="news">{jerNear.map((x: any) => (

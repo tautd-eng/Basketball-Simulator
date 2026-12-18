@@ -42,6 +42,8 @@ export function AllStarHistory({ lg }: any) {
   return (
     <div className="col">
       <div className="panel"><h2>All-Star weekends</h2>
+        {(() => { const w = lg.allStars[ss[0]]; const win = [['All-Star MVP', w.game?.mvp], ['Three-point contest', w.three?.winner], ['Slam dunk contest', w.dunk?.winner]].filter(([, pid]) => pid && lg.players[pid as string]);
+          return win.length ? <div className="asg-win"><span className="asg-k">{sl(ss[0])} winners</span>{win.map(([k, pid]: any) => <span key={k} className="asg-card"><PFace lg={lg} p={lg.players[pid]} size={56} /><span className="small-t">{k}</span><PL pid={pid}>{lg.players[pid].name}</PL></span>)}</div> : null; })()}
         <div className="tbl-wrap"><table className="tbl"><thead><tr><th className="l">Season</th><th>Game</th><th className="l">All-Star MVP</th><th className="l">Three-point contest</th><th className="l">Dunk contest</th></tr></thead>
           <tbody>{ss.map(y => { const w = lg.allStars[y]; return <tr key={y} className={y === s ? 'mine' : 'clickable'} onClick={() => setS(y)}>
             <td className="l">{sl(y)}</td><td>{w.game ? `E ${w.game.e} – ${w.game.w} W` : '–'}</td><td className="l">{nm(w.game?.mvp)}</td><td className="l">{nm(w.three?.winner)}</td><td className="l">{nm(w.dunk?.winner)}</td></tr>; })}</tbody></table></div>

@@ -181,6 +181,21 @@ export function Trades({ lg, openPlayer, onDone, seed }: any) {
     );
   };
 
+  // the deal on the table: what each side sends, as cards, salaries and the partner's answer
+  const DealBoard = () => {
+    const col = (xs: any[], tid: string) => <div className="db-col">
+      {!xs.length ? <span className="dim small-t">nothing yet – tick players or picks below</span> : xs.map((x: any, i: number) => { const p = x.pid && lg.players[x.pid];
+        return p ? <button key={i} className="db-card" onClick={() => openPlayer(p.id)}><PFace lg={lg} p={p} size={40} /><span><b>{p.name}</b><br /><span className="small-t">{posLabel(p)} · {ageIn(p, lg.season)} · OVR {ovrOf(p.z, p.id)} · {money(p.contract.sal, lg.season)}</span></span></button>
+          : <span key={i} className="db-card pick"><span className="db-pick">🎟</span><span className="small-t">{describeAssets(lg, [x])}</span></span>; })}
+      </div>;
+    if (!aGives.length && !bGives.length) return <div className="db empty"><span className="dim">Pick what each team sends – the deal builds here.</span></div>;
+    const sal = (xs: any[]) => xs.reduce((s: number, x: any) => s + (x.pid ? lg.players[x.pid].contract.sal : 0), 0);
+    return <div className={`db ${reply ? (reply.accept ? 'yes' : 'no') : ''}`}>
+      <div className="db-side"><span className="db-k">{lg.teams[a].abbr} send · {money(sal(aGives), lg.season)}</span>{col(aGives, a)}</div>
+      <div className="db-mid">{reply ? <span className={`db-verdict ${reply.accept ? 'yes' : 'no'}`}>{reply.accept ? '✓ Deal' : '✗ No deal'}</span> : <span className="tr-swap">⇄</span>}</div>
+      <div className="db-side"><span className="db-k">{lg.teams[b].abbr} send · {money(sal(bGives), lg.season)}</span>{col(bGives, b)}</div>
+    </div>;
+  };
   const trades = (lg.trades ?? []).slice().reverse();
   const inc = inbox(lg, lg.userTid), out = outbox(lg, lg.userTid);
   const reply2 = (id: number, yes: boolean) => { const r = run(lg, { t: 'answer', id, yes }); setMsg(r.msg); onDone(); };
@@ -218,6 +233,14 @@ export function Trades({ lg, openPlayer, onDone, seed }: any) {
             </select>
           </label>
         </div>
+        <div className="tr-vs">{[a, b].map((tid: string, i: number) => { const t = lg.teams[tid]; const [c1, c2] = colorsOf(tid, t.abbr); return (
+          <div key={tid} className={`tr-team ${i ? 'r' : ''}`} style={{ '--c1': c1, '--c2': c2 } as any}>
+            <Logo t={t} size={58} />
+            <div><b>{t.name}</b><br /><span className="small-t">{t.w}–{t.l} · payroll {Math.round(payroll(lg, tid) * 100)}% · {t.roster.length} players</span></div>
+          </div>); })}
+          <span className="tr-swap">⇄</span>
+        </div>
+        <DealBoard />
         <div className="def-row"><span className="dim">Show players at:</span><PosFilter value={sPos} onChange={setSPos} /></div>
         <div className="trade-grid">
           <Side tid={a} sel={selA} setSel={setSelA} label={`${lg.teams[a].abbr} send`} />

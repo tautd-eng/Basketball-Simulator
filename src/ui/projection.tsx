@@ -13,7 +13,7 @@ const CompName = ({ c }: any) => {
 export function ProjCell({ p, S }: any) {
   const sk = projectedSkills(p, S).filter(s => s.chance >= 0.5);
   const c = comps(p, S, 1)[0];
-  return <span className="proj-cell">{sk.map(s => <span key={s.k} className="skill" title={`${s.name} – ${Math.round(s.chance * 100)}% chance he becomes one`}><span className="ic">{s.icon}</span></span>)}{c ? <span className="dim small-t"> ~{c.n.split(' ').slice(-1)[0]}</span> : null}</span>;
+  return <span className="proj-cell">{sk.map(s => <span key={s.k} className="skill" title={`${s.name} – ${Math.round(s.chance * 100)}% chance he becomes one`}><span className="ic">{s.icon}</span></span>)}{c ? <span className="dim small-t" title={`Resembles ${c.n} at his best (${c.s - 1}–${String(c.s).slice(2)})`}> ~{c.n}</span> : null}</span>;
 }
 export const projCol = (pOf: (r: any) => any, S: number) => ({ key: 'proj', label: 'Projects as', left: true, title: 'Skills the scouts see him growing into (50%+ chance) and the real player he resembles at his projected peak', get: (r: any) => projectedSkills(pOf(r), S).filter(s => s.chance >= 0.5).length, fmt: (_: any, r: any) => <ProjCell p={pOf(r)} S={S} /> });
 
