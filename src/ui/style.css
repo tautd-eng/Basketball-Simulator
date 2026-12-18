@@ -1813,3 +1813,20 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .asg-k { width: 100%; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; opacity: .7; }
 .asg-card { flex: 1 1 150px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px; border-radius: 12px; text-align: center;
   background: linear-gradient(160deg, rgba(60,110,220,.35), rgba(200,50,60,.3)); border: 1px solid rgba(255,255,255,.15); }
+/* management */
+.sf-court { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.sf-slot { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border-radius: 12px; border: 1px dashed var(--line); text-align: center; min-width: 0; }
+.sf-slot.named { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+.sf-pos { font-weight: 800; font-size: 13px; letter-spacing: .06em; padding: 1px 8px; border-radius: 8px; background: var(--sunk); }
+.sf-empty { width: 58px; height: 58px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--sunk); font-size: 22px; opacity: .5; }
+.sf-nm { font-size: 12.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-slot select { width: 100%; font-size: 11px; }
+@media (max-width: 1100px) { .sf-court { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .sf-court { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tac-sys .sys { background: linear-gradient(160deg, var(--surface), var(--sunk)); border: 1px solid var(--line); border-radius: 12px; color: var(--ink); padding: 10px 12px; }
+.tac-sys .sys:hover { border-color: var(--accent); }
+.tac-sys .sys b { font-size: 14px; }
+.sys-ic { font-size: 20px; line-height: 1; margin-bottom: 2px; }
+/* the app's selects inside the main area: themed */
+main select:not(.th-pick) { background: var(--sunk); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+main select option { background: var(--surface); color: var(--ink); }

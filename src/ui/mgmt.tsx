@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { startingFive } from './preview';
 import { Logo, PFace, colorsOf } from './art';
 import { capNow, staRating } from '../athletic';
 import { download } from './export';
@@ -211,7 +212,7 @@ function TacticsPanel({ lg, onChange }: any) {
         <p className="note">Tactics also play against each other: shooters beat a packed paint and a zone but not a defense that runs them off the line; drives and post-ups the other way round; a switching defense gets posted up and hunted; a drop gives up the mid-range; ball movement beats traps and gambling.</p>
         {prof && <div className="tac-prof"><span className="dim small-t">Your best five against the league's teams:</span> {TRAIT.map(([k, l]) => { const v = prof[k] ?? 0; return <span key={k} className={`chip ${v >= 0.6 ? 'fit-up' : v <= -0.6 ? 'fit-dn' : ''}`} title={`${v >= 0 ? '+' : ''}${v.toFixed(1)} standard deviations`}>{l} {v >= 1.2 ? '▲▲' : v >= 0.6 ? '▲' : v <= -1.2 ? '▼▼' : v <= -0.6 ? '▼' : '·'}</span>; })}
           <div className="dim small-t">▲ by an option: it suits your players (it pays more with them); ▼: it works against them. A tactic's effect depends on who is on the floor – the bench lineups too.</div></div>}
-        <div className="tac-sys">{SYSTEMS.map(x => <button key={x.k} className={`sys ${ch.system === x.k ? 'on' : ''}`} onClick={() => system(x)}><b>{x.t}</b><span className="dim small-t">{x.d}</span></button>)}</div>
+        <div className="tac-sys">{SYSTEMS.map(x => <button key={x.k} className={`sys ${ch.system === x.k ? 'on' : ''}`} onClick={() => system(x)}><span className="sys-ic">{SYS_IC[x.k] ?? '🏀'}</span><b>{x.t}</b><span className="dim small-t">{x.d}</span></button>)}</div>
       </div>
       <div className="grid-2">
         <div className="panel"><h2>Offense</h2><div className="tac-list">{block('o')}</div></div>
@@ -265,17 +266,19 @@ function Positions({ lg, openPlayer, onChange }: any) {
       <div className="panel">
         <h2>Starting five</h2>
         <p className="note">Name a starter for each position – or leave it to the coach (Auto). A named starter opens the game at that position and plays at least a starter's minutes (24+). If he is out, the coach fills the spot.</p>
-        <table className="tbl compact"><tbody>{SLOTS.map((sl, i) => {
-          const p = st[i] ? lg.players[st[i]] : null;
-          return <tr key={sl}>
-            <td className="l"><b>{sl}</b></td>
-            <td className="l"><select aria-label={`Starter at ${sl}`} value={st[i] || ''} onChange={e => setStarter(i, e.target.value)}>
+        <div className="sf-court">{(() => { const auto = startingFive(lg, lg.userTid); return SLOTS.map((sl, i) => {
+          const p = st[i] ? lg.players[st[i]] : null, a = !p ? auto.find((x: any) => x.slot === i + 1) : null, show = p ?? a;
+          return <div key={sl} className={`sf-slot ${p ? 'named' : ''}`}>
+            <span className="sf-pos">{sl}</span>
+            {show ? <PFace lg={lg} p={show} size={58} /> : <span className="sf-empty">?</span>}
+            <b className="sf-nm">{show ? show.name : '–'}</b>
+            <span className="small-t dim">{p ? `OVR ${ovrOf(p.z, p.id)} · named` : a ? `Auto · OVR ${ovrOf(a.z, a.id)}` : 'Auto'}</span>
+            {p && outOf(p, i + 1) ? <span className="chip tiny" title={`Listed as ${posLabel(p)} – usually plays ${SLOTS[natural(p) - 1]}`}>out of position</span> : null}
+            <select aria-label={`Starter at ${sl}`} value={st[i] || ''} onChange={e => setStarter(i, e.target.value)}>
               <option value="">Auto – the coach decides</option>
               {ps.map((q: any) => <option key={q.id} value={q.id}>{q.name} ({posLabel(q)}, {ovrOf(q.z, q.id)}){q.injury ? ' – injured' : ''}</option>)}
-            </select></td>
-            <td className="l">{p ? <><RoleCell p={p} S={lg.season} />{outOf(p, i + 1) ? <span className="chip tiny" title={`Listed as ${posLabel(p)} – usually plays ${SLOTS[natural(p) - 1]}`}>out of position</span> : null}</> : null}</td>
-          </tr>;
-        })}</tbody></table>
+            </select>
+          </div>; }); })()}</div>
         <div className="def-row"><button className="small ghost" disabled={!named} onClick={() => upd(m => { m.starters = ['', '', '', '', '']; })}>Clear – all Auto</button></div>
       </div>
       <div className="panel">
@@ -353,3 +356,5 @@ function Matchups({ lg, openPlayer, onChange }: any) {
     </div>
   );
 }
+
+const SYS_IC: Record<string, string> = { balanced: '⚖️', grit: '🪨', space: '🌌', seven: '⏱️', analytics: '📊', hell: '🔥', mid90s: '📼', triangle: '🔺', postc: '🏋️', perim: '🎯', star: '⭐', helio: '☀️', defense: '🛡️' };
