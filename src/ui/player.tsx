@@ -373,8 +373,8 @@ export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades, op
         {(p.prospect || (!p.retired && ageIn(p, lg.season) <= 23)) && <ProjectionBox p={p} S={p.prospect ? (p.draft?.year ?? lg.season) + 1 : lg.season} />}
         {p.awards.length > 0 && <AwardChips p={p} />}
         <h3>Current skills</h3>
-        <div className="ratings grouped">
-          {SKILL_GROUPS.map(([g, keys]) => (
+        <div className="ratings grouped cols3">
+          {[[SKILL_GROUPS[0]], [SKILL_GROUPS[3]], [SKILL_GROUPS[1], SKILL_GROUPS[2]]].map((col, ci) => <div key={ci} className="rating-col">{col.map(([g, keys]) => (
             <div key={g} className="rating-group">
               <h4>{g}</h4>
               {keys.map(k => {
@@ -401,9 +401,9 @@ export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades, op
                 const L = k[0] === 'r' ? RATING_LABELS[+k.slice(1)] : null;
                 const face: any = { perd: ['Perimeter defense', perD], postd: ['Post defense', postD], rimp: ['Rim protection', rimD] }[k];
                 const val = L ? attrOf(p.z, L) : ratingOf(face[1](p.z, p.ht));
-                const name = L ? L.name + (L.tendency ? ' *' : '') : face[0];
+                const name = L ? L.name.replace(/ \(.*\)$/, '') + (L.tendency ? ' *' : '') : face[0];
                 return (
-                  <div key={k} className={`rating ${L?.tendency ? 'tend' : ''}`}>
+                  <div key={k} className={`rating ${L?.tendency ? 'tend' : ''}`} title={L ? L.name : undefined}>
                     <span className="rl">{name}</span>
                     <span className="bar"><span style={{ width: `${val}%` }}></span></span>
                     <span className="rv">{val}</span>
@@ -411,7 +411,7 @@ export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades, op
                 );
               })}
             </div>
-          ))}
+          ))}</div>)}
         </div>
         <p className="note">Ratings are relative to the league of that era (50 = average player). * – tendency, not ability.</p>
         {!p.retired && !p.prospect && <Priorities key={p.id + lg.season} lg={lg} p={p} onChange={onChange} />}

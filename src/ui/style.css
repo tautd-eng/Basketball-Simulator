@@ -1682,3 +1682,20 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 @media (max-width: 640px) { .p-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } .p-cards-k { grid-column: 1 / -1; } .p-hero { padding: 12px 40px 12px 12px; } }
 .p-hero, .p-cards { flex-shrink: 0; }
 .drawer > .close { z-index: 5; position: absolute; }
+/* stat leaders as cards */
+.lc-card { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: linear-gradient(180deg, color-mix(in srgb, var(--c1, #556) 18%, transparent), transparent 120px); min-width: 0; }
+.lc-card h3 { margin: 0 0 6px; }
+.lc-top { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 4px 8px; margin-bottom: 4px; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.lc-top-t { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.lc-top-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lc-top-v { font-size: 24px; font-variant-numeric: tabular-nums; }
+.lc-card li { white-space: nowrap; overflow: hidden; }
+.lc-card li > .link { display: inline-block; max-width: calc(100% - 92px); overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.lc-top-n { white-space: normal; overflow: visible; line-height: 1.15; font-size: 14px; }
+.ratings.cols3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 26px; }
+.rating-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ratings.cols3 .rating .rl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) { .ratings.cols3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .ratings.cols3 { grid-template-columns: 1fr; } }
+.lc-top-v { flex: none; } .lc-top-n { overflow-wrap: anywhere; font-size: 13px; }
+.lc-top-v { font-size: 20px; } .lc-top-n { overflow-wrap: normal; word-break: normal; }

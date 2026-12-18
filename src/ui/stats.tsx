@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Statistics: league leaders, sortable player stats and team stats, for any season played.
 import { PosFilter } from './posfilter';
+import { PFace, colorsOf } from './art';
 import { posOk } from './positions';
 import { useMemo, useState } from 'react';
 import { useNavState, TL } from './nav';
@@ -104,9 +105,14 @@ export function StatsView({ lg, openPlayer, openTeam }: any) {
             {cats.map(([n, f, fmt, ok]) => {
               const top = q.filter(r => !ok || ok(r.l)).map(r => ({ r, v: f(r.l) })).filter(x => !Number.isNaN(x.v)).sort((a, b) => b.v - a.v).slice(0, 10);
               return (
-                <div key={n} className="leader-col">
+                <div key={n} className="leader-col lc-card" style={top[0] && lg.teams[top[0].r.tid] ? { '--c1': colorsOf(top[0].r.tid, lg.teams[top[0].r.tid].abbr)[0] } as any : undefined}>
                   <h3>{n}</h3>
-                  <ol>{top.map(x => <li key={x.r.key}>{name(x.r)} <span className="dim">{lg.teams[x.r.tid] ? <TL tid={x.r.tid}>{tAbbr(x.r.tid)}</TL> : tAbbr(x.r.tid)}</span><span className="v">{fmt(x.v)}</span></li>)}</ol>
+                  {top[0] && <button className="lc-top" onClick={() => openPlayer(top[0].r.p.id)}>
+                    <PFace lg={lg} p={top[0].r.p} size={46} />
+                    <span className="lc-top-t"><b className="lc-top-n">{top[0].r.p.name}</b><span className="dim small-t">{tAbbr(top[0].r.tid)}</span></span>
+                    <b className="lc-top-v">{fmt(top[0].v)}</b>
+                  </button>}
+                  <ol start={2}>{top.slice(1).map(x => <li key={x.r.key}>{name(x.r)} <span className="dim">{lg.teams[x.r.tid] ? <TL tid={x.r.tid}>{tAbbr(x.r.tid)}</TL> : tAbbr(x.r.tid)}</span><span className="v">{fmt(x.v)}</span></li>)}</ol>
                 </div>
               );
             })}
