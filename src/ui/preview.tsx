@@ -106,7 +106,9 @@ export function toSlots(lg: any, tid: string, five: any[]): any[] {
 function StartingFives({ lg, a, b }: any) {
   const A = startingFive(lg, a), B = startingFive(lg, b);
   const per = (p: any, k: string) => (p.cur.gp ? (k === 'reb' ? (p.cur.orb + p.cur.drb) : p.cur[k]) / p.cur.gp : 0).toFixed(1);
-  const cell = (p: any, right: boolean) => p ? <div className={`sf-p ${right ? 'r' : ''}`}><PFace lg={lg} p={p} size={26} /><span><PL pid={p.id} /> <Skills p={p} season={lg.season} max={3} /><br /><span className="dim small-t">{posLabel(p)} · {per(p, 'pts')} pts · {per(p, 'reb')} reb · {per(p, 'ast')} ast</span></span></div> : <div className="dim">–</div>;
+  const cell = (p: any, right: boolean) => p ? <div className={`sf-p ${right ? 'r' : ''}`}><PFace lg={lg} p={p} size={30} /><div className="sf-txt">
+    <div className="sf-top">{right ? <><Skills p={p} season={lg.season} max={3} /><PL pid={p.id} /></> : <><PL pid={p.id} /><Skills p={p} season={lg.season} max={3} /></>}</div>
+    <div className="sf-sub dim">{posLabel(p)} · {per(p, 'pts')} pts · {per(p, 'reb')} reb · {per(p, 'ast')} ast</div></div></div> : <div className="dim">–</div>;
   const sum = (xs: any[]) => xs.reduce((x, p) => x + ovrOf(p.z, p.id), 0) / Math.max(1, xs.length);
   return (
     <div className="pv-fives">

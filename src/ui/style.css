@@ -1632,3 +1632,14 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .th-pick { max-width: 190px; font-size: 13px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.3); color: #fff; border-radius: 8px; padding: 4px 8px; cursor: pointer; }
 .th-pick option { background: var(--surface); color: var(--ink); }
 @media (max-width: 480px) { .th-name-h { font-size: 20px; } .th-pick { max-width: 150px; } }
+.sf-grid { grid-template-rows: auto; grid-auto-rows: 52px; }
+.sf-p { height: 52px; }
+.sf-txt { min-width: 0; display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.sf-p.r .sf-txt { align-items: flex-end; }
+.sf-top { display: flex; align-items: center; gap: 5px; white-space: nowrap; min-width: 0; max-width: 100%; overflow: hidden; }
+.sf-top .link { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sf-top .skills { flex-wrap: nowrap; margin-left: 0; flex: none; }
+.sf-sub { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sf-p.r .sf-sub { text-align: right; }
+.sf-m { justify-content: center; min-width: 92px; }
+@media (max-width: 520px) { .sf-top .skills { display: none; } .sf-grid { grid-auto-rows: 46px; } .sf-p { height: 46px; } .sf-m { min-width: 70px; } }
