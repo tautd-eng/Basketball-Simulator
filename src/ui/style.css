@@ -1892,3 +1892,15 @@ main select option { background: var(--surface); color: var(--ink); }
 @media (max-width: 640px) { .aw2-five { grid-template-columns: repeat(3, minmax(0, 1fr)); } .aw2-win { flex-direction: column; text-align: center; } .aw2-wt { align-items: center; } }
 .aw2.big { order: -1; }
 .pi-stakes { margin: 2px 0 8px; font-weight: 600; color: #e0b84f; }
+.aw-seasons { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 12px; }
+.aw-seasons button { border: 1px solid var(--line); background: var(--sunk); color: var(--ink); border-radius: 14px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.aw-seasons button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.awh-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.awh { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; border-radius: 12px; text-align: center; color: #fff; min-width: 0;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c1) 80%, #000), color-mix(in srgb, var(--c2) 30%, #0b0f18)); }
+.awh.none { background: var(--sunk); color: var(--ink); }
+.awh-k { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; opacity: .85; font-weight: 700; }
+.awh-p { display: flex; flex-direction: column; align-items: center; gap: 3px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.awh-p b { font-size: 15px; }
+.awh-ru { display: flex; flex-direction: column; font-size: 12px; opacity: .85; } .awh .link { color: inherit; }
+@media (max-width: 760px) { .awh-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

@@ -24,7 +24,7 @@ import { money, usd, showDollars, setShowDollars } from './money';
 import { Linkify, PL, TL, nav } from './nav';
 import { TeamHistory, TeamRecords, LeagueRecords, Retirements, SeasonArchive, GmHistory, TeamH2H } from './history';
 import { StandingsHistory, TeamStatsExplorer, FaMoves } from './leaguehist';
-import { Logo, TLogo, PFace } from './art';
+import { Logo, TLogo, PFace, colorsOf } from './art';
 import { RoleBadge } from './roles';
 import { SeasonPreview } from './seasonpreview';
 import { StepBar, RecapStep, RetireStep, DevStep, PreviewStep, HallOfFameView, stepPeek, stepsOf } from './offsteps';
@@ -1738,33 +1738,33 @@ function Drafts({ lg, openPlayer, openTeam, onChange }: any) {
 
 // ---------------------------------------------------------------- history
 function AwardsExplorer({ lg, openPlayer }: any) {
-  const withAw = lg.history.filter((h: any) => h.awards);
-  const [y, setY] = useState(withAw.length ? withAw[withAw.length - 1].season : null);
-  if (!withAw.length) return null;
+  const withAw = lg.history.filter((h: any) => h.awards).map((h: any) => ({ season: h.season, a: h.awards, champ: h.champion }));
+  if (lg.seasonAwards && !withAw.some((x: any) => x.season === lg.season)) withAw.push({ season: lg.season, a: lg.seasonAwards, live: true });
+  const [y, setY] = useState<number | null>(null);
+  if (!withAw.length) return <div className="panel"><h2>Awards</h2><p className="note">The first awards are handed out at the end of the first regular season.</p></div>;
   const h = withAw.find((x: any) => x.season === y) ?? withAw[withAw.length - 1];
-  const a = h.awards;
-  const P = (pid: string) => <button className="link" onClick={() => openPlayer(pid)}>{lg.players[pid]?.name ?? pid}</button>;
-  const names: [string, string][] = [['mvp', 'MVP'], ['dpoy', 'Defensive Player of the Year'], ['roy', 'Rookie of the Year'], ['smoy', 'Sixth Man of the Year'], ['mip', 'Most Improved Player']];
+  const a = h.a;
+  const names: [string, string, string][] = [['mvp', 'MVP', '🏆'], ['fmvp', 'Finals MVP', '🏅'], ['dpoy', 'Defensive Player of the Year', '🛡️'], ['roy', 'Rookie of the Year', '🌟'], ['smoy', 'Sixth Man of the Year', '⚡'], ['mip', 'Most Improved Player', '📈']];
+  const tidIn = (pid: string) => lg.players[pid]?.career.find((c: any) => c.s === h.season && !c.po)?.tid ?? lg.players[pid]?.tid;
+  // all-time counts of the big ones
+  const cnt: Record<string, Record<string, number>> = { mvp: {}, dpoy: {}, fmvp: {} };
+  for (const x of withAw) for (const k of Object.keys(cnt)) { const pid = x.a?.[k]; if (pid) cnt[k][pid] = (cnt[k][pid] ?? 0) + 1; }
+  const most = (k: string) => Object.entries(cnt[k]).filter(([, n]) => n >= 2).sort((p, q) => q[1] - p[1]).slice(0, 3);
   return (
     <div className="panel">
-      <div className="team-head">
-        <h2>Awards</h2>
-        <select aria-label="Season" value={h.season} onChange={e => setY(+e.target.value)}>
-          {withAw.slice().reverse().map((x: any) => <option key={x.season} value={x.season}>{seasonLabel(x.season)}</option>)}
-        </select>
+      <div className="team-head"><h2>Awards</h2></div>
+      <div className="aw-seasons">{withAw.slice().reverse().map((x: any) => <button key={x.season} className={x.season === h.season ? 'on' : ''} onClick={() => setY(x.season)}>{seasonLabel(x.season)}{x.live ? ' ·now' : ''}</button>)}</div>
+      <div className="awh-grid">
+        {names.map(([k, n, ic]) => { const pid = a[k]; const p = pid && lg.players[pid]; const tid = pid && tidIn(pid); const [c1, c2] = tid && lg.teams[tid] ? colorsOf(tid, lg.teams[tid].abbr) : ['#3a4a5e', '#7a8aa0'];
+          return <div key={k} className={`awh ${p ? '' : 'none'}`} style={{ '--c1': c1, '--c2': c2 } as any}>
+            <span className="awh-k">{ic} {n}</span>
+            {p ? <button className="awh-p" onClick={() => openPlayer(pid)}><PFace lg={lg} p={p} size={64} /><b>{p.name}</b><span className="small-t">{tid && lg.teams[tid] ? lg.teams[tid].name : ''}</span></button>
+              : <span className="dim small-t">{k === 'fmvp' ? (h.live ? 'after the Finals' : '–') : `Not awarded${k === 'mip' ? ' (nothing to compare with)' : ''}`}</span>}
+            {a.votes?.[k]?.length > 1 && <span className="awh-ru">{a.votes[k].slice(1, 3).map((x: any, i: number) => <span key={x.pid}>{i + 2}. <PL pid={x.pid} /></span>)}</span>}
+          </div>; })}
       </div>
-      <div className="award-grid">
-        {names.map(([k, n]) => (
-          <div key={k} className="award-box">
-            <h3>{n}</h3>
-            {a[k] ? <p className="winner">{P(a[k])} <span className="dim">{lg.teams[lg.players[a[k]]?.career.find((c: any) => c.s === h.season && !c.po)?.tid]?.abbr ?? ''}</span></p> : <p className="dim">Not awarded{k === 'mip' ? ' (nothing to compare with)' : ''}</p>}
-            {a.votes?.[k]?.length > 1 && <ol className="votes" start={2}>{a.votes[k].slice(1, 5).map((x: any) => <li key={x.pid}>{P(x.pid)}</li>)}</ol>}
-          </div>
-        ))}
-        <div className="award-box"><h3>Finals MVP</h3><p className="winner">{a.fmvp ? P(a.fmvp) : '–'}</p></div>
-      </div>
+      {(most('mvp').length || most('dpoy').length || most('fmvp').length) ? <p className="note">Most in this league: {(['mvp', 'fmvp', 'dpoy'] as const).map(k => most(k).length ? <span key={k}> <b>{k.toUpperCase()}</b> {most(k).map(([pid, n], i) => <span key={pid}>{i ? ', ' : ''}<PL pid={pid} /> ×{n}</span>)} ·</span> : null)}</p> : null}
       <AwardTeams lg={lg} a={a} openPlayer={openPlayer} />
-      <p className="note">Below the winner – the other candidates from the voting model (stats, games played, team results; for DPOY – defensive rating, steals and blocks).</p>
     </div>
   );
 }
@@ -1773,9 +1773,10 @@ function HistoryView({ lg, openPlayer, openTeam, onSaved }: any) {
   const [tab, setTab] = useNavState<'main' | 'stand' | 'tstats' | 'fa' | 'hof' | 'gms' | 'edits'>('history.tab', 'main');
   const tabs = (
     <div className="seg hist-tabs" role="group" aria-label="History section">
-      {([['main', 'Champions & records'], ['stand', 'Standings'], ['tstats', 'Team stats'], ['fa', 'Free agency'], ['asg', 'All-Star'], ['hof', 'Hall of Fame'], ['gms', 'GMs'], ['edits', 'Edit log'], ['news', 'League news']] as const).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+      {([['main', 'Champions & records'], ['stand', 'Standings'], ['tstats', 'Team stats'], ['fa', 'Free agency'], ['asg', 'All-Star'], ['hof', 'Hall of Fame'], ['gms', 'GMs'], ['awards', 'Awards'], ['edits', 'Edit log'], ['news', 'League news']] as const).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
     </div>
   );
+  if (tab === 'awards') return <div className="col">{tabs}<AwardsExplorer lg={lg} openPlayer={openPlayer} /></div>;
   if (tab === 'news') return <div className="col">{tabs}<div className="panel"><h2>League news</h2><News lg={lg} /></div></div>;
   if (tab === 'gms') return <div className="col">{tabs}<GmHistory lg={lg} openTeam={openTeam} /></div>;
   if (tab === 'asg') return <div className="col">{tabs}<AllStarHistory lg={lg} /></div>;
@@ -1799,7 +1800,6 @@ function HistoryMain({ lg, openPlayer, tabs }: any) {
     <LeagueRecords lg={lg} openPlayer={openPlayer} />
     <Retirements lg={lg} openPlayer={openPlayer} />
     <SeasonArchive lg={lg} openPlayer={openPlayer} />
-    <AwardsExplorer lg={lg} openPlayer={openPlayer} />
     <div className="panel">
       <h2>Seasons</h2>
       <p className="note">Most titles: {Object.entries(titles).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([t, n], i) => <span key={t}>{i ? ', ' : ''}<TL tid={t} abbr /> {n}</span>)}.{topMvp.length ? <> Most MVPs: {topMvp.map(([pid, n], i) => <span key={pid}>{i ? ', ' : ''}{P(pid)} {n}</span>)}.</> : null}</p>
