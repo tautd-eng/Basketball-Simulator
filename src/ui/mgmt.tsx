@@ -16,6 +16,7 @@ import { ageIn } from '../players';
 import { rotationPreview, fitNorms } from '../league/league';
 import { extendable } from '../league/extensions';
 import { ExtensionBox } from './player';
+import { extensionNeed, preferredYears } from '../league/prefs';
 import { TeamSalary } from './salaries';
 import { RoleCell } from './roles';
 import { readSheet } from './xlsx';
@@ -229,19 +230,34 @@ function Extensions({ lg, openPlayer, onChange }: any) {
   const ext = ps.filter((p: any) => extendable(lg, p)).sort((a: any, b: any) => ovrOf(b.z, b.id) - ovrOf(a.z, a.id));
   const done = ps.filter((p: any) => p.ext);
   const [, setT] = useState(0);
+  const [open, setOpen] = useState<string | null>(null);
   const ch = () => { setT(x => x + 1); onChange(); };
+  const pc = (x: number) => `${(x * 100).toFixed(1)}%`;
+  const sel = open && ext.find((p: any) => p.id === open);
   return (
     <div className="col">
       <div className="panel">
-        <h2>Extensions</h2>
-        <p className="note">Until the trade deadline you can extend players whose contracts end this season. His price starts from his market value (what he would ask in free agency). Wanting to stay brings it down a little (a hometown discount is at most ~10%); not wanting to stay pushes it up – up to twice his market value, and past the max he simply leaves. Veterans give a little for a longer deal; a long deal for a young player is priced on his expected growth over the deal (his path toward his projected peak, averaged) – you pay for some of the upside and carry the risk that he never gets there. At his number he signs; a few percent below it is a gamble – and only a player who wants to stay takes less.</p>
+        <div className="team-head"><h2>Extensions</h2>{lg.phase === 'regular' && <span className="dim">{ext.length} player{ext.length === 1 ? '' : 's'} with a contract ending this season</span>}</div>
         {lg.phase !== 'regular' && <p className="hint">Extensions open in the regular season and close at the trade deadline.</p>}
+        {ext.length > 0 && <div className="ext-grid">{ext.map((p: any) => { let n: any = null; try { n = extensionNeed(lg, p, lg.userTid, preferredYears(p, lg.season + 1)); } catch { /* */ }
+          const stay = n?.interest ?? 50;
+          return <button key={p.id} className={`ext-card ${open === p.id ? 'on' : ''}`} onClick={() => setOpen(open === p.id ? null : p.id)}>
+            <span className="th-ovr ext-ovr">{ovrOf(p.z, p.id)}</span>
+            <PFace lg={lg} p={p} size={56} />
+            <b className="ext-n">{p.name}</b>
+            <span className="small-t dim">{posLabel(p)} · {ageIn(p, lg.season)} yrs · now {pc(p.contract.sal)}</span>
+            <span className="ext-ask">{n ? (n.out ? <span className="neg">wants out</span> : <>asks <b>{pc(n.need)}</b></>) : '–'}</span>
+            <span className="ext-meter" title={`Wants to stay: ${stay}/100`}><i style={{ width: `${stay}%`, background: stay >= 60 ? 'var(--pos, #3fb565)' : stay >= 40 ? '#e0b84f' : 'var(--neg, #e05a5a)' }} /></span>
+            <span className="small-t dim">{stay >= 60 ? 'wants to stay' : stay >= 40 ? 'open to it' : 'not keen'}</span>
+            <span className="ext-go">{open === p.id ? 'Close ▴' : 'Negotiate ▾'}</span>
+          </button>; })}</div>}
+        {sel && <div className="ext-talk"><ExtensionBox key={sel.id} lg={lg} p={sel} onChange={ch} compact openPlayer={openPlayer} /></div>}
+        {lg.phase === 'regular' && !ext.length && <p className="note">Nobody on your roster has a contract ending this season (or everyone is already extended).</p>}
         {done.length > 0 && <p className="note">Already extended: {done.map((p: any, i: number) => <span key={p.id}>{i ? ', ' : ''}<button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button> ({(p.ext.sal * 100).toFixed(1)}% through {p.ext.exp})</span>)}.</p>}
+        <details className="more"><summary>How extensions work</summary><p className="note">Until the trade deadline you can extend players whose contracts end this season. His price starts from his market value (what he would ask in free agency). Wanting to stay brings it down a little (a hometown discount is at most ~10%); not wanting to stay pushes it up – up to twice his market value, and past the max he simply leaves. Veterans give a little for a longer deal; a long deal for a young player is priced on his expected growth over the deal (his path toward his projected peak, averaged) – you pay for some of the upside and carry the risk that he never gets there. At his number he signs; a few percent below it is a gamble – and only a player who wants to stay takes less.</p></details>
       </div>
       {/* the money picture: this season and what is already committed after it (signed extensions included) – the players up for an extension are marked */}
       <TeamSalary lg={lg} tid={lg.userTid} openPlayer={openPlayer} openTeam={() => {}} title={<>Your payroll <span className="dim">· this season and what is committed after it</span></>} focus={ext.map((p: any) => p.id)} />
-      {ext.map((p: any) => <div key={p.id} className="panel"><ExtensionBox lg={lg} p={p} onChange={ch} compact openPlayer={openPlayer} /></div>)}
-      {lg.phase === 'regular' && !ext.length && <div className="panel"><p className="note">Nobody on your roster has a contract ending this season (or everyone is already extended).</p></div>}
     </div>
   );
 }
