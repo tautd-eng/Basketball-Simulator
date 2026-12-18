@@ -185,10 +185,11 @@ export function SeriesGames({ lg, s, openGame }: any) {
 }
 
 /** A series in a dialog: preview, odds and every game so far. */
-export function SeriesDialog({ lg, s, close, openGame }: any) {
+export function SeriesDialog({ lg, s, close, openGame, actions }: any) {
   return (
     <div className="overlay center" onClick={close}>
       <div className="dialog pv-dialog" role="dialog" aria-label="Series" onClick={e => e.stopPropagation()}>
+        {actions}
         <SeriesPreview lg={lg} s={s} openGame={openGame ? (id: number) => { close(); openGame(id); } : undefined} />
         <div className="dialog-actions"><button className="ghost" onClick={close}>Close</button></div>
       </div>

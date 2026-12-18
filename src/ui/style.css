@@ -1935,3 +1935,10 @@ main select option { background: var(--surface); color: var(--ink); }
 .bk-playin .bk-h { margin: 0 4px 0 0; }
 .bk-pi { display: inline-flex; gap: 6px; align-items: center; padding: 4px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--sunk); font-size: 13px; }
 .bk-pi span { display: inline-flex; align-items: center; gap: 4px; } .bk-pi .w { font-weight: 800; } .bk-pi .l { opacity: .5; }
+.po-hub { margin-bottom: 12px; }
+.po-hub > .panel { border: 1px solid rgba(224,184,79,.45); background: linear-gradient(180deg, rgba(224,184,79,.08), transparent 160px), var(--surface); }
+.po-tip { margin: 0 0 6px; font-size: 13px; opacity: .75; }
+.sa-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; margin-bottom: 10px; border-radius: 12px; background: var(--sunk); border: 1px solid var(--accent); }
+.sa-bar.done { border-color: #e0b84f; }
+.sa-k { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
+.sa-btns { display: flex; gap: 6px; flex-wrap: wrap; }
