@@ -14,6 +14,8 @@ import { MyBoard, BoardToggle, boardOf } from './myboard';
 import { run } from '../league/commands';
 import { waveUnseen } from '../api';
 import { RoleCell, roleSortKey, projectedZ } from './roles';
+import { projCol } from './projection';
+import { DraftGrades, PickTag, consOf } from './draftgrade';
 import { money, usd, showDollars, dollarsOf } from './money';
 import { useMemo, useState } from 'react';
 import { shownOvr as ovrOf, shownFromRaw, shownFromBpm, RATING_LABELS, ratingOf, seasonInfo, attrOf, perD, K } from '../data';
@@ -146,6 +148,7 @@ export function DraftRoom({ lg, onChange, onTick = () => {}, openPlayer, openTea
     { key: 'cons', label: 'Rank', title: 'Consensus rank of the scouts (his overall stays hidden until he is picked)', asc: true, get: (p: any) => p.draft?.realPick ?? 99 },
     potCol((p: any) => p, d.year + 1),
     ...scoutCols((p: any) => p, d.year + 1),
+    projCol((p: any) => p, d.year + 1),
     ...(lg.userTid ? [{ key: 'my', label: 'My board', title: 'Your own board – + adds him, the number is his place on it', asc: true, get: (p: any) => { const i = boardOf(lg, d.year).indexOf(p.id); return i < 0 ? 999 : i; }, fmt: (_: any, p: any) => <BoardToggle lg={lg} year={d.year} pid={p.id} onChange={() => act(() => {})} /> }] : []),
     ...attrCols((p: any) => p, d.year + 1, proj),
     { key: 'act', label: '', get: () => 0, fmt: (_: any, p: any) => myTurn ? <button className={`small ${p.id === suggestion ? 'primary' : ''}`} onClick={() => act(() => run(lg, { t: 'draftPick', pid: p.id }))}>Pick</button> : null },
@@ -247,7 +250,8 @@ export function DraftSummary({ lg, d, openPlayer, openTeam, onNext }: any) {
   const cols = [
     { key: 'pick', label: 'No.', asc: true, get: (r: any) => r.pick },
     { key: 'team', label: 'Team', left: true, get: (r: any) => lg.teams[r.tid].abbr, fmt: (v: any, r: any) => <><button className="link" onClick={() => openTeam(r.tid)}>{v}</button>{r.via ? <span className="dim"> (via {lg.teams[r.via].abbr})</span> : null}</> },
-    { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <button className="link" onClick={() => openPlayer(r.pid)}>{v}</button> },
+    { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <><button className="link" onClick={() => openPlayer(r.pid)}>{v}</button><PickTag x={r} /></> },
+    { key: 'cons', label: 'Cons.', title: 'Where the scouts\' consensus had him', asc: true, get: (r: any) => consOf(r), fmt: (v: any) => <span className="dim">{v > 60 ? '–' : v}</span> },
     { key: 'pos', label: 'Pos', get: (r: any) => natural(r.p), fmt: (_: any, r: any) => <span className="dim">{posLabel(r.p)}</span> },
     { key: 'age', label: 'Age', asc: true, get: (r: any) => ageIn(r.p, S) },
     { key: 'ovr', label: 'OVR', get: (r: any) => ovrOf(r.p.z, r.p.id), fmt: (v: any) => <Ovr v={v} /> },
@@ -272,6 +276,7 @@ export function DraftSummary({ lg, d, openPlayer, openTeam, onNext }: any) {
           {lg.userTid && <div><span className="dim">Your rookies</span> {mine.length ? mine.map((r: any, i: number) => <span key={r.pid}>{i ? ', ' : ''}<button className="link" onClick={() => openPlayer(r.pid)}>{r.p.name}</button> <span className="dim">(No. {r.pick})</span></span>) : 'you had no picks this year'}</div>}
         </div>
       </div>
+      <DraftGrades lg={lg} picks={rows} userTid={lg.userTid} />
       <div className="panel">
         <SortTable cols={cols} rows={rows} initial="pick" initialAsc rowClass={(r: any) => (r.tid === lg.userTid ? 'mine' : '')} />
       </div>

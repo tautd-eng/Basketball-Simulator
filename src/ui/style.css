@@ -1604,3 +1604,14 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .skills.lab .nm { font-weight: 600; }
 .skill .ic { font-size: 12px; }
 .p-skills { margin: 4px 0; } .p-skills .skills { margin-left: 0; }
+.proj-box { margin: 8px 0; padding: 10px 12px; border-radius: 10px; border: 1px dashed rgba(127,127,127,.35); }
+.proj-box h3 { margin: 0 0 6px; font-size: 14px; }
+.proj-box p { margin: 4px 0; }
+.proj-cell { display: inline-flex; gap: 2px; align-items: center; white-space: nowrap; }
+.dg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
+.dg { display: flex; gap: 10px; align-items: flex-start; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(127,127,127,.18); min-width: 0; }
+.dg.mine { border-color: var(--accent, #e0b84f); }
+.dg > span { min-width: 0; }
+.dg-g { font-size: 20px; min-width: 32px; text-align: center; }
+.dg-g.pos { color: var(--pos, #3fb565); } .dg-g.neg { color: var(--neg, #e05a5a); }
+.pos-chip { background: rgba(63,181,101,.18); border-color: rgba(63,181,101,.5); }

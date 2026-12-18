@@ -49,6 +49,8 @@ import { coachOf, coachStars } from '../league/coach';
 import { StaffStep, StaffView, CL, CoachHost } from './staff';
 import { TeamHero, TeamHome } from './teamhome';
 import { Skills } from './skills';
+import { projCol } from './projection';
+import { redraft } from './draftgrade';
 import { AllStarHistory } from './allstar';
 import { gameStakes } from '../league/stakes';
 import { NewsToasts, NewsBell, NewsPanel, POP_LEVELS, newsPopLevel, setNewsPopLevel, useNewsEvent } from './newsfeed';
@@ -1645,6 +1647,7 @@ function UpcomingClass({ lg, openPlayer, onChange }: any) {
     { key: 'age', label: 'Age', get: (r: any) => Math.floor(c.year + 1 - r.p.born) },
     potCol((r: any) => r.p, c.year + 1),
     ...scoutCols((r: any) => r.p, c.year + 1),
+    projCol((r: any) => r.p, c.year + 1),
     ...attrCols((r: any) => r.p, c.year + 1, proj),
   ];
   return (
@@ -1676,8 +1679,15 @@ function Drafts({ lg, openPlayer, openTeam, onChange }: any) {
       awards: p.awards.filter((a: string) => !/(Champion|čempionas)/.test(a)).length, titles: p.awards.filter((a: string) => /(Champion|čempionas)/.test(a)).length,
     };
   });
+  const yrs = lg.season - s.season - (lg.phase === 'regular' || lg.phase === 'playoffs' ? 1 : 0);   // seasons played since (complete)
+  const re = yrs >= 3 ? redraft(lg, s.draft) : null;
+  if (re) for (const r of rows) { r.re = re.get(r.d.pid); r.dd = r.d.pick - r.re; }
+  const allRe = re ? s.draft.map((d: any) => ({ d, p: lg.players[d.pid], re: re.get(d.pid) })).filter((x: any) => x.p) : [];
+  const bigSteal = allRe.filter((x: any) => x.re <= 10).sort((a: any, b: any) => (b.d.pick - b.re) - (a.d.pick - a.re))[0];
+  const bigBust = allRe.filter((x: any) => x.d.pick <= 10).sort((a: any, b: any) => (b.re - b.d.pick) - (a.re - a.d.pick))[0];
   const cols = [
     { key: 'pick', label: 'No.', asc: true, get: (r: any) => r.d.pick },
+    ...(re ? [{ key: 're', label: 'Redraft', title: 'Where he would go if the class were drafted again today – by what his career turned out to be (minutes and quality, season by season)', asc: true, get: (r: any) => r.re, fmt: (v: any, r: any) => <b>{v}<span className={`small-t ${r.dd > 0 ? 'pos' : r.dd < 0 ? 'neg' : 'dim'}`}> {r.dd > 0 ? '▲' + r.dd : r.dd < 0 ? '▼' + -r.dd : '='}</span></b> }] : []),
     { key: 'name', label: 'Player', left: true, asc: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <><button className="link" onClick={() => openPlayer(r.p.id)}>{v}</button>{r.p.retired ? <span className="chip tiny">retired</span> : null}</> },
     { key: 'team', label: 'Drafted by', left: true, asc: true, get: (r: any) => lg.teams[r.d.tid]?.abbr, fmt: (v: any, r: any) => <><button className="link" onClick={() => openTeam(r.d.tid)}>{v}</button>{r.d.via && <span className="dim"> (via {lg.teams[r.d.via]?.abbr})</span>}</> },
     { key: 'now', label: 'Now', left: true, asc: true, get: (r: any) => (r.p.retired ? 'retired' : r.p.tid ? lg.teams[r.p.tid].abbr : 'FA') },
@@ -1702,6 +1712,8 @@ function Drafts({ lg, openPlayer, openTeam, onChange }: any) {
         <PosFilter value={pos} onChange={setPos} />
         <span className="dim">How each pick's career is going in this league. Click a column to sort – e.g. by peak OVR to see who was the steal of the draft.</span>
       </div>
+      {re ? <p className="note"><b>Redraft</b> ({yrs} seasons on): {bigSteal ? <>biggest steal <button className="link" onClick={() => openPlayer(bigSteal.p.id)}>{bigSteal.p.name}</button> (No. {bigSteal.d.pick} → {bigSteal.re})</> : null}{bigBust ? <>{bigSteal ? ' · ' : ''}biggest miss <button className="link" onClick={() => openPlayer(bigBust.p.id)}>{bigBust.p.name}</button> (No. {bigBust.d.pick} → {bigBust.re})</> : null}. Sort by Redraft to see the class re-ordered.</p>
+        : <p className="note">The redraft (the class re-ordered by how the careers turned out) appears after three seasons.</p>}
       <SortTable cols={cols} rows={rows} initial="pick" initialAsc={true} rowClass={(r: any) => (r.d.tid === lg.userTid ? 'mine' : '')} />
     </div>
     </>

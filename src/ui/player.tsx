@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Player card: ratings, progression year by year, and sortable career statistics.
 import { Skills } from './skills';
+import { ProjectionBox } from './projection';
 import { injTime, dayLabel } from '../league/calendar';
 import { personaTags, moodLabel } from '../league/morale';
 import { playerTacImpact } from '../league/tacfit';
@@ -358,6 +359,7 @@ export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades, op
         {editFace && <FaceEditor p={p} season={lg.season} onChange={() => bump(x => x + 1)} />}
         {!p.prospect && <RoleCard p={p} />}
         {p.prospect && <p className="prof-line"><span className="dim">Scouts' read: </span><ProfileTags p={p} S={(p.draft?.year ?? lg.season) + 1} /></p>}
+        {(p.prospect || (!p.retired && ageIn(p, lg.season) <= 23)) && <ProjectionBox p={p} S={p.prospect ? (p.draft?.year ?? lg.season) + 1 : lg.season} />}
         {p.awards.length > 0 && <AwardChips p={p} />}
         <h3>Current skills</h3>
         <div className="ratings grouped">

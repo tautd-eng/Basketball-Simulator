@@ -5,7 +5,7 @@ import { K, attrZ, perD, rimD } from '../data';
 import { athOf } from '../athletic';
 
 export interface Skill { k: string; icon: string; name: string; why: string; v: number; gold: boolean }
-const DEF: { k: string; icon: string; name: string; why: string; z: (p: any, s: number) => number; min?: (p: any) => boolean }[] = [
+export const DEF: { k: string; icon: string; name: string; why: string; z: (p: any, s: number) => number; min?: (p: any) => boolean }[] = [
   { k: 'sniper', icon: '🎯', name: 'Sniper', why: 'Knocks down threes – and takes them', z: p => attrZ(p.z, K.tp), min: p => p.z[K.tpr] > -0.3 },
   { k: 'lock', icon: '🔒', name: 'Lockdown defender', why: 'Shuts down the man in front of him', z: p => perD(p.z, p.ht), min: p => p.ht <= 81 },
   { k: 'rim', icon: '🛡️', name: 'Rim protector', why: 'Blocks and alters shots at the rim', z: p => rimD(p.z, p.ht), min: p => p.ht >= 79 },
