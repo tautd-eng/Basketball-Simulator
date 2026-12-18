@@ -4,8 +4,8 @@
 import { useState } from 'react';
 import { TL, nav } from './nav';
 import { guardMove } from './guard';
-import { offRetire } from '../league/offseason';
-import { coachOf, coachById, coachTeam, coachStars, StaffWin } from '../league/coach';
+import { offRetire, offStaffClose } from '../league/offseason';
+import { coachOf, coachById, coachTeam, coachStars, staffOpen, StaffWin } from '../league/coach';
 import { isHuman } from '../league/humans';
 
 const toTop = () => { try { window.scrollTo({ top: 0 }); } catch { /* */ } };
@@ -63,7 +63,7 @@ export function StaffView({ lg }: any) {
   const pool = w && !old && !w.done ? w.pool.map(id => coachById(lg, id)).filter(Boolean) : [];
   return (
     <div className="col">
-      {w && w.y === lg.season && !old && <div className="panel">
+      {w && w.y === lg.season && !old && !w.done && <div className="panel">
         <h3>Coaching changes</h3>
         {!w.fired.length ? <p className="note">No team let its head coach go this summer.</p>
           : <ul className="plain">{w.fired.map(f => { const h = w.hired.find(x => x.tid === f.tid); const hc = h && coachById(lg, h.id); return <li key={f.tid}><TL tid={f.tid} /> fired <CL id={f.id} />{hc ? <> → hired <CL id={hc.id} /> <Stars q={hc.q} /></> : <span className="dim"> – looking for a coach</span>}</li>; })}</ul>}
@@ -80,16 +80,44 @@ export function StaffView({ lg }: any) {
   );
 }
 
+/** After the window: what happened – every coaching change, who the new men are, who is still out of work. */
+export function StaffSummary({ lg }: any) {
+  const w = lg.staff as StaffWin | undefined;
+  if (!w || !w.done || w.y !== lg.season || (w.pool.length && typeof (w.pool as any)[0] === 'object')) return null;
+  const rec = (c: any, tid?: string) => { const rows = c.cv.filter((r: any) => !tid || r.tid === tid); const W = rows.reduce((a: number, r: any) => a + r.w, 0), L = rows.reduce((a: number, r: any) => a + r.l, 0); return { W, L, n: rows.length }; };
+  const still = w.fired.filter(f => !coachTeam(lg, f.id)).map(f => coachById(lg, f.id)).filter(Boolean);
+  const moves = w.fired.map(f => ({ f, old: coachById(lg, f.id), h: w.hired.find(x => x.tid === f.tid) })).map(x => ({ ...x, nw: x.h ? coachById(lg, x.h.id) : null }));
+  const better = moves.filter(m => m.nw && m.old && m.nw.q > m.old.q + 0.05).length, worse = moves.filter(m => m.nw && m.old && m.nw.q < m.old.q - 0.05).length;
+  return (
+    <div className="panel accent">
+      <h3>Staff window – what happened</h3>
+      {!moves.length ? <p className="note">A quiet summer: every team kept its head coach.</p> : <>
+        <p className="lead">{moves.length} team{moves.length > 1 ? 's' : ''} changed coach{better || worse ? <> · <b className="pos">{better} upgraded</b>{worse ? <>, <b className="neg">{worse} took a step back</b></> : null}</> : null}.</p>
+        <div className="ss-grid">{moves.map(({ f, old, nw }) => { const r0 = old ? rec(old, f.tid) : null; const prev = nw ? nw.cv.filter((r: any) => r.tid !== f.tid) : []; const pr = nw ? rec(nw) : null;
+          return <div key={f.tid} className="ss-card">
+            <div className="ss-team"><TL tid={f.tid} /></div>
+            <div className="ss-row"><span className="ss-k neg">Out</span>{old ? <><CL id={old.id} /> <Stars q={old.q} /> <span className="dim small-t">{r0 && r0.n ? `${r0.W}–${r0.L} in ${r0.n} season${r0.n > 1 ? 's' : ''}` : ''}</span></> : '–'}</div>
+            <div className="ss-row"><span className="ss-k pos">In</span>{nw ? <><CL id={nw.id} /> <Stars q={nw.q} /> <span className="dim small-t">{prev.length ? `head coach before: ${pr!.W}–${pr!.L}` : nw.bg}</span></> : <span className="dim">still looking</span>}</div>
+          </div>; })}</div>
+      </>}
+      {still.length > 0 && <p className="note">Out of work: {still.map((c: any, i: number) => <span key={c.id}>{i ? ', ' : ''}<CL id={c.id} /></span>)}.</p>}
+    </div>
+  );
+}
+
 export function StaffStep({ lg, onChange }: any) {
   return (
     <div className="col">
       <div className="panel accent step-head">
         <div className="team-head">
           <h2>Coaching staff · summer {lg.season}</h2>
-          <button className="primary host-only" onClick={() => guardMove(lg, () => { offRetire(lg); onChange(); toTop(); })}>Continue to retirements →</button>
+          {staffOpen(lg)
+            ? <button className="primary host-only" onClick={() => guardMove(lg, () => { offStaffClose(lg); onChange(); toTop(); })}>Fill the open jobs →</button>
+            : <button className="primary host-only" onClick={() => guardMove(lg, () => { offRetire(lg); onChange(); toTop(); })}>Continue to retirements →</button>}
         </div>
         <p className="note">The staff window: teams that let their head coach go hire a new one. A coach only matters in how he reads his roster when he picks the tactics – a good one finds what suits his players, a poor one sometimes picks the wrong emphasis. You are your team's coach. Click a coach for his CV.</p>
       </div>
+      <StaffSummary lg={lg} />
       <StaffView lg={lg} />
     </div>
   );

@@ -45,8 +45,8 @@ import { loadHistory, H, RATING_LABELS, shownOvr as ovrOf, shownFromRaw, shownFr
 import { setEraCal } from '../engine/game';
 import { teamChem } from '../league/chemistry';
 import { lockerRoom, moodLabel } from '../league/morale';
-import { coachOf, coachStars } from '../league/coach';
-import { StaffStep, StaffView, CL, CoachHost } from './staff';
+import { coachOf, coachStars, staffOpen } from '../league/coach';
+import { StaffStep, StaffView, StaffSummary, CL, CoachHost } from './staff';
 import { TeamHero, TeamHome } from './teamhome';
 import { Skills } from './skills';
 import { projCol } from './projection';
@@ -609,7 +609,7 @@ function Controls({ lg, busy, run, stop, saved }: any) {
         {b('seasonEnd', 'To season end')}
       </>}
       {lg.phase === 'draft' && offStep(lg) === 'recap' && b('day', 'Start the offseason', true)}
-      {lg.phase === 'draft' && offStep(lg) === 'staff' && b('day', 'To retirements', true)}
+      {lg.phase === 'draft' && offStep(lg) === 'staff' && b('day', staffOpen(lg) ? 'Fill the open jobs' : 'To retirements', true)}
       {lg.phase === 'draft' && offStep(lg) === 'retire' && b('day', 'To player development', true)}
       {lg.phase === 'draft' && offStep(lg) === 'dev' && b('day', 'To draft day', true)}
       {lg.phase === 'draft' && offStep(lg) === 'draft' && (lg.draftDay?.year !== lg.season ? b('day', 'Start draft day', true)
@@ -1060,7 +1060,7 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
     const body = peek === 'recap' ? <div className="grid-2">
         <section className="col">{last && <SeasonCard lg={lg} s={last} openPlayer={openPlayer} />}<Standings lg={lg} openTeam={openTeam} /></section>
         <section className="col">{lg.series.length ? <Bracket lg={lg} openTeam={openTeam} openGame={openGame} /> : null}</section></div>
-      : peek === 'staff' ? <StaffView lg={lg} />
+      : peek === 'staff' ? <><StaffSummary lg={lg} /><StaffView lg={lg} /></>
       : peek === 'retire' ? <Retirements lg={lg} openPlayer={openPlayer} />
       : peek === 'dev' ? <Progression lg={lg} openPlayer={openPlayer} openTeam={openTeam} />
       : peek === 'lottery' && dd?.lotto?.result ? <LotteryReveal lg={lg} done close={() => setPeek(null)} />

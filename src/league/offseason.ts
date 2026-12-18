@@ -1478,6 +1478,12 @@ export function offStaff(lg: League) {
   const o = offState(lg);
   if (o.step === 'recap') { const rng = rngOf(lg); ensureStaff(lg, rng); o.step = 'staff'; save(lg, rng); }
 }
+/** The staff window closes: the open jobs are filled (the summary screen shows who went where). */
+export function offStaffClose(lg: League) {
+  const rng = rngOf(lg);
+  for (const t of closeStaff(lg, rng)) lg.news.push({ s: lg.season, t });
+  save(lg, rng);
+}
 export function offRetire(lg: League) {
   const o = offState(lg);
   if (o.retDone) return;

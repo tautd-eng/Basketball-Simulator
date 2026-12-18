@@ -1,5 +1,6 @@
 // Thin control layer between the UI and the league: advancing time in chunks
 // (so the page stays responsive) and saving to the browser.
+import { staffOpen } from './league/coach';
 import { cleanRosters, removeStrayCopies } from './roster';
 import { athOf, staOf } from './athletic';
 import { League } from './types';
@@ -8,7 +9,7 @@ import { expireAiOffers } from './league/proposals';
 import { H } from './data';
 import { simDay, awaitingPlayoffs, currentRound, checkRosters, seasonGames } from './league/league';
 import { migrateChem } from './league/chemistry';
-import { initDraft, draftAdvance, enterFreeAgency, faStage, startSeason, offStep, offStaff, offRetire, offDevelop, rosterProblems, softCapLeague } from './league/offseason';
+import { initDraft, draftAdvance, enterFreeAgency, faStage, startSeason, offStep, offStaff, offStaffClose, offRetire, offDevelop, rosterProblems, softCapLeague } from './league/offseason';
 import { fantasyAdvance } from './league/fantasy';
 import { registerClones } from './league/classes';
 import { registerNew2027 } from './rosters2027';
@@ -26,7 +27,7 @@ export function stepOnce(lg: League): boolean {
   if (lg.phase === 'draft') {
     const st = offStep(lg);
     if (st === 'recap') offStaff(lg);
-    else if (st === 'staff') offRetire(lg);
+    else if (st === 'staff') { if (staffOpen(lg)) offStaffClose(lg); else offRetire(lg); }
     else if (st === 'retire') offDevelop(lg);
     else if (!lg.draftDay || lg.draftDay.year !== lg.season) initDraft(lg);
     else if (!lg.draftDay.done) draftAdvance(lg, 'all');

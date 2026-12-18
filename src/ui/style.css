@@ -1643,3 +1643,8 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .sf-p.r .sf-sub { text-align: right; }
 .sf-m { justify-content: center; min-width: 92px; }
 @media (max-width: 520px) { .sf-top .skills { display: none; } .sf-grid { grid-auto-rows: 46px; } .sf-p { height: 46px; } .sf-m { min-width: 70px; } }
+.ss-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; margin-top: 8px; }
+.ss-card { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ss-team { font-weight: 700; }
+.ss-row { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; min-width: 0; }
+.ss-k { font-size: 11px; font-weight: 700; text-transform: uppercase; min-width: 26px; }
