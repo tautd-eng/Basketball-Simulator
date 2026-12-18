@@ -7,7 +7,7 @@ import { TL } from './nav';
 import { shownOvr as ovrOf } from '../data';
 import { ageIn } from '../players';
 import { simDay } from '../league/league';
-import { PFace } from './art';
+import { PFace, Logo, colorsOf } from './art';
 
 const AW = [
   { k: 'mip', t: 'Most Improved Player' },
@@ -34,34 +34,36 @@ function Line({ lg, p, k }: any) {
   );
 }
 
+const ICON: Record<string, string> = { mvp: '🏆', dpoy: '🛡️', roy: '🌟', smoy: '⚡', mip: '📈' };
 function AwardCard({ lg, a, k, t, rev, setRev, openPlayer }: any) {
   const c = (a.votes?.[k] ?? []).slice(0, 3);
   if (!c.length) return null;
   const n = rev ?? 0;
-  // places shown from the bottom: 3rd, then 2nd, then the winner
-  const order = [...c].map((x: any, i: number) => ({ ...x, place: i + 1 })).reverse();
   const done = n >= c.length;
+  const shown = (place: number) => n >= c.length - place + 1;   // places come out from the bottom
+  const w = lg.players[c[0].pid];
+  const [c1, c2] = w?.tid && lg.teams[w.tid] ? colorsOf(w.tid, lg.teams[w.tid].abbr) : ['#3a4a5e', '#7a8aa0'];
+  const stats = (p: any) => { const l = p.cur; const xs: [string, string][] = [['PTS', pg(l, 'pts').toFixed(1)], ['REB', pg(l, 'reb').toFixed(1)], ['AST', pg(l, 'ast').toFixed(1)]];
+    if (k === 'dpoy') xs.push(['STL', pg(l, 'stl').toFixed(1)], ['BLK', pg(l, 'blk').toFixed(1)]); else xs.push(['FG%', pct(l.fgm, l.fga)]);
+    return xs; };
+  const prev = (p: any) => p.career.find((x: any) => x.s === lg.season - 1 && !x.po);
   return (
-    <div className={`panel aw-card ${done ? 'done' : ''}`}>
-      <div className="aw-head">
-        <h3>{t}</h3>
-        {!done && <button className="small primary" onClick={() => setRev(n + 1)}>{n === c.length - 1 ? 'Reveal the winner' : n === 0 ? `Reveal No. ${c.length}` : `Reveal No. ${c.length - n}`}</button>}
+    <div className={`aw2 ${done ? 'done' : ''} ${k === 'mvp' ? 'big' : ''}`} style={done ? { '--c1': c1, '--c2': c2 } as any : undefined}>
+      <div className="aw2-head"><span className="aw2-ic">{ICON[k] ?? '🏆'}</span><h3>{t}</h3></div>
+      {done ? <button className="aw2-win" onClick={() => openPlayer(w.id)}>
+        <PFace lg={lg} p={w} size={k === 'mvp' ? 110 : 88} />
+        <span className="aw2-wt">
+          <b className="aw2-name">{w.name}</b>
+          <span className="small-t">{posLabel(w)} · age {ageIn(w, lg.season)} · {w.tid ? lg.teams[w.tid].name : 'free agent'}{w.tid ? ` (${lg.teams[w.tid].w}–${lg.teams[w.tid].l})` : ''}</span>
+          <span className="aw2-stats">{stats(w).map(([l, v]) => <span key={l}><b>{v}</b><i>{l}</i></span>)}</span>
+          {k === 'mip' && prev(w)?.gp ? <span className="small-t">last season {(prev(w).pts / prev(w).gp).toFixed(1)} pts</span> : k === 'smoy' ? <span className="small-t">{w.cur.gs} starts in {w.cur.gp} games</span> : null}
+        </span>
+        {w.tid && lg.teams[w.tid] && <span className="aw2-logo"><Logo t={lg.teams[w.tid]} size={90} /></span>}
+      </button> : <div className="aw2-mystery"><span className="aw2-q">?</span><button className="primary" onClick={() => setRev(n + 1)}>{n === c.length - 1 ? 'Reveal the winner' : `Reveal No. ${c.length - n}`}</button></div>}
+      <div className="aw2-runners">{c.slice(1).map((x: any, i: number) => { const place = i + 2, p = lg.players[x.pid]; return shown(place)
+        ? <button key={x.pid} className="aw2-ru pop-in" onClick={() => openPlayer(p.id)}><span className="aw2-pl">{place}</span><PFace lg={lg} p={p} size={30} /><span><b>{p.name}</b><br /><span className="small-t dim">{p.tid ? lg.teams[p.tid].abbr : 'FA'} · {stats(p).slice(0, 3).map(([l, v]) => `${v} ${l.toLowerCase()}`).join(' · ')}</span></span></button>
+        : <div key={place} className="aw2-ru hidden"><span className="aw2-pl">{place}</span><span className="dim">?</span></div>; })}
       </div>
-      <ol className="aw-list">
-        {order.map((x: any, i: number) => {
-          const p = lg.players[x.pid];
-          const on = i < n;
-          return (
-            <li key={x.pid} className={`aw-row ${on ? 'pop-in' : 'hidden'} ${x.place === 1 && on ? 'win' : ''}`}>
-              <span className="aw-place">{x.place === 1 ? '🏆' : x.place}</span>
-              {on ? <span className="aw-who">
-                <PFace lg={lg} p={p} />
-                <span><button className="link aw-name" onClick={() => openPlayer(p.id)}>{p.name}</button> <span className="dim">{posLabel(p)} · age {ageIn(p, lg.season)} · OVR {ovrOf(p.z, p.id)} · {p.tid ? <TL tid={p.tid} abbr /> : 'FA'}</span><br /><Line lg={lg} p={p} k={k} /></span>
-              </span> : <span className="dim aw-who">?</span>}
-            </li>
-          );
-        })}
-      </ol>
     </div>
   );
 }
@@ -70,15 +72,13 @@ function TeamTable({ lg, title, pids, openPlayer, def }: any) {
   return (
     <div className="aw-team">
       <h3>{title}</h3>
-      <div className="tbl-wrap"><table className="tbl compact">
-        <thead><tr><th className="l">Player</th><th>Pos</th><th>Team</th><th>PTS</th><th>REB</th><th>AST</th>{def ? <><th>STL</th><th>BLK</th></> : <th>FG%</th>}<th>GP</th></tr></thead>
-        <tbody>{pids.map((pid: string) => { const p = lg.players[pid]; if (!p) return null; const l = p.cur; return (
-          <tr key={pid} className={p.tid === lg.userTid ? 'mine' : ''}>
-            <td className="l"><button className="link" onClick={() => openPlayer(pid)}>{p.name}</button></td><td className="dim">{posLabel(p)}</td><td>{p.tid ? <TL tid={p.tid} abbr /> : '–'}</td>
-            <td>{pg(l, 'pts').toFixed(1)}</td><td>{pg(l, 'reb').toFixed(1)}</td><td>{pg(l, 'ast').toFixed(1)}</td>
-            {def ? <><td>{pg(l, 'stl').toFixed(1)}</td><td>{pg(l, 'blk').toFixed(1)}</td></> : <td>{pct(l.fgm, l.fga)}</td>}<td>{l.gp}</td>
-          </tr>); })}</tbody>
-      </table></div>
+      <div className="aw2-five">{pids.map((pid: string) => { const p = lg.players[pid]; if (!p) return null; const l = p.cur; const [c1] = p.tid && lg.teams[p.tid] ? colorsOf(p.tid, lg.teams[p.tid].abbr) : ['#556'];
+        return <button key={pid} className={`aw2-p ${p.tid === lg.userTid ? 'mine' : ''}`} style={{ '--c1': c1 } as any} onClick={() => openPlayer(pid)}>
+          <PFace lg={lg} p={p} size={48} />
+          <b>{p.name}</b>
+          <span className="small-t dim">{posLabel(p)} · {p.tid ? lg.teams[p.tid].abbr : 'FA'}</span>
+          <span className="small-t">{def ? `${pg(l, 'stl').toFixed(1)} stl · ${pg(l, 'blk').toFixed(1)} blk` : `${pg(l, 'pts').toFixed(1)} · ${pg(l, 'reb').toFixed(1)} · ${pg(l, 'ast').toFixed(1)}`}</span>
+        </button>; })}</div>
     </div>
   );
 }
