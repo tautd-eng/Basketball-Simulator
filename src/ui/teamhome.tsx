@@ -45,9 +45,12 @@ export function TeamHero({ lg, t, teams, setTid, strat, chem, chemAvg }: any) {
     <div className="th-hero" style={{ '--c1': c1, '--c2': c2 } as any}>
       <div className="th-logo"><Logo t={t} size={104} /></div>
       <div className="th-main">
-        <select className="th-select" aria-label="Team" value={t.tid} onChange={e => setTid(e.target.value)}>
-          {teams.map((x: any) => <option key={x.tid} value={x.tid}>{x.name}</option>)}
-        </select>
+        <div className="th-namerow">
+          <h2 className="th-name-h">{t.name}</h2>
+          <select className="th-pick" aria-label="Switch team" title="Switch team" value={t.tid} onChange={e => setTid(e.target.value)}>
+            {teams.map((x: any) => <option key={x.tid} value={x.tid}>{x.name}</option>)}
+          </select>
+        </div>
         <div className="th-line">
           <span className="th-rec">{t.w}–{t.l}</span>
           {(t.w + t.l) > 0 && <span>{ord(cr)} in the {t.conf === 'E' ? 'East' : t.conf === 'W' ? 'West' : 'conference'}</span>}
