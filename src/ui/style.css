@@ -1699,3 +1699,35 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 @media (max-width: 480px) { .ratings.cols3 { grid-template-columns: 1fr; } }
 .lc-top-v { flex: none; } .lc-top-n { overflow-wrap: anywhere; font-size: 13px; }
 .lc-top-v { font-size: 20px; } .lc-top-n { overflow-wrap: normal; word-break: normal; }
+/* game scoreboard */
+.gh { border-radius: 14px; overflow: hidden; margin-bottom: 12px; color: #fff; background: linear-gradient(100deg, color-mix(in srgb, var(--ca) 75%, #000) 0%, #0d1320 50%, color-mix(in srgb, var(--ch) 75%, #000) 100%); }
+.gh-top { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 16px 18px 8px; }
+.gh-team { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.gh-team.r { flex-direction: row-reverse; text-align: right; }
+.gh-tn { display: flex; flex-direction: column; min-width: 0; font-weight: 700; font-size: 17px; }
+.gh-tn .link { color: #fff; }
+.gh-tn .small-t { opacity: .7; font-weight: 400; text-transform: uppercase; letter-spacing: .06em; }
+.gh-pts { font-size: 44px; font-variant-numeric: tabular-nums; margin-left: auto; }
+.gh-team.r .gh-pts { margin-left: 0; margin-right: auto; }
+.gh-team.lose .gh-pts { opacity: .55; }
+.gh-mid { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0 12px 8px; }
+.gh-final { font-size: 12px; text-transform: uppercase; letter-spacing: .1em; opacity: .8; }
+.gh-q { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+.gh-q th, .gh-q td { padding: 2px 9px; text-align: center; } .gh-q th { opacity: .6; font-weight: 500; } .gh-q td:first-child { text-align: left; font-weight: 700; }
+.gh-stars { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px 18px 14px; background: rgba(0,0,0,.25); }
+.gh-star { display: flex; gap: 10px; align-items: center; border: 0; background: none; color: #fff; font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.gh-star .small-t { opacity: .75; }
+.gh-stars .gh-star:last-child { flex-direction: row-reverse; text-align: right; }
+.game-list li button { display: flex; justify-content: space-between; align-items: center; gap: 6px; width: 100%; }
+.gl-row { display: grid; grid-template-columns: 18px 1fr auto; gap: 4px 6px; align-items: center; font-variant-numeric: tabular-nums; }
+.gl-row .w { font-weight: 700; }
+@media (max-width: 560px) { .gh-pts { font-size: 32px; } .gh-team .logo { width: 40px; height: 40px; } .gh-tn { font-size: 14px; } .gh-stars { grid-template-columns: 1fr; } .gh-stars .gh-star:last-child { flex-direction: row; text-align: left; } }
+.cw { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.cw-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; border-radius: 12px; text-align: center; color: #fff; min-width: 0;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c1) 80%, #000), color-mix(in srgb, var(--c2) 35%, #0b0f18)); }
+.cw-card .link { color: #fff; }
+.cw-yr { font-size: 12px; font-weight: 700; letter-spacing: .06em; opacity: .85; }
+.cw-yr::before { content: '🏆 '; }
+.cw-tn { font-size: 14px; line-height: 1.2; }
+.cw-mvp { display: flex; align-items: center; gap: 6px; border: 0; background: rgba(0,0,0,.25); color: #fff; border-radius: 16px; padding: 3px 8px 3px 3px; cursor: pointer; font: inherit; max-width: 100%; }
+.cw-mvp span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -77,3 +77,58 @@ export function LeadersStrip({ lg, openPlayer }: any) {
     </div>
   );
 }
+
+/** A finished game's scoreboard: both teams in their colours, the score, the quarters and each side's best player. */
+export function GameHero({ lg, g, openPlayer }: any) {
+  const sides = [g.away, g.home];
+  const [ca] = colorsOf(g.away.tid, lg.teams[g.away.tid]?.abbr), [ch] = colorsOf(g.home.tid, lg.teams[g.home.tid]?.abbr);
+  const best = (b: any) => b.players.filter((x: any) => x.st.min > 0).sort((a: any, c: any) => (c.st.pts + 1.2 * (c.st.orb + c.st.drb) + 1.5 * c.st.ast) - (a.st.pts + 1.2 * (a.st.orb + a.st.drb) + 1.5 * a.st.ast))[0];
+  const qn = (i: number) => (i < 4 ? `Q${i + 1}` : i === 4 ? 'OT' : `${i - 3}OT`);
+  return (
+    <div className="gh" style={{ '--ca': ca, '--ch': ch } as any}>
+      <div className="gh-top">
+        {sides.map((b: any, i: number) => { const t = lg.teams[b.tid]; const win = b.pts > sides[1 - i].pts;
+          return <div key={b.tid} className={`gh-team ${i ? 'r' : ''} ${win ? 'win' : 'lose'}`}>
+            <Logo t={t} size={64} />
+            <div className="gh-tn"><TL tid={b.tid}>{t?.name ?? b.tid}</TL><span className="small-t">{i ? 'home' : 'away'}</span></div>
+            <b className="gh-pts">{b.pts}</b>
+          </div>; })}
+      </div>
+      <div className="gh-mid">
+        <span className="gh-final">{g.po ? 'Playoffs · ' : ''}Final{g.ot ? (g.ot > 1 ? `/${g.ot}OT` : '/OT') : ''}</span>
+        <table className="gh-q"><thead><tr><th></th>{g.home.q.map((_: any, i: number) => <th key={i}>{qn(i)}</th>)}</tr></thead>
+          <tbody>{sides.map((b: any) => <tr key={b.tid}><td>{lg.teams[b.tid]?.abbr}</td>{b.q.map((q: number, i: number) => <td key={i}>{q}</td>)}</tr>)}</tbody></table>
+      </div>
+      <div className="gh-stars">
+        {sides.map((b: any) => { const x = best(b); const p = x && lg.players[x.pid]; if (!x) return <div key={b.tid} />;
+          return <button key={b.tid} className="gh-star" onClick={() => openPlayer(x.pid)}>{p && <PFace lg={lg} p={p} size={44} />}<span><span className="small-t">Top performer · {lg.teams[b.tid]?.abbr}</span><br /><b>{x.name}</b><br /><span className="small-t">{x.st.pts} pts · {x.st.orb + x.st.drb} reb · {x.st.ast} ast</span></span></button>; })}
+      </div>
+    </div>
+  );
+}
+
+/** The champions' wall: one card per season of this league (newest first) – the champion in its colours, its record,
+ *  the Finals opponent and the Finals MVP. */
+export function ChampionsWall({ lg, openPlayer }: any) {
+  const start = lg.start ?? lg.history?.[0]?.season;
+  const hs = lg.history.filter((h: any) => h.season >= start && h.champion).slice().reverse();
+  if (!hs.length) return null;
+  const count: Record<string, number> = {};
+  for (const h of hs) count[h.champion] = (count[h.champion] ?? 0) + 1;
+  const most = Object.entries(count).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  return (
+    <div className="panel">
+      <h2>Champions</h2>
+      {most.length > 0 && <p className="dim">Most titles in this league: {most.map(([t, n], i) => <span key={t}>{i ? ' · ' : ''}<TL tid={t} /> {n}</span>)}</p>}
+      <div className="cw">{hs.map((h: any) => { const t = lg.teams[h.champion]; const [c1, c2] = colorsOf(h.champion, t?.abbr); const st = h.standings?.find((x: any) => x.tid === h.champion); const mvp = h.fmvp && lg.players[h.fmvp];
+        return <div key={h.season} className="cw-card" style={{ '--c1': c1, '--c2': c2 } as any}>
+          <span className="cw-yr">{h.season - 1}–{String(h.season).slice(2)}</span>
+          {t && <Logo t={t} size={56} />}
+          <b className="cw-tn"><TL tid={h.champion}>{st?.name ?? t?.name ?? h.champion}</TL></b>
+          <span className="small-t">{st ? `${st.w}–${st.l}` : ''}{h.runnerUp ? <> · beat <TL tid={h.runnerUp} abbr /></> : null}</span>
+          {mvp && <button className="cw-mvp" onClick={() => openPlayer(mvp.id)}><PFace lg={lg} p={mvp} size={26} /><span className="small-t">FMVP <b>{mvp.name}</b></span></button>}
+        </div>; })}
+      </div>
+    </div>
+  );
+}

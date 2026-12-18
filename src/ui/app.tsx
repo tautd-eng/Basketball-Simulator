@@ -48,7 +48,7 @@ import { lockerRoom, moodLabel } from '../league/morale';
 import { coachOf, coachStars, staffOpen } from '../league/coach';
 import { StaffStep, StaffView, StaffSummary, CL, CoachHost } from './staff';
 import { TeamHero, TeamHome } from './teamhome';
-import { MyTeamBanner, LeadersStrip } from './dashboard';
+import { MyTeamBanner, LeadersStrip, GameHero, ChampionsWall } from './dashboard';
 import { Skills } from './skills';
 import { projCol } from './projection';
 import { redraft } from './draftgrade';
@@ -1783,6 +1783,7 @@ function HistoryMain({ lg, openPlayer, tabs }: any) {
   return (
     <div className="col">
     {tabs}
+    <ChampionsWall lg={lg} openPlayer={openPlayer} />
     <LeagueRecords lg={lg} openPlayer={openPlayer} />
     <Retirements lg={lg} openPlayer={openPlayer} />
     <SeasonArchive lg={lg} openPlayer={openPlayer} />
@@ -1830,22 +1831,17 @@ function Games({ lg, openPlayer }: any) {
         <ul className="game-list">
           {games.slice(0, 60).map((x: any) => (
             <li key={x.id}><button className={x.id === g.id ? 'on' : ''} onClick={() => setGid(x.id)}>
-              <span><TL tid={x.away.tid} abbr /> {x.away.pts} @ <TL tid={x.home.tid} abbr /> {x.home.pts}{x.ot ? ' (OT)' : ''}</span>
+              <span className="gl-row">
+                <TLogo lg={lg} tid={x.away.tid} size={18} /><span className={x.away.pts > x.home.pts ? 'w' : 'dim'}>{lg.teams[x.away.tid]?.abbr}</span><span className={x.away.pts > x.home.pts ? 'w' : 'dim'}>{x.away.pts}</span>
+                <TLogo lg={lg} tid={x.home.tid} size={18} /><span className={x.home.pts > x.away.pts ? 'w' : 'dim'}>{lg.teams[x.home.tid]?.abbr}</span><span className={x.home.pts > x.away.pts ? 'w' : 'dim'}>{x.home.pts}{x.ot ? ' OT' : ''}</span>
+              </span>
               <span className="dim">{x.po ? 'PO' : `day ${x.day + 1}`}</span>
             </button></li>
           ))}
         </ul>
       </div>
       <div className="panel">
-        <div className="linescore">
-          {[g.away, g.home].map((b: any) => (
-            <div key={b.tid} className={b.pts > (b === g.home ? g.away.pts : g.home.pts) ? 'win' : ''}>
-              <span className="tm"><TL tid={b.tid} /></span>
-              {b.q.map((q: number, i: number) => <span key={i} className="q">{q}</span>)}
-              <span className="tot">{b.pts}</span>
-            </div>
-          ))}
-        </div>
+        <GameHero lg={lg} g={g} openPlayer={openPlayer} />
         {[g.away, g.home].map((b: any) => (
           <div key={b.tid} className="tbl-wrap">
             <table className="tbl box">
