@@ -1520,3 +1520,8 @@ tr.overpay > td { background: color-mix(in srgb, var(--bad, #c0392b) 7%, transpa
 .pop-sides > div { min-width: 0; }
 .pkg { max-width: 100%; overflow-x: auto; }
 .pkg .tbl-export { display: none; }
+/* power rankings in the news: records never wrap; on a phone the team goes by its abbreviation */
+.ev-power { width: 100%; }
+.ev-power td, .ev-power th { white-space: nowrap; }
+.ev-power .ev-team .short { display: none; }
+@media (max-width: 560px) { .ev-power .ev-team .full { display: none; } .ev-power .ev-team .short { display: inline; } }

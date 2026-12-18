@@ -144,7 +144,7 @@ export function teamRows(lg: any) {
     let ortg = null, drtg = null, pace = null;
     if (st && op && gp > 0) {
       const pp = (poss(st) + poss(op)) / 2;
-      ortg = (st.pts / pp) * 100; drtg = (op.pts / pp) * 100; pace = (pp / gp) * (48 / ((st.min / gp) / 5 || 48));
+      ortg = (st.pts / pp) * 100; drtg = (op.pts / pp) * 100; pace = (pp / gp) * (48 / ((st.min / gp) > 100 ? (st.min / gp) / 5 : (st.min / gp) || 48));   // (team minutes: the game's 48 a night; an older save may hold the five players' 240)
     }
     const strength = teamStrength(lg, t.tid);
     const net = ortg != null ? ortg - drtg : null;

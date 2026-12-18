@@ -207,7 +207,7 @@ function PowerView({ lg, it }: any) {
     <table className="ev-power">
       <thead><tr><th>#</th><th /><th className="l">Team</th><th>W–L</th><th>Power</th></tr></thead>
       <tbody>{rows.map(([tid, w, l, mv, pw]: any, i: number) => (
-        <tr key={tid} className={tid === lg.userTid ? 'me' : ''}><td>{i + 1}</td><td>{arrow(mv)}</td><td className="l"><TLogo lg={lg} tid={tid} size={20} /> <TL tid={tid} /></td><td>{w}–{l}</td><td>{pw > 0 ? '+' : ''}{pw}</td></tr>
+        <tr key={tid} className={tid === lg.userTid ? 'me' : ''}><td>{i + 1}</td><td>{arrow(mv)}</td><td className="l ev-team"><TLogo lg={lg} tid={tid} size={20} /> <TL tid={tid}><span className="full">{lg.teams[tid]?.name}</span><span className="short">{lg.teams[tid]?.abbr}</span></TL></td><td className="nw">{w}–{l}</td><td>{pw > 0 ? '+' : ''}{pw}</td></tr>
       ))}</tbody>
     </table>
   );
