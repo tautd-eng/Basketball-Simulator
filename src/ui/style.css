@@ -2086,17 +2086,11 @@ main select option { background: var(--surface); color: var(--ink); }
 /* bracket: tap target to open a series */
 .bk-s { display: flex; align-items: stretch; }
 .bk-teams { flex: 1; min-width: 0; }
-.bk-ball { flex: 0 0 34px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-left: 1px solid var(--line); background: color-mix(in srgb, var(--accent, #3fb565) 18%, transparent); cursor: pointer; }
-.bk-ball span { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; font-size: 17px; line-height: 1; background: rgba(255,255,255,.07); box-shadow: 0 0 0 1px rgba(255,255,255,.12); }
-.bk-ball:not(.done) span { animation: bkpulse 2.2s ease-in-out infinite; }
-.bk-ball:hover, .bk-ball:active { background: color-mix(in srgb, var(--accent, #3fb565) 38%, transparent); }
-.bk-ball.done { background: transparent; } .bk-ball.done span { opacity: .65; }
-@keyframes bkpulse { 0%, 100% { box-shadow: 0 0 0 1px rgba(255,255,255,.12); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent, #3fb565) 45%, transparent); } }
-@media (max-width: 760px) { .bk-ball { flex-basis: 38px; } .bk-ball span { width: 30px; height: 30px; font-size: 19px; } }
+.bk-ball { flex: 0 0 20px; display: flex; align-items: center; justify-content: center; padding: 0 4px 0 0; margin: 0; border: 0; background: transparent; cursor: pointer; }
+.bk-ball span { display: block; font-size: 13px; line-height: 1; opacity: .8; transition: transform .15s, opacity .15s; }
 .bk-ball em { display: none; }
-@media (max-width: 760px) {
-  .bk-s { flex-direction: column; }
-  .bk-ball { flex: 0 0 auto; height: 30px; border-left: 0; border-top: 1px solid var(--line); gap: 6px; }
-  .bk-ball span { width: 22px; height: 22px; font-size: 15px; }
-  .bk-ball em { display: inline; font-style: normal; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink); }
-}
+.bk-ball:not(.done) span { opacity: 1; animation: bkpulse 2.4s ease-in-out infinite; }
+.bk-ball:hover span, .bk-ball:active span { transform: scale(1.25); opacity: 1; }
+.bk-ball.done span { opacity: .5; }
+@keyframes bkpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+@media (max-width: 760px) { .bk-ball { flex-basis: 16px; padding-right: 3px; } .bk-ball span { font-size: 12px; } .bk-s .bk-t { padding-right: 3px; } }
