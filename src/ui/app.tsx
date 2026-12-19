@@ -34,7 +34,7 @@ import { Devices } from './devices';
 import { PlayingAs, HumansPanel } from './humans';
 import { SalaryView } from './salaries';
 import { OnlinePanel, OnlineBar, useOnline } from './online';
-import { openOnline, bindApp, slotOf } from '../online/sync';
+import { openOnline, bindApp, slotOf, myLeagues } from '../online/sync';
 import { currentUser, signIn, signUp, signOut } from '../online/client';
 import { entryMode, setEntry, acctList, acctDownload, acctDelete, acctUploadAll, acctStatus } from '../online/account';
 import { installTableExport } from './export';
@@ -367,12 +367,13 @@ function App() {
   switchRef.current = switchTo;
   const startNew = () => { setSlot(newSlotId()); setLg(null); setShowSaves(false); setScreen('new'); };
   const toMenu = () => { setLg(null); setPlayer(null); setLive(null); setClutch(null); setGameView(null); setShowSaves(false); setShowSettings(false); setShowHumans(false); setScreen('menu'); };
+  const openOnlineLeague = (l: any, id: string) => { setSlot(slotOf(id)); ensurePicks(l); l.trades ??= []; setLg(l); setTeam(l.userTid ?? Object.keys(l.teams)[0]); setTab('overview'); setPlayer(null); saveLeague(l, slotOf(id)); };
   const onlinePanel = showOnline && <OnlinePanel lg={lg} joinCode={joinCode} close={() => { setShowOnline(false); if (joinCode) try { history.replaceState(null, '', location.pathname + location.hash); } catch { /* ignore */ } }}
-    onOpen={(l: any, id: string) => { setSlot(slotOf(id)); ensurePicks(l); l.trades ??= []; setLg(l); setTeam(l.userTid ?? Object.keys(l.teams)[0]); setTab('overview'); setPlayer(null); saveLeague(l, slotOf(id)); }} />;
+    onOpen={openOnlineLeague} />;
   if (!lg) {
     const back = () => { setHostAfter(false); setScreen('menu'); };
     const body = screen === 'new' ? <Setup onStart={start} onBack={back} host={hostAfter} />
-      : screen === 'load' ? <LoadScreen onLoad={(id: string) => switchTo(id)} onBack={back} />
+      : screen === 'load' ? <LoadScreen onLoad={(id: string) => switchTo(id)} onBack={back} onOnline={async (id: string) => openOnlineLeague(await openOnline(id), id)} onPickTeam={() => setShowOnline(true)} />
       : screen === 'host' ? <HostScreen onNew={() => { setHostAfter(true); setSlot(newSlotId()); setScreen('new'); }} onLoad={(id: string) => switchTo(id, true)} onBack={back} />
       : screen === 'prefs' ? <PrefsScreen onBack={back} />
       : screen === 'guide' ? <div className="guide-page"><Guide onBack={back} /></div>
@@ -774,7 +775,7 @@ function MainMenu({ go }: any) {
   );
 }
 
-function LoadScreen({ onLoad, onBack }: any) {
+function LoadScreen({ onLoad, onBack, onOnline, onPickTeam }: any) {
   const [saves, setSaves] = useState<any[] | null>(null);
   const [edit, setEdit] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -783,13 +784,22 @@ function LoadScreen({ onLoad, onBack }: any) {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [err, setErr] = useState('');
   const signed = !!currentUser();
-  const refresh = () => { listSaves().then(setSaves); if (signed) acctList().then(a => setAcct(a ?? [])).catch((e: any) => { setAcct([]); setErr(e?.message ?? String(e)); }); };
+  const [onl, setOnl] = useState<any[] | null>(null);
+  const refresh = () => {
+    listSaves().then(setSaves);
+    if (signed) {
+      acctList().then(a => setAcct(a ?? [])).catch((e: any) => { setAcct([]); setErr(e?.message ?? String(e)); });
+      myLeagues().then(setOnl).catch(() => setOnl([]));
+    }
+  };
+  const onlIds = new Set((onl ?? []).map((m: any) => slotOf(m.league_id)));
+  const openOnl = async (id: string) => { setBusyId('o' + id); setErr(''); try { await onOnline(id); } catch (e: any) { setErr(e?.message ?? String(e)); } finally { setBusyId(null); } };
   useEffect(() => { refresh(); }, []);
   // one list: this device's saves and the account's, the newer copy wins
   const rows = (() => {
     if (!saves) return null;
     const m = new Map<string, any>();
-    for (const sv of saves) m.set(sv.id, { ...sv, local: true });
+    for (const sv of saves) if (!onlIds.has(sv.id)) m.set(sv.id, { ...sv, local: true });   // online leagues get their own list below
     for (const a of acct ?? []) {
       const t = Date.parse(a.updated_at), l = m.get(a.id);
       if (l) m.set(a.id, { ...l, inAcct: true, newer: t > l.updated + 5000 ? t : 0 });
@@ -825,6 +835,19 @@ function LoadScreen({ onLoad, onBack }: any) {
               </span>
             </li>
           ))}</ul>}
+        {signed && <>
+          <h2 className="load-h">🌐 Online leagues</h2>
+          {onl === null ? <p className="note">Loading…</p> : !onl.length ? <p className="note small-t">You are not in any online league yet – host one or join with a code from the main menu.</p> :
+            <ul className="save-list">{onl.map((m: any) => { const loc = (saves ?? []).find(x => x.id === slotOf(m.league_id));
+              return <li key={m.league_id}>
+                <span><b>{m.leagues?.name ?? 'Online league'}</b> <span className="chip tiny">{m.role === 'host' ? 'you host' : 'player'}</span><br />
+                  <span className="dim">{m.tid ? `${m.tid} · ` : 'no team yet · '}{m.leagues?.status ?? ''}{m.leagues?.updated_at ? ` · updated ${new Date(m.leagues.updated_at).toLocaleString()}` : ''}{loc ? ' · also on this device' : ''}</span></span>
+                <span className="save-actions">
+                  {m.tid ? <button className="small primary" disabled={busyId === 'o' + m.league_id} onClick={() => openOnl(m.league_id)}>{busyId === 'o' + m.league_id ? 'Opening…' : 'Open'}</button>
+                    : <button className="small primary" onClick={onPickTeam}>Pick a team</button>}
+                </span>
+              </li>; })}</ul>}
+        </>}
         <details className="more"><summary>Continue from another device</summary><Devices lg={null} onLoad={onLoad} /></details>
       </div>
     </div>
