@@ -1237,7 +1237,7 @@ function finishSeason(lg: League, rng: Rng) {
     const p = lg.players[c.pid]; if (!p) return;
     const t = ((p as any).awTop?.s === S ? (p as any).awTop : { s: S }); t[k] = i + 1; (p as any).awTop = t;
   });
-  aw.fmvp = finalsMvp(lg, champ);
+  aw.fmvp = finalsMvp(lg, champ, runner);
   if (aw.fmvp) lg.players[aw.fmvp].awards.push(`${S} Finals MVP`);
   lg.seasonAwards = undefined;
   const P = (pid?: string) => (pid ? lg.players[pid] : undefined);

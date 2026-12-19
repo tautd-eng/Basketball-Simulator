@@ -246,8 +246,8 @@ export function Trades({ lg, openPlayer, onDone, seed }: any) {
         <DealBoard />
         <div className="def-row"><span className="dim">Show players at:</span><PosFilter value={sPos} onChange={setSPos} /></div>
         <div className="trade-grid">
-          <Side tid={a} sel={selA} setSel={setSelA} label={`${lg.teams[a].abbr} send`} />
-          <Side tid={b} sel={selB} setSel={setSelB} label={`${lg.teams[b].abbr} send`} />
+          {Side({ tid: a, sel: selA, setSel: setSelA, label: `${lg.teams[a].abbr} send` })}
+          {Side({ tid: b, sel: selB, setSel: setSelB, label: `${lg.teams[b].abbr} send` })}
         </div>
         {a === lg.userTid && (aGives.some((x: any) => x.pid) || bGives.some((x: any) => x.pid)) && <TradeTacImpact lg={lg} tid={a} out={aGives.filter((x: any) => x.pid).map((x: any) => x.pid)} inn={bGives.filter((x: any) => x.pid).map((x: any) => x.pid)} />}
         <div className={`verdict ${reply ? (reply.accept ? 'yes' : 'no') : ''}`}>

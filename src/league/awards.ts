@@ -70,9 +70,29 @@ export function computeAwards(lg: League, S: number, games: number): Awards {
   };
 }
 
-export function finalsMvp(lg: League, champ: string) {
+/**
+ * Finals MVP: the champion's best player over the Finals – what he did across the whole series (his Game Score
+ * added up over the Finals games), so a man who played one game cannot win it. If the Finals box scores are gone,
+ * the same over the whole playoffs.
+ */
+export function finalsMvp(lg: League, champ: string, runner?: string) {
+  const tot = new Map<string, number>(), gp = new Map<string, number>();
+  for (const r of (lg as any).recent ?? []) {
+    if (!r.po || r.season !== lg.season) continue;
+    const ts = [r.home?.tid, r.away?.tid];
+    if (!ts.includes(champ) || (runner && !ts.includes(runner))) continue;
+    const side = r.home.tid === champ ? r.home : r.away;
+    for (const x of side.players ?? []) if (x.st?.min > 0) { tot.set(x.pid, (tot.get(x.pid) ?? 0) + gmSc(x.st)); gp.set(x.pid, (gp.get(x.pid) ?? 0) + 1); }
+  }
+  if (runner && tot.size) {
+    const n = Math.max(...gp.values());
+    // a real part of the series: at least half of its games
+    const c = [...tot.entries()].filter(([pid]) => (gp.get(pid) ?? 0) >= Math.ceil(n / 2) && lg.players[pid]);
+    if (c.length) return c.sort((a, b) => b[1] - a[1])[0][0];
+  }
   const champs = Object.values(lg.players).filter(p => p.tid === champ && p.curPo.gp > 0);
-  return [...champs].sort((a, b) => gmSc(b.curPo) / b.curPo.gp - gmSc(a.curPo) / a.curPo.gp)[0]?.id;
+  const most = Math.max(0, ...champs.map(p => p.curPo.gp));
+  return champs.filter(p => p.curPo.gp >= Math.ceil(most / 2)).sort((a, b) => gmSc(b.curPo) - gmSc(a.curPo))[0]?.id;
 }
 
 export const AWARD_NAMES: Record<string, string> = {

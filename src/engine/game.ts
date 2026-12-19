@@ -27,6 +27,8 @@ export function getEraCal(season: number): EraCal {
   return ERA_CAL[near];
 }
 
+/** score effects: past t points the leader's shots (and ball security) lose k logit per point, up to cap; base: share early in the game */
+export const SCORE_FX = { t: 6, k: 0.014, cap: 0.35, base: 0.4 };
 export const C = {
   tov: -0.06, p2: -0.025, p3: -0.01, ft: -0.012,
   orb: 1.033, orbFt: 0.33, ast: 0.953, blk: 0.952, stlShare: 0.81,
@@ -1162,7 +1164,11 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const fb = fastBreak && !afterOrb, lc = lateClock && !afterOrb, fbLab = fb || (earlyOff && !afterOrb && cr.chance(0.7));
     const tag: Partial<PbpEv> = { ...(fb ? { fb: 1 as const } : {}), ...(offCall !== 'auto' && !afterOrb ? { call: offCall } : {}), ...(dsc !== 'man' && !fb ? { dsc } : {}) };
     const fat = C.fatigue * Math.max(0, C.fatBase - actor.e) + STAX.shot * legs(actor);
-    const homeAdv = (off.home ? C.home : -C.home) * homeK + (off.chem || def.chem ? C.chem * (chemOn(off) - chemOn(def)) : 0);
+    // score effects: a team far ahead eases off (looser shots, less ball pressure), the one far behind plays harder –
+    // big leads shrink a little more often than they grow, as in the real game (stronger as the game goes on)
+    const sLead = off.pts - def.pts, sOver = Math.abs(sLead) - SCORE_FX.t;
+    const scoreFx = sOver > 0 ? -Math.sign(sLead) * Math.min(SCORE_FX.cap, SCORE_FX.k * sOver) * (SCORE_FX.base + (1 - SCORE_FX.base) * Math.min(1, elapsed / 2880)) : 0;
+    const homeAdv = (off.home ? C.home : -C.home) * homeK + (off.chem || def.chem ? C.chem * (chemOn(off) - chemOn(def)) : 0) + scoreFx;
     const md = guard(actor);
     const stlZ = dOn.reduce((a, g) => a + g.stlZ, 0) / 5;
     const usgShift = C.usgEff * (usgSum - 1);
