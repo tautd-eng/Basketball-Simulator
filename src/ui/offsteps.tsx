@@ -2,7 +2,7 @@
 // The offseason, step by step: a bar showing where the league is (season recap → retirements →
 // development → expansion draft → lottery → draft → contract decisions → free agency → season preview →
 // new season), and the screens of the steps that have no room of their own elsewhere.
-import { PFace, Logo, colorsOf } from './art';
+import { PFace, Logo, TLogo, colorsOf } from './art';
 import { injTime } from '../league/calendar';
 import { guardMove } from './guard';
 import { useState } from 'react';
@@ -318,7 +318,7 @@ export function RetireStep({ lg, onChange, openPlayer }: any) {
   const Y = lg.season;
   const rows = (o?.ret ?? []).map((r: any) => ({ ...r, key: r.pid, p: lg.players[r.pid] })).filter((r: any) => r.p).map((r: any) => ({ ...r, c: careerSummary(lg, r.p) }));
   const cols = [
-    { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <><button className="link" onClick={() => openPlayer(r.pid)}>{v}</button>{r.c.hof ? <span className="chip tiny" title="In the Hall of Fame in reality">HOF</span> : null}<br /><span className="dim small-t">{posLabel(r.p)} · {r.tid ? <>last with {teamTag(lg, r.tid)}</> : 'free agent'}</span></> },
+    { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <><PFace lg={lg} p={r.p} /><button className="link" onClick={() => openPlayer(r.pid)}>{v}</button>{r.c.hof ? <span className="chip tiny" title="In the Hall of Fame in reality">HOF</span> : null}<br /><span className="dim small-t">{posLabel(r.p)} · {r.tid ? <>last with {teamTag(lg, r.tid)}</> : 'free agent'}</span></> },
     { key: 'age', label: 'Age', get: (r: any) => r.age },
     { key: 'ovr', label: 'OVR', title: 'Overall in his last season', get: (r: any) => r.ovr, fmt: (v: any) => <span className={`ovr ${v >= 90 ? 'star' : v >= 80 ? 'good' : v >= 70 ? 'mid' : 'low'} sm`}>{v}</span> },
     { key: 'rk', label: 'Pos. rank', title: 'Where he ranked at his position (guards / forwards / centers) in the league – a top-20 player at his position does not retire (only past 40)', get: (r: any) => r.rk ?? 999, fmt: (v: any, r: any) => v < 999 ? <span className="dim">No. {v} {['G', 'F', 'C'][(x => x <= 2.5 ? 0 : x >= 4.5 ? 2 : 1)(posNum(r.p.pos))]}</span> : '–' },
@@ -335,6 +335,8 @@ export function RetireStep({ lg, onChange, openPlayer }: any) {
   const mine = rows.filter((r: any) => r.tid && r.tid === lg.userTid);
   const legends = rows.filter((r: any) => r.c.hof || r.c.mvp || r.c.peak >= 90).sort((a: any, b: any) => b.c.peak - a.c.peak).slice(0, 4);
   const start = lg.start ?? lg.history?.[0]?.season;
+  // the team he gave the most seasons to
+  const mainTeam = (r: any) => { const n: Record<string, number> = {}; for (const c of r.p.career) if (!c.po && c.tid) n[c.tid] = (n[c.tid] ?? 0) + c.gp; const hp = H.players[r.p.id.split('~')[0]]; for (const x of hp?.s ?? []) n[x[1]] = (n[x[1]] ?? 0) + x[2]; return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] ?? r.tid; };
   return (
     <div className="col">
       <div className="panel accent step-head">
@@ -342,22 +344,25 @@ export function RetireStep({ lg, onChange, openPlayer }: any) {
           <h2>Retirements · summer {Y}</h2>
           <button className="primary host-only" onClick={() => guardMove(lg, () => { offDevelop(lg); onChange(); toTop(); })}>Continue to player development →</button>
         </div>
-        <p className="note">{rows.length} players have announced their retirement. Some of them could still play and would listen if asked – the commissioner's “Talk him out of it” brings him back for another season (to his team if it has room and he is under contract, otherwise to free agency). Once development starts, the decisions are final.</p>
+        <p className="lead">{rows.length} players have announced their retirement.</p>
+        <details className="more"><summary>Bringing a player back</summary><p className="note">Some of them could still play and would listen if asked – the commissioner's “Talk him out of it” brings him back for another season (to his team if it has room and he is under contract, otherwise to free agency). Once development starts, the decisions are final.</p></details>
         <label className="commish host-only"><input type="checkbox" checked={!!lg.commish} onChange={e => { lg.commish = e.target.checked; onChange(); }} /> Commissioner mode – only the commissioner can talk a player out of retiring</label>
-        {mine.length > 0 && <p className="hint">From your team: {mine.map((r: any) => r.p.name).join(', ')}.</p>}
+        {mine.length > 0 && <div className="rt-mine"><span className="dash-kicker">From your team</span>{mine.map((r: any) => <button key={r.pid} className="so-pl rt-mine-p" onClick={() => openPlayer(r.pid)}><PFace lg={lg} p={r.p} size={34} /><span>{r.p.name}<br /><i>{r.c.n} seasons · {r.c.ppg.toFixed(1)} ppg</i></span></button>)}</div>}
         {msg && <p className="hint" role="status"><Linkify text={msg} /></p>}
       </div>
       {legends.length > 0 && (
-        <div className="ret-legends">
-          {legends.map((r: any) => (
-            <div key={r.pid} className="panel ret-card">
-              <div className="eyebrow">{r.c.hof ? 'Hall of Famer' : r.c.mvp ? 'MVP' : 'Star'} calls it a career</div>
-              <h3><button className="link" onClick={() => openPlayer(r.pid)}>{r.p.name}</button></h3>
-              <p className="small-t">{r.c.first - 1}–{String(r.c.last).slice(2)} · {r.c.n} seasons · {r.c.path.map((t: string, i: number) => <span key={i}>{i ? ' → ' : ''}{teamTag(lg, t)}</span>)}</p>
-              <p className="ret-nums"><b>{r.c.ppg.toFixed(1)}</b> PPG <b>{r.c.rpg.toFixed(1)}</b> RPG <b>{r.c.apg.toFixed(1)}</b> APG · {r.c.pts.toLocaleString()} points</p>
-              <p className="dim small-t">Peak OVR {r.c.peak}{r.c.rings ? ` · 🏆 ${r.c.rings}` : ''}{r.c.mvp ? ` · ${r.c.mvp}× MVP` : ''} · {vsReality(r.c, Y)}</p>
-            </div>
-          ))}
+        <div className="rt-legends">
+          {legends.map((r: any) => { const main = mainTeam(r); const t = main && lg.teams[main]; const [c1, c2] = t ? colorsOf(main, t.abbr) : ['#3a4a5e', '#7a8aa0'];
+            return <div key={r.pid} className="rt-card" style={{ '--c1': c1, '--c2': c2 } as any}>
+              {t && <span className="rt-logo" aria-hidden="true"><Logo t={t} size={120} /></span>}
+              <span className="rt-k">{r.c.hof ? 'Hall of Famer' : r.c.mvp ? 'MVP' : 'Star'} calls it a career</span>
+              <button className="rt-face" onClick={() => openPlayer(r.pid)}><PFace lg={lg} p={r.p} size={84} /></button>
+              <button className="rt-name" onClick={() => openPlayer(r.pid)}>{r.p.name}</button>
+              <span className="small-t">{r.c.first - 1}–{String(r.c.last).slice(2)} · {r.c.n} seasons</span>
+              <span className="rt-path">{r.c.path.map((tid: string, i: number) => <span key={i}>{i ? <i>→</i> : null}{lg.teams[tid] ? <TLogo lg={lg} tid={tid} size={20} /> : teamTag(lg, tid)}</span>)}</span>
+              <span className="rt-nums"><span><b>{r.c.ppg.toFixed(1)}</b><i>PPG</i></span><span><b>{r.c.rpg.toFixed(1)}</b><i>RPG</i></span><span><b>{r.c.apg.toFixed(1)}</b><i>APG</i></span><span><b>{r.c.pts.toLocaleString()}</b><i>PTS</i></span></span>
+              <span className="rt-hon">{r.c.rings ? <span className="chip tiny">🏆 {r.c.rings}</span> : null}{r.c.mvp ? <span className="chip tiny">{r.c.mvp}× MVP</span> : null}{r.c.allLg ? <span className="chip tiny">{r.c.allLg}× All-League</span> : null}<span className="chip tiny">peak {r.c.peak}</span></span>
+            </div>; })}
         </div>
       )}
       <div className="panel">

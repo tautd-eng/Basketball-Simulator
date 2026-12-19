@@ -267,6 +267,7 @@ export function Progression({ lg, openPlayer, openTeam }: any) {
   const groups = AGE_GROUPS.map(([label, f]) => { const g = all.filter(r => !r.retired && !r.rookie && f(r.age)); return { label, n: g.length, avg: g.length ? g.reduce((a, r) => a + r.d, 0) / g.length : 0, up: g.filter(r => r.d >= 3).length, down: g.filter(r => r.d <= -3).length }; });
   const attrTxt = (r: any, n = 3) => r.attr.slice(0, n).map((x: any) => `${x.L.short} ${sgn(x.d)}`).join(', ');
   const nm = (r: any) => <><button className="link" onClick={() => openPlayer(r.p.id)}>{r.p.name}</button> <span className="dim">{r.tid ? lg.teams[r.tid]?.abbr : 'FA'} · age {r.age}</span></>;
+  const mine = lg.userTid ? all.filter(r => !r.retired && r.tid === lg.userTid).sort((a, b) => b.after - a.after) : [];
   const why = (r: any) => devReason(lg, r.p, S);
   const dCls = (d: number) => (d > 0 ? 'pos' : d < 0 ? 'neg' : 'dim');
   const cols = [
@@ -305,16 +306,29 @@ export function Progression({ lg, openPlayer, openTeam }: any) {
           </select>
           <PosFilter value={pos} onChange={setPos} />
         </div>
-        <p className="note">Players change once a year – in the summer, right after the season (before the draft). The change depends on age, hidden talent and how the player played last season – judged per 36 minutes against players rated like him, counting less after a short or injury-shortened season: a great season pushes him up, a poor one pulls him down. Young players get leniency: a player 25 or younger who played roughly at his level loses at most 1 (22 and under), 2 (23–24) or 3 (25) OVR points over the summer, and a real flop costs him half as much as a veteran.</p>
+        {mine.length > 0 && S === seasons[0] && <div className="dv-mine">
+          <h3>Your team's summer</h3>
+          <div className="dv-grid">{mine.map(r => (
+            <button key={r.key} className={`dv-card ${r.rookie ? '' : r.d >= 3 ? 'up' : r.d <= -3 ? 'down' : ''}`} onClick={() => openPlayer(r.p.id)} title={devReason(lg, r.p, S)}>
+              <PFace lg={lg} p={r.p} size={52} />
+              <b className="dv-n">{r.p.name}</b>
+              <span className="small-t dim">age {r.age}</span>
+              {r.rookie ? <span className="dv-ovr"><Ovr v={r.after} /> <span className="tag">Rookie</span></span>
+                : <span className="dv-ovr"><span className="dim">{r.before}</span> → <Ovr v={r.after} /> <b className={dCls(r.d)}>{sgn(r.d)}</b></span>}
+              {!r.rookie && r.attr.length > 0 && <span className="attr-d small-t">{r.attr.slice(0, 3).map((x: any) => <span key={x.i} className={dCls(x.d)}>{x.L.short} {sgn(x.d)}</span>)}</span>}
+            </button>))}
+          </div>
+        </div>}
+        <details className="more"><summary>How development works</summary>        <p className="note">Players change once a year – in the summer, right after the season (before the draft). The change depends on age, hidden talent and how the player played last season – judged per 36 minutes against players rated like him, counting less after a short or injury-shortened season: a great season pushes him up, a poor one pulls him down. Young players get leniency: a player 25 or younger who played roughly at his level loses at most 1 (22 and under), 2 (23–24) or 3 (25) OVR points over the summer, and a real flop costs him half as much as a veteran.</p></details>
         <div className="prog-grid">
           <div>
             <h3>Biggest jumps</h3>
-            <ol className="prog-list">{up.map(r => <li key={r.key}><span>{nm(r)}<br /><span className="dim small-t">{r.before} → {r.after} · {attrTxt(r)}</span>{why(r) && <><br /><span className="small-t why-t">{why(r)}</span></>}{perfDetail(r.p, S) && <><br /><span className="small-t dim">{perfDetail(r.p, S)}</span></>}</span><b className="pos">{sgn(r.d)}</b></li>)}</ol>
+            <ol className="prog-list pl2">{up.map(r => <li key={r.key}><PFace lg={lg} p={r.p} size={38} /><span>{nm(r)}<br /><span className="dim small-t">{r.before} → {r.after} · {attrTxt(r)}</span>{why(r) && <><br /><span className="small-t why-t">{why(r)}</span></>}{perfDetail(r.p, S) && <><br /><span className="small-t dim">{perfDetail(r.p, S)}</span></>}</span><b className="pl2-d pos">{sgn(r.d)}</b></li>)}</ol>
             {!up.length && <p className="note">None.</p>}
           </div>
           <div>
             <h3>Biggest drops</h3>
-            <ol className="prog-list">{down.map(r => <li key={r.key}><span>{nm(r)}<br /><span className="dim small-t">{r.before} → {r.after} · {attrTxt(r)}</span>{why(r) && <><br /><span className="small-t why-t">{why(r)}</span></>}{perfDetail(r.p, S) && <><br /><span className="small-t dim">{perfDetail(r.p, S)}</span></>}</span><b className="neg">{sgn(r.d)}</b></li>)}</ol>
+            <ol className="prog-list pl2">{down.map(r => <li key={r.key}><PFace lg={lg} p={r.p} size={38} /><span>{nm(r)}<br /><span className="dim small-t">{r.before} → {r.after} · {attrTxt(r)}</span>{why(r) && <><br /><span className="small-t why-t">{why(r)}</span></>}{perfDetail(r.p, S) && <><br /><span className="small-t dim">{perfDetail(r.p, S)}</span></>}</span><b className="pl2-d neg">{sgn(r.d)}</b></li>)}</ol>
             {!down.length && <p className="note">None.</p>}
           </div>
           <div>

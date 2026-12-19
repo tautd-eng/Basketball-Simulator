@@ -1962,3 +1962,28 @@ main select option { background: var(--surface); color: var(--ink); }
 .so-aw b { font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .so-mine { cursor: default; border-color: var(--accent); background: var(--accent-soft); } .so-mine b { font-size: 20px; } .so-mine.champ { border-color: #e0b84f; }
 @media (max-width: 560px) { .so-name { font-size: 22px; } .so-logo .logo { width: 72px; height: 72px; } .so-fmvp { width: 100%; flex-direction: row; justify-content: center; } }
+/* development */
+.dv-mine { margin: 6px 0 12px; }
+.dv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.dv-card { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 10px 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--sunk); color: inherit; font: inherit; text-align: center; cursor: pointer; min-width: 0; }
+.dv-card.up { border-color: var(--pos, #3fb565); background: color-mix(in srgb, var(--pos, #3fb565) 10%, var(--sunk)); }
+.dv-card.down { border-color: var(--neg, #e05a5a); background: color-mix(in srgb, var(--neg, #e05a5a) 8%, var(--sunk)); }
+.dv-n { font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-ovr { display: flex; align-items: center; gap: 5px; font-size: 15px; } .dv-ovr b { font-size: 16px; }
+.pl2 li { display: grid !important; grid-template-columns: 38px 1fr auto; gap: 8px; align-items: center; }
+.pl2-d { font-size: 18px; padding: 2px 8px; border-radius: 8px; background: var(--sunk); }
+/* retirements */
+.rt-legends { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.rt-card { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 16px 12px 14px; border-radius: 14px; color: #fff; text-align: center;
+  background: linear-gradient(170deg, color-mix(in srgb, var(--c1) 85%, #000), color-mix(in srgb, var(--c2) 30%, #0b0f18)); box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.rt-card > * { position: relative; z-index: 1; }
+.rt-logo { position: absolute !important; right: -26px; top: -20px; opacity: .14; z-index: 0 !important; }
+.rt-k { font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: #e0b84f; font-weight: 700; }
+.rt-face, .rt-name { border: 0; background: none; color: #fff; font: inherit; cursor: pointer; padding: 0; }
+.rt-face { border-radius: 50%; box-shadow: 0 0 0 3px rgba(224,184,79,.6); }
+.rt-name { font-size: 18px; font-weight: 800; }
+.rt-path { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; justify-content: center; } .rt-path i { font-style: normal; opacity: .6; margin: 0 2px; }
+.rt-nums { display: flex; gap: 14px; margin-top: 4px; } .rt-nums span { display: flex; flex-direction: column; } .rt-nums b { font-size: 18px; } .rt-nums i { font-style: normal; font-size: 10px; opacity: .7; }
+.rt-hon { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; } .rt-card .chip { background: rgba(0,0,0,.3); color: #fff; border-color: rgba(255,255,255,.2); }
+.rt-mine { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.rt-mine-p { background: var(--sunk) !important; color: var(--ink) !important; border: 1px solid var(--line) !important; }
