@@ -14,7 +14,7 @@ import {
 } from '../league/offseason';
 import { SortTable } from './sorttable';
 import { posNum } from '../engine/game';
-import { colorsOf , TLogo} from './art';
+import { colorsOf , TLogo, PFace} from './art';
 import { pickOwner } from '../ai/trades';
 import { isHuman, handTo, canRun } from '../league/humans';
 import { attrCols } from './offseason';
@@ -74,8 +74,8 @@ export function ExpansionRoom({ lg, onChange, onTick, openPlayer, openTeam }: an
   const protectedN = userOld ? e.protect[lg.userTid].length : 0;
   const rounds = Math.round(e.order.length / e.teams.length);
   const cols = [
-    { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <button className="link" onClick={() => openPlayer(r.p.id)}>{v}</button> },
-    { key: 'from', label: 'Team', left: true, get: (r: any) => lg.teams[r.from].abbr, fmt: (v: any, r: any) => <button className="link" onClick={() => openTeam(r.from)}>{v}</button> },
+    { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <><PFace lg={lg} p={r.p} /><button className="link" onClick={() => openPlayer(r.p.id)}>{v}</button></> },
+    { key: 'from', label: 'Team', left: true, get: (r: any) => lg.teams[r.from].abbr, fmt: (v: any, r: any) => <span className="lt-team"><TLogo lg={lg} tid={r.from} size={20} /><button className="link" onClick={() => openTeam(r.from)}>{v}</button></span> },
     { key: 'pos', label: 'Pos', get: (r: any) => natural(r.p), fmt: (_: any, r: any) => <span className="dim">{posLabel(r.p)}</span> },
     { key: 'age', label: 'Age', asc: true, get: (r: any) => ageIn(r.p, Y + 1) },
     { key: 'ovr', label: 'OVR', get: (r: any) => ovrOf(r.p.z, r.p.id), fmt: (v: any) => <Ovr v={v} /> },
@@ -90,6 +90,8 @@ export function ExpansionRoom({ lg, onChange, onTick, openPlayer, openTeam }: an
           <h2>{Y} expansion draft</h2>
           {on && <span className={`chip ${myTurn ? 'on-clock' : ''}`}>Round {on.round} · <TL tid={on.nt} /> on the clock</span>}
         </div>
+        <div className="exp-hero">{e.teams.map((t: string) => { const [c1] = colorsOf(t, lg.teams[t]?.abbr); return <button key={t} className={`exp-team ${on?.nt === t ? 'clock' : ''}`} style={{ '--c1': c1 } as any} onClick={() => openTeam(t)}>
+          <TLogo lg={lg} tid={t} size={56} /><span><b>{lg.teams[t].name}</b><span className="small-t dim">{lg.teams[t].roster.length} players{on?.nt === t ? ' · on the clock' : ''}</span></span></button>; })}</div>
         <p className="note">Joining the league: {e.teams.map((t: string) => lg.teams[t].name).join(' and ')}. Every existing team protects {PROTECT_N} players, and the new teams take turns picking from the rest ({rounds} rounds). Only one player can be taken from each team – once a team loses one, its other players are safe.</p>
         {!e.confirmed ? (
           <>
@@ -109,7 +111,7 @@ export function ExpansionRoom({ lg, onChange, onTick, openPlayer, openTeam }: an
                   const prot = e.protect[lg.userTid].includes(p.id);
                   return <tr key={p.id} className={prot ? 'mine' : ''}>
                     <td className="l"><input type="checkbox" aria-label={`Protect ${p.name}`} checked={prot} disabled={!prot && protectedN >= PROTECT_N} onChange={() => act(() => expToggleProtect(lg, p.id))} /></td>
-                    <td className="l"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button></td>
+                    <td className="l"><PFace lg={lg} p={p} /><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button></td>
                     <td className="dim">{posLabel(p)}</td><td>{ageIn(p, Y + 1)}</td><td><Ovr v={ovrOf(p.z, p.id)} /></td>
                     <td className="l dim">{Math.round(p.contract.sal * 100)}% through {p.contract.exp}</td>
                   </tr>;
@@ -136,10 +138,10 @@ export function ExpansionRoom({ lg, onChange, onTick, openPlayer, openTeam }: an
       <section className="col">
         {e.teams.map((nt: string) => (
           <div className="panel" key={nt}>
-            <h2><span className="swatch" style={{ background: colorsOf(nt, lg.teams[nt]?.abbr)[0] }}></span><TL tid={nt} /></h2>
+            <h2><TLogo lg={lg} tid={nt} size={30} /> <TL tid={nt} /></h2>
             {lg.teams[nt].roster.length ? (
               <ul className="news">{e.picks.filter((x: any) => x.nt === nt).slice().reverse().map((x: any) => (
-                <li key={x.pid} className="pop-in"><span className="yr">{x.n}</span><span><button className="link" onClick={() => openPlayer(x.pid)}>{lg.players[x.pid].name}</button> <span className="dim">from {lg.teams[x.from].abbr} · {posLabel(lg.players[x.pid])} · OVR {ovrOf(lg.players[x.pid].z, lg.players[x.pid].id)}</span></span></li>
+                <li key={x.pid} className="pop-in ws-li"><span className="yr">{x.n}</span><PFace lg={lg} p={lg.players[x.pid]} size={30} /><span><button className="link" onClick={() => openPlayer(x.pid)}>{lg.players[x.pid].name}</button> <span className="dim">from {lg.teams[x.from].abbr} · {posLabel(lg.players[x.pid])} · OVR {ovrOf(lg.players[x.pid].z, lg.players[x.pid].id)}</span></span></li>
               ))}</ul>
             ) : <p className="note">Roster is empty – waiting for the expansion draft.</p>}
           </div>
@@ -265,7 +267,7 @@ export function LotteryReveal({ lg, close, done }: any) {
             const slots = Object.entries(x.p).map(([k, v]) => [+k, v as number]).filter(([, v]) => v > 0.001).sort((a, b) => a[0] - b[0]);
             return (
               <li key={x.tid} className={o === lg.userTid || x.tid === lg.userTid ? 'mine' : ''}>
-                <span className="swatch" style={{ background: colorsOf(o, lg.teams[o]?.abbr)[0] }}></span>
+                <TLogo lg={lg} tid={o} size={22} />
                 <span className="ll-name"><b><TL tid={o} /></b>{o !== x.tid ? <small className="dim"> (from <TL tid={x.tid} abbr />)</small> : null}<small className="dim"> · seed {lottery.indexOf(x.tid) + 1}</small></span>
                 <span className="ll-picks">{slots.map(([k, v]) => <span key={k} className={`chip tiny ${v >= 0.5 ? 'on-clock' : ''}`} title={`${Math.round(v * 1000) / 10}% chance of No. ${k}`}>No. {k} · {v >= 0.995 ? 'sure' : `${Math.max(1, Math.round(v * 100))}%`}</span>)}</span>
               </li>

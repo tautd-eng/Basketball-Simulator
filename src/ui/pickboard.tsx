@@ -4,7 +4,7 @@
 import { TL } from './nav';
 import { useEffect, useRef, useState } from 'react';
 import { posLabel, natural } from './positions';
-import { colorsOf, Logo } from './art';
+import { colorsOf, Logo, PFace } from './art';
 import { shownOvr } from '../data';
 import { onlineCtx } from '../online/sync';
 import { isHuman, humans } from '../league/humans';
@@ -81,8 +81,8 @@ export function OnClock({ lg, tid, pick, round, mine, via }: any) {
   const st = teamPill(lg, tid);
   return (
     <div className={`otc-banner ${mine ? 'mine' : ''}`} style={{ background: st.background, color: st.color }}>
-      <Logo t={lg.teams[tid]} size={28} />
-      <span><b>No. {pick}</b>{round ? ` · round ${round}` : ''} – <TL tid={tid} />{via ? <> (via <TL tid={via} abbr />)</> : ''}</span>
+      <span className="otc-logo"><Logo t={lg.teams[tid]} size={46} /></span>
+      <span className="otc-main"><b>No. {pick}</b>{round ? ` · round ${round}` : ''} – <TL tid={tid} />{via ? <> (via <TL tid={via} abbr />)</> : ''}</span>
       <span className="otc-tag">{mine ? 'You are on the clock' : ownerName(lg, tid) ? `${ownerName(lg, tid)} is on the clock` : 'On the clock'}</span>
     </div>
   );
@@ -108,8 +108,8 @@ export function PickTicker({ lg, slots, at, openPlayer, open }: any) {
         const idx = slots.indexOf(s), p = s.pid ? lg.players[s.pid] : null, st = teamPill(lg, s.tid), who = ownerName(lg, s.tid);
         return (
           <div key={s.n} role="listitem" className={`pt-item ${p ? 'done' : idx === at ? 'clock' : 'next'} ${who ? 'human' : ''}`} style={{ borderTopColor: st.background }}>
-            <span className="pt-top"><span className="pb-n">{s.n}</span><span className="pb-team" style={{ background: st.background, color: st.color }}>{lg.teams[s.tid]?.abbr}</span>{who ? <span className="pb-user">{who}</span> : null}</span>
-            <span className="pt-what">{p ? <button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button> : idx === at ? <b className="pb-otc">On the clock</b> : <span className="dim">next</span>}</span>
+            <span className="pt-top"><span className="pb-n">{s.n}</span><Logo t={lg.teams[s.tid]} size={20} /><span className="pb-team" style={{ background: st.background, color: st.color }}>{lg.teams[s.tid]?.abbr}</span>{who ? <span className="pb-user">{who}</span> : null}</span>
+            <span className="pt-what">{p ? <span className="pt-pl"><PFace lg={lg} p={p} size={26} /><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button></span> : idx === at ? <b className="pb-otc">On the clock</b> : <span className="dim">next</span>}</span>
           </div>
         );
       })}
