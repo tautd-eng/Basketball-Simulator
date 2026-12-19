@@ -61,17 +61,20 @@ const DOES: Record<string, string> = {
   'zone.never': 'Man-to-man every possession.',
 };
 
-const SECTIONS: [string, string][] = [
-  ['start', 'Getting around'], ['ovr', 'Overall and ratings'], ['roles', 'Roles'], ['ath', 'Athleticism'], ['sta', 'Stamina'], ['pot', 'Potential and scouting'],
-  ['dev', 'How players develop'], ['engine', 'How games are played'], ['tactics', 'Tactics'], ['build', 'Team building'],
-  ['money', 'Salaries and contracts'], ['draft', 'The draft'], ['fa', 'Free agency'], ['trades', 'Trades'],
-  ['season', 'Season, awards and history'], ['multi', 'Playing with friends'],
+const SECTIONS: [string, string, string, string][] = [
+  ['start', 'Getting around', '🧭', 'Buttons, saves, tables'], ['ovr', 'Overall and ratings', '📊', 'What OVR and attributes mean'], ['roles', 'Roles', '🧩', 'Player types and fit'],
+  ['ath', 'Athleticism', '⚡', 'Speed, leaping, ageing'], ['sta', 'Stamina', '🔋', 'Heavy minutes and fatigue'], ['pot', 'Potential and scouting', '🔭', 'Letters, ceilings, busts'],
+  ['dev', 'How players develop', '📈', 'Growth, peaks and decline'], ['news', 'League news', '📰', 'Stories and pop-ups'], ['engine', 'How games are played', '🏀', 'Possessions, shots, clutch'],
+  ['tactics', 'Tactics', '📋', 'Systems, matchups, familiarity'], ['coach', 'Coaches', '🎽', 'Staff window and firings'], ['build', 'Team building', '🏗️', 'Fit, depth, chemistry'],
+  ['money', 'Salaries and contracts', '💰', 'Cap, hard cap, options'], ['draft', 'The draft', '🎓', 'Lottery, board, grades'], ['fa', 'Free agency', '✍️', 'Waves, Bird rights, RFA'],
+  ['trades', 'Trades', '🔁', 'Value, picks, AI teams'], ['season', 'Season, awards and history', '🏆', 'Awards, records, Hall of Fame'], ['multi', 'Playing with friends', '👥', 'Online and hot-seat'],
 ];
+const ICON: Record<string, string> = Object.fromEntries(SECTIONS.map(([k, , i]) => [k, i]));
 
 function Sec({ id, title, open, children }: any) {
   return (
     <details className="panel guide-sec" id={'g-' + id} open={open}>
-      <summary><h2>{title}</h2></summary>
+      <summary><h2>{ICON[id] ? <span className="g-ic" aria-hidden>{ICON[id]}</span> : null}{title}</h2></summary>
       <div className="guide-body">{children}</div>
     </details>
   );
@@ -86,7 +89,7 @@ export function Guide({ onBack }: any) {
         {onBack && <button className="ghost small menu-back" onClick={onBack}>← Main menu</button>}
         <div className="team-head"><h2>Game guide</h2><button className="ghost small" onClick={() => setAll(a => !a)}>{all ? 'Close all' : 'Open all'}</button></div>
         <p className="note">What you need to know to run a team – ratings, development, the game engine, building a roster, money, the draft and free agency. Open a topic below.</p>
-        <nav className="guide-toc">{SECTIONS.map(([k, t]) => <button key={k} className="small" onClick={() => go(k)}>{t}</button>)}</nav>
+        <nav className="guide-grid">{SECTIONS.map(([k, t, i, b]) => <button key={k} className="g-card" onClick={() => go(k)}><span className="g-ic big" aria-hidden>{i}</span><span><b>{t}</b><span className="small-t dim">{b}</span></span></button>)}</nav>
       </div>
 
       <Sec id="start" title="Getting around" open={all}>
@@ -187,6 +190,16 @@ export function Guide({ onBack }: any) {
         ))}
         <p className="note">Tactics move results by a point or two per game – fitting them to your roster and the opponent matters more than any single choice. Matchups (who guards whom) are set per opponent in Team management.</p>
         <p><b>Systems:</b> {SYSTEMS.map((x, i) => <span key={x.k}>{i ? ' · ' : ''}<b>{x.t}</b> – {x.d}</span>)}</p>
+      </Sec>
+
+      <Sec id="coach" title="Coaches" open={all}>
+        <ul>
+          <li><b>You are your own head coach:</b> you pick the tactics yourself. Every other team has a head coach with a quality from ★ to ★★★★★.</li>
+          <li><b>What quality does:</b> a weaker coach misreads his roster, so he sometimes picks systems that do not fit his players – and sticks with that mistake all season. Good coaches pick what suits the roster.</li>
+          <li><b>Staff window:</b> at the start of every offseason, teams with an open job hire from the pool. Jobs are filled from the most attractive (the best record last season) down, and the top coaches only take a job that is good enough for them. A summary shows who was fired and who was hired.</li>
+          <li><b>Firings:</b> a coach whose team badly underperforms what its roster promised can be fired – unless the team is rebuilding or tanking on purpose. Very poor records also cost jobs.</li>
+          <li><b>CV:</b> open a coach from the team page to see every stop, record and playoff result in his career.</li>
+        </ul>
       </Sec>
 
       <Sec id="build" title="Team building" open={all}>

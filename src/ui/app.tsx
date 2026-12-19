@@ -1426,15 +1426,15 @@ function TeamPicks({ lg, tid }: any) {
     <div className="grid-2">
       <section className="panel">
         <h2>Picks they hold · {held.length}</h2>
-        {held.length ? <div className="tbl-wrap"><table className="tbl">
-          <thead><tr><th>Draft</th><th>Round</th><th className="l">Original team</th><th title="Where the pick would land if the season ended today (by the original team's projected record)">Proj. slot</th><th className="l">Note</th></tr></thead>
-          <tbody>{held.map((p: any) => <tr key={`${p.season}-${p.round}-${p.orig}`}>
-            <td>{p.season}</td><td>{p.round === 1 ? '1st' : '2nd'}</td>
-            <td className="l">{p.orig === tid ? <span className="dim">own</span> : nm(p.orig)}</td>
-            <td>{slot(p) ?? '–'}</td>
-            <td className="l dim">{pickTied(lg, p) ? 'tied up in a swap right' : ''}</td>
-          </tr>)}</tbody>
-        </table></div> : <p className="note">No draft picks.</p>}
+        {held.length ? <div className="dp-years">{[...new Set(held.map((p: any) => p.season))].map((y: any) => <div key={y} className="dp-year">
+          <span className="dp-y">{y}</span>
+          <div className="dp-row">{held.filter((p: any) => p.season === y).map((p: any) => { const [c1] = colorsOf(p.orig, lg.teams[p.orig]?.abbr); const sl = slot(p);
+            return <div key={`${p.season}-${p.round}-${p.orig}`} className={`dp-card r${p.round} ${p.orig !== tid ? 'other' : ''}`} style={{ '--c1': c1 } as any}>
+              <TLogo lg={lg} tid={p.orig} size={30} />
+              <span className="dp-txt"><b>{p.round === 1 ? '1st round' : '2nd round'}</b><span className="small-t dim">{p.orig === tid ? 'own pick' : <>from {nm(p.orig)}</>}{pickTied(lg, p) ? ' · swap right' : ''}</span></span>
+              {sl != null && <span className="dp-slot" title="Where the pick would land if the season ended today (by the original team's projected record)">{String(sl).startsWith("~") ? `~#${String(sl).slice(1)}` : `#${sl}`}</span>}
+            </div>; })}</div>
+        </div>)}</div> : <p className="note">No draft picks.</p>}
       </section>
       <section className="panel">
         <h2>Own picks traded away · {gone.length}</h2>

@@ -1,7 +1,7 @@
 // @ts-nocheck
 // Statistics: league leaders, sortable player stats and team stats, for any season played.
 import { PosFilter } from './posfilter';
-import { PFace, colorsOf } from './art';
+import { PFace, colorsOf , TLogo} from './art';
 import { posOk } from './positions';
 import { useMemo, useState } from 'react';
 import { useNavState, TL } from './nav';
@@ -251,7 +251,7 @@ export function StatsView({ lg, openPlayer, openTeam }: any) {
   const pg = mode === 'pg';
   const tv = (k: string, opp = false) => (r: any) => (pg ? (opp ? r.opp : r.st)[k] / r.gp : (opp ? r.opp : r.st)[k]);
   const cols = [
-    { key: 'name', label: 'Team', left: true, asc: true, get: (r: any) => lg.teams[r.tid]?.name ?? r.tid, fmt: (v: any, r: any) => <button className="link" onClick={() => openTeam(r.tid)}>{v}</button> },
+    { key: 'name', label: 'Team', left: true, asc: true, get: (r: any) => lg.teams[r.tid]?.name ?? r.tid, fmt: (v: any, r: any) => <span className="lt-team"><TLogo lg={lg} tid={r.tid} size={22} /><button className="link" onClick={() => openTeam(r.tid)}>{v}</button></span> },
     { key: 'w', label: 'W', get: (r: any) => (po ? null : r.w) },
     { key: 'l', label: 'L', asc: true, get: (r: any) => (po ? null : r.l) },
     { key: 'pts', label: 'Pts', get: tv('pts'), fmt: pg ? f1 : f0 },

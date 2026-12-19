@@ -109,7 +109,7 @@ export function TeamHome({ lg, t, openPlayer, chem, chemAvg }: any) {
             <b className="th-name">{p.name}</b>
             <span className="dim">{posLabel(p)} · {ageIn(p, S)} yrs</span>
             <Skills p={p} season={S} max={4} size="block" />
-            <span className="th-stat">{per(p, 'pts').toFixed(1)} <i>pts</i> {per(p, 'reb').toFixed(1)} <i>reb</i> {per(p, 'ast').toFixed(1)} <i>ast</i></span>
+            <span className="th-stat">{p.cur.gp ? <>{per(p, 'pts').toFixed(1)} <i>pts</i> {per(p, 'reb').toFixed(1)} <i>reb</i> {per(p, 'ast').toFixed(1)} <i>ast</i></> : <i>no games yet</i>}</span>
           </button>
         ))}
       </div>
@@ -118,7 +118,7 @@ export function TeamHome({ lg, t, openPlayer, chem, chemAvg }: any) {
         {bench.map((p: any) => (
           <button key={p.id} className={`th-bp ${p.injury > 0 ? 'hurt' : ''}`} onClick={() => openPlayer(p.id)} title={p.injury > 0 ? `Injured${p.inj ? ': ' + injName(p.inj.k) : ''}` : ''}>
             <PFace lg={lg} p={p} size={44} />
-            <span><b>{p.name}</b> <Skills p={p} season={S} max={3} /><br /><span className="dim small-t">{posLabel(p)} · OVR {ovrOf(p.z, p.id)} · {per(p, 'pts').toFixed(1)} pts{p.injury > 0 ? ' · out' : ''}</span></span>
+            <span><b>{p.name}</b> <Skills p={p} season={S} max={3} /><br /><span className="dim small-t">{posLabel(p)} · OVR {ovrOf(p.z, p.id)}{p.cur.gp ? ` · ${per(p, 'pts').toFixed(1)} pts` : ''}{p.injury > 0 ? ' · out' : ''}</span></span>
           </button>
         ))}
       </div>
@@ -141,6 +141,7 @@ export function TeamHome({ lg, t, openPlayer, chem, chemAvg }: any) {
             <div className="th-bars" aria-label="Recent seasons">
               {recent.map(({ h, st }: any) => { const p = st.w / Math.max(1, st.w + st.l); const po = h.po?.[t.tid] ?? 0; return (
                 <div key={h.season} className="th-bar" title={`${sl(h.season)}: ${st.w}–${st.l}${h.po ? ' · ' + finishLabel(po, h.poRounds) : ''}`}>
+                  <span className="th-wl">{st.w}</span>
                   <span className={`th-fill ${h.champion === t.tid ? 'champ' : po > 0 ? 'po' : ''}`} style={{ height: `${Math.max(4, p * 100)}%` }} />
                   <span className="th-yr">{String(h.season).slice(2)}</span>
                 </div>); })}

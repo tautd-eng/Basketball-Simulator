@@ -88,7 +88,7 @@ function AllPlayers({ lg, openPlayer, openTeam }: any) {
   const cols = grouped([
     { key: 'rank', label: '#', get: (r: any) => -ovrOf(r.p.z, r.p.id), fmt: () => '' },
     { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <><PFace lg={lg} p={r.p} /><button className="link" onClick={() => openPlayer(r.p.id)}>{v}</button></> },
-    { key: 'team', label: 'Team', left: true, get: (r: any) => (r.p.tid ? lg.teams[r.p.tid].abbr : 'FA'), title: 'FA – free agent', fmt: (v: any, r: any) => r.p.tid ? <button className="link" onClick={() => openTeam(r.p.tid)}>{v}</button> : <span className="dim">FA</span> },
+    { key: 'team', label: 'Team', left: true, get: (r: any) => (r.p.tid ? lg.teams[r.p.tid].abbr : 'FA'), title: 'FA – free agent', fmt: (v: any, r: any) => r.p.tid ? <span className="lt-team"><TLogo lg={lg} tid={r.p.tid} size={18} /><button className="link" onClick={() => openTeam(r.p.tid)}>{v}</button></span> : <span className="dim">FA</span> },
     { key: 'pos', label: 'Pos', get: (r: any) => natural(r.p), fmt: (_: any, r: any) => <span className="dim">{posLabel(r.p)}</span> },
     htCol((r: any) => r.p.ht),
     { key: 'age', label: 'Age', asc: true, get: (r: any) => ageIn(r.p, S) },
@@ -272,7 +272,7 @@ export function Progression({ lg, openPlayer, openTeam }: any) {
   const dCls = (d: number) => (d > 0 ? 'pos' : d < 0 ? 'neg' : 'dim');
   const cols = [
     { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <><PFace lg={lg} p={r.p} /><button className="link" onClick={() => openPlayer(r.p.id)}>{v}</button></> },
-    { key: 'team', label: 'Team', left: true, get: (r: any) => (r.tid ? lg.teams[r.tid]?.abbr ?? r.tid : 'FA'), fmt: (v: any, r: any) => r.tid ? <button className="link" onClick={() => openTeam(r.tid)}>{v}</button> : <span className="dim">FA</span> },
+    { key: 'team', label: 'Team', left: true, get: (r: any) => (r.tid ? lg.teams[r.tid]?.abbr ?? r.tid : 'FA'), fmt: (v: any, r: any) => r.tid ? <span className="lt-team"><TLogo lg={lg} tid={r.tid} size={18} /><button className="link" onClick={() => openTeam(r.tid)}>{v}</button></span> : <span className="dim">FA</span> },
     { key: 'age', label: 'Age', asc: true, get: (r: any) => r.age },
     { key: 'before', label: 'Before', title: `OVR in ${S - 1}`, get: (r: any) => r.before, fmt: (v: any, r: any) => (r.rookie ? <span className="dim">–</span> : v) },
     { key: 'after', label: 'Now', title: `OVR in ${S}`, get: (r: any) => r.after, fmt: (v: any) => <Ovr v={v} /> },

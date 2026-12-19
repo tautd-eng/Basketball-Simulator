@@ -85,7 +85,7 @@ export function TeamSalary({ lg, tid, openPlayer, openTeam, title, focus }: any)
         <thead><tr><th className="l">Player</th><th>Pos</th><th>Age</th><th>OVR</th>{YRS.map(s => <th key={s}>{seasonLabel(s)}</th>)}</tr></thead>
         <tbody>
           {ps.map((p: any) => <tr key={p.id} className={focus?.includes(p.id) ? 'sal-focus' : ''}>
-            <td className="l"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button>{p.contract.rookie ? <span className="chip tiny" title="Rookie contract – a restricted free agent when it ends">R</span> : null}</td>
+            <td className="l"><PFace lg={lg} p={p} /><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button>{p.contract.rookie ? <span className="chip tiny" title="Rookie contract – a restricted free agent when it ends">R</span> : null}</td>
             <td className="dim">{posLabel(p)}</td><td>{ageIn(p, S)}</td><td>{ovrOf(p.z, p.id)}</td>
             {YRS.map(s => {
               const o = opt(p, s);

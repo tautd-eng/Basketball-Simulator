@@ -96,17 +96,18 @@ export function TeamHistory({ lg, tid, openPlayer }: any) {
   if (!seasons.length) return <p className="note">The franchise history starts filling in after the first season.</p>;
   return (
     <>
-      <div className="kv">
-        <div><span className="dim">All-time record</span> {W}–{L} ({(W / Math.max(1, W + L)).toFixed(3).replace(/^0/, '')})</div>
-        <div><span className="dim">Titles</span> {titles ? `🏆 ${titles}` : 0} · Finals {finals} · Playoff seasons {poApps}/{seasons.length}</div>
-        <div><span className="dim">GM now</span> {gmOf(lg, tid)}</div>
+      <div className="th-stats hist-cards">
+        <div className="th-card"><span className="th-k">All-time</span><span className="th-v">{W}–{L}</span><span className="th-sub">{(W / Math.max(1, W + L)).toFixed(3).replace(/^0/, '')}</span></div>
+        <div className="th-card"><span className="th-k">Titles</span><span className="th-v">{titles ? `🏆 ${titles}` : 0}</span><span className="th-sub">Finals {finals}</span></div>
+        <div className="th-card"><span className="th-k">Playoff seasons</span><span className="th-v">{poApps}/{seasons.length}</span></div>
+        <div className="th-card"><span className="th-k">GM now</span><span className="th-v small-v">{gmOf(lg, tid)}</span></div>
       </div>
       <div className="tbl-wrap"><table className="tbl">
         <thead><tr><th>Season</th><th className="l">Team</th><th>W</th><th>L</th><th>%</th><th>Conf.</th><th className="l">Playoffs</th><th className="l">GM</th><th className="l">Best player</th></tr></thead>
         <tbody>{seasons.map(({ h, st, rank }: any) => {
           const b = best(h.season);
           return <tr key={h.season} className={h.champion === tid ? 'mine' : ''}>
-            <td><button className="link" title="Roster that season" onClick={() => setOpen(h.season)}>{sl(h.season)}</button></td><td className="l">{st.name}</td><td>{st.w}</td><td>{st.l}</td><td>{(st.w / Math.max(1, st.w + st.l)).toFixed(3).replace(/^0/, '')}</td>
+            <td><button className="link" title="Roster that season" onClick={() => setOpen(h.season)}>{sl(h.season)}</button></td><td className="l">{st.name}</td><td>{st.w}</td><td>{st.l}</td><td><span className="h2h-pct"><span className="h2h-bar"><i style={{ width: `${st.w / Math.max(1, st.w + st.l) * 100}%` }} /></span>{(st.w / Math.max(1, st.w + st.l)).toFixed(3).replace(/^0/, '')}</span></td>
             <td>{rank || '–'}</td>
             <td className="l">{h.po ? finishLabel(h.po[tid], h.poRounds) : h.champion === tid ? '🏆 Champion' : h.runnerUp === tid ? 'Finals' : '–'}</td>
             <td className="l">{(lg.gmHist?.[h.season]?.[tid] ?? []).join(' → ') || <span className="dim" title="GMs are recorded from this version on">–</span>}{h.gmoy?.tid === tid ? <span className="chip tiny" title={`GM of the Year: projected ${h.gmoy.baseW} wins after the lottery`}>GM of the Year</span> : null}</td>
@@ -387,9 +388,9 @@ export function TeamH2H({ lg, tid, openTeam }: any) {
   const since = all.find(x => x.r.since != null)?.r.since;
   const rows = all.map(({ t, r }) => ({ key: t.tid, t, r, tot: tot(r) }));
   const cols = [
-    { key: 'team', label: 'Opponent', left: true, asc: true, get: (x: any) => x.t.name, fmt: (v: any, x: any) => <button className="link" onClick={() => setOpp(x.t.tid)}>{v}</button> },
+    { key: 'team', label: 'Opponent', left: true, asc: true, get: (x: any) => x.t.name, fmt: (v: any, x: any) => <span className="lt-team"><TLogo lg={lg} tid={x.t.tid} size={22} /><button className="link" onClick={() => setOpp(x.t.tid)}>{v}</button></span> },
     { key: 'tot', label: 'Total', title: 'All games: regular season, play-in and playoffs', get: (x: any) => x.tot[0] - x.tot[1], fmt: (_: any, x: any) => wl(x.tot) },
-    { key: 'pct', label: '%', get: (x: any) => (x.tot[0] + x.tot[1] ? x.tot[0] / (x.tot[0] + x.tot[1]) : null), fmt: (v: any) => (v == null ? '–' : v.toFixed(3).replace(/^0/, '')) },
+    { key: 'pct', label: '%', get: (x: any) => (x.tot[0] + x.tot[1] ? x.tot[0] / (x.tot[0] + x.tot[1]) : null), fmt: (v: any) => (v == null ? '–' : <span className="h2h-pct"><span className="h2h-bar"><i style={{ width: `${v * 100}%` }} /></span>{v.toFixed(3).replace(/^0/, '')}</span>) },
     { key: 'reg', label: 'Regular season', get: (x: any) => x.r.reg[0] - x.r.reg[1], fmt: (_: any, x: any) => wl(x.r.reg) },
     { key: 'po', label: 'Playoff games', get: (x: any) => x.r.po[0] - x.r.po[1], fmt: (_: any, x: any) => wl(x.r.po) },
     { key: 'ser', label: 'Series', get: (x: any) => x.r.series[0] - x.r.series[1], fmt: (_: any, x: any) => wl(x.r.series) },

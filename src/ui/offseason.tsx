@@ -843,9 +843,9 @@ export function FreeAgentsView({ lg, onChange, openPlayer }: any) {
           <div className="tbl-wrap"><table className="tbl">
             <thead><tr><th className="l">Player</th><th>OVR</th><th className="l">Contract</th><th></th></tr></thead>
             <tbody>{mine.map((p: any) => <tr key={p.id}>
-              <td className="l"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button> <span className="dim">{posLabel(p)}</span></td>
+              <td className="l"><PFace lg={lg} p={p} /><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button> <span className="dim">{posLabel(p)}</span></td>
               <td><Ovr v={ovrOf(p.z, p.id)} /></td>
-              <td className="l dim">{moneyOf(p.contract.sal, N)} through {p.contract.exp}</td>
+              <td className="l dim nowrap">{moneyOf(p.contract.sal, N)} <span className="small-t">→{String(p.contract.exp).slice(2)}</span></td>
               <td>{canSign && (rel === p.id
                 ? <><button className="small danger" onClick={() => { const r = run(lg, { t: 'release', pid: p.id }); setMsg(r.msg); setRel(null); onChange(); }}>Really release</button> <button className="small ghost" onClick={() => setRel(null)}>No</button></>
                 : <button className="small" onClick={() => setRel(p.id)}>Release</button>)}</td>
