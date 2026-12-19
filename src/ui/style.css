@@ -2111,3 +2111,24 @@ main select option { background: var(--surface); color: var(--ink); }
 @media (max-width: 760px) { .mg-meters { margin-left: 0; width: 100%; } .mg-meter { flex: 1; min-width: 0; } }
 .sa-speed { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; margin-top: 6px; }
 .sa-speed .seg button { padding: 3px 9px; }
+/* the door: sign in or play offline */
+.door-card { max-width: 760px; }
+.door { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0 8px; text-align: left; }
+.door-opt { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: linear-gradient(180deg, var(--surface), var(--sunk)); }
+.door-opt h2 { margin: 0; font-size: 18px; }
+.door-acct { border-color: color-mix(in srgb, var(--accent, #3fb565) 55%, var(--line)); }
+.door-opt input { width: 100%; box-sizing: border-box; }
+.door-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.door-off button { margin-top: auto; align-self: flex-start; }
+.menu-status { font-size: 13px; opacity: .85; margin: 4px 0 10px; }
+@media (max-width: 760px) { .door { grid-template-columns: 1fr; } }
+/* main menu: dark cards with icons */
+.main-menu button { display: grid; grid-template-columns: 36px 1fr; grid-template-rows: auto auto; column-gap: 12px; align-items: center; background: linear-gradient(180deg, var(--surface), var(--sunk)); color: var(--ink); border: 1px solid var(--line); transition: border-color .15s, transform .15s; }
+.main-menu button:hover { border-color: var(--accent); transform: translateY(-1px); }
+.main-menu button .mm-ic { grid-row: 1 / 3; font-style: normal; font-size: 24px; text-align: center; }
+.main-menu button b, .main-menu button span { grid-column: 2; }
+.main-menu button.primary { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, #000)); color: #fff; border-color: transparent; }
+.door-opt input { background: var(--sunk); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font: inherit; }
+.door-opt input:focus { outline: none; border-color: var(--accent); }
+.door-opt button:not(.primary) { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; }
+.door-off button { font-weight: 700; }

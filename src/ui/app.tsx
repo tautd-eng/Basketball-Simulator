@@ -35,7 +35,8 @@ import { PlayingAs, HumansPanel } from './humans';
 import { SalaryView } from './salaries';
 import { OnlinePanel, OnlineBar, useOnline } from './online';
 import { openOnline, bindApp, slotOf } from '../online/sync';
-import { currentUser } from '../online/client';
+import { currentUser, signIn, signUp, signOut } from '../online/client';
+import { entryMode, setEntry, acctList, acctDownload, acctDelete, acctUploadAll, acctStatus } from '../online/account';
 import { installTableExport } from './export';
 import { isHuman, humans } from '../league/humans';
 import { roleOf } from '../archetypes';
@@ -190,6 +191,7 @@ function App() {
   if (lg) NOW.season = lg.season;
   useEffect(() => { try { (window as any).__lg = lg; } catch { /* debugging handle */ } }, [lg]);
   const [ready, setReady] = useState(false);
+  const [, bumpMenu] = useState(0);
   const [rev, setRev] = useState(0);
   const [tab, setTab] = useState(() => {
     // older links used Lithuanian section names
@@ -374,7 +376,8 @@ function App() {
       : screen === 'host' ? <HostScreen onNew={() => { setHostAfter(true); setSlot(newSlotId()); setScreen('new'); }} onLoad={(id: string) => switchTo(id, true)} onBack={back} />
       : screen === 'prefs' ? <PrefsScreen onBack={back} />
       : screen === 'guide' ? <div className="guide-page"><Guide onBack={back} /></div>
-      : <MainMenu go={(k: string) => { if (k === 'join') setShowOnline(true); else { if (k === 'new') setSlot(newSlotId()); setScreen(k as any); } }} />;
+      : !entryMode() ? <EntryScreen onDone={() => bumpMenu(x => x + 1)} />
+      : <MainMenu go={(k: string) => { if (k === 'join') setShowOnline(true); else if (k === 'door') { signOut(); setEntry(null); bumpMenu(x => x + 1); } else { if (k === 'new') setSlot(newSlotId()); setScreen(k as any); } }} />;
     return <>{body}{onlinePanel}</>;
   }
 
@@ -704,6 +707,48 @@ function VisitCounter() {
   const n = (x: number) => x.toLocaleString('en-US');
   return <p className="dim small-t visit-count" title={`${n(v.visits)} visits in all · ${n(v.today)} people today`}>👥 {n(v.visitors)} people have played · {n(v.week)} this week · <span className="pos">{n(v.online)} online now</span></p>;
 }
+/** The door: sign in (saves follow you to every device) or play offline (saves stay in this browser). */
+function EntryScreen({ onDone }: any) {
+  const [email, setEmail] = useState(''); const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  const act = async (fn: () => Promise<any>) => { setBusy(true); setMsg(''); try { await fn(); setEntry('account'); acctUploadAll().catch(() => {}); onDone(); } catch (e: any) { setMsg(e?.message ?? String(e)); } finally { setBusy(false); } };
+  return (
+    <div className="setup menu-screen">
+      <div className="setup-card menu-card door-card">
+        <span className="ball big-ball" aria-hidden="true"></span>
+        <h1>Basketball Simulator</h1>
+        <div className="door">
+          <form className="door-opt door-acct" onSubmit={e => { e.preventDefault(); if (email && pw) act(() => signIn(email, pw)); }}>
+            <h2>☁️ Sign in</h2>
+            <p className="note">Your saves are kept in your account and open on any device – phone, laptop, another browser. Needed for online leagues with friends.</p>
+            <input type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" />
+            <input type="password" placeholder="Password (6+ characters)" value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password" />
+            <div className="door-btns">
+              <button type="submit" className="primary" disabled={busy || !email || !pw}>Sign in</button>
+              <button type="button" disabled={busy || !email || pw.length < 6} onClick={() => act(() => signUp(email, pw))}>Create account</button>
+            </div>
+            {msg && <p className="neg small-t">{msg}</p>}
+          </form>
+          <div className="door-opt door-off">
+            <h2>📴 Play offline</h2>
+            <p className="note">No account needed. Saves stay <b>only in this browser on this device</b>: they do not show up on your phone or another computer, and clearing the browser's data deletes them. You can still move a league by hand with a save file, and sign in later.</p>
+            <button disabled={busy} onClick={() => { setEntry('offline'); onDone(); }}>Play offline</button>
+          </div>
+        </div>
+        <VisitCounter />
+        <p className="dim small-t">Version {BUILD}</p>
+      </div>
+    </div>
+  );
+}
+function MenuStatus({ go }: any) {
+  const [, b] = useState(0);
+  useEffect(() => { const f = () => b(x => x + 1); acctStatus.listeners.add(f); return () => { acctStatus.listeners.delete(f); }; }, []);
+  const u = currentUser();
+  if (!u) return <p className="menu-status">📴 Playing offline – saves stay on this device. <button className="link" onClick={() => go('door')}>Sign in</button></p>;
+  return <p className="menu-status">☁️ Signed in as <b>{u.email}</b>{acctStatus.ready === false ? ' – account saves are not switched on yet, saves stay on this device' : ' – saves sync to your account'}{acctStatus.busy ? ' · syncing…' : ''}. <button className="link" onClick={() => go('door')}>Sign out</button></p>;
+}
+const MENU_IC: Record<string, string> = { new: '🏀', load: '📂', host: '🌐', join: '🤝', guide: '📖', prefs: '⚙️' };
 function MainMenu({ go }: any) {
   const items: [string, string, string][] = [
     ['new', 'New game', 'Start a league from any season since 1979–80, or today\'s NBA'],
@@ -718,8 +763,9 @@ function MainMenu({ go }: any) {
       <div className="setup-card menu-card">
         <span className="ball big-ball" aria-hidden="true"></span>
         <h1>Basketball Simulator</h1>
+        <MenuStatus go={go} />
         <nav className="main-menu" aria-label="Main menu">
-          {items.map(([k, t, d]) => <button key={k} className={k === 'new' ? 'primary' : ''} onClick={() => go(k)}><b>{t}</b><span>{d}</span></button>)}
+          {items.map(([k, t, d]) => <button key={k} className={k === 'new' ? 'primary' : ''} onClick={() => go(k)}><i className="mm-ic" aria-hidden>{MENU_IC[k]}</i><b>{t}</b><span>{d}</span></button>)}
         </nav>
         <VisitCounter />
         <p className="dim small-t">Version {BUILD}</p>
@@ -733,24 +779,48 @@ function LoadScreen({ onLoad, onBack }: any) {
   const [edit, setEdit] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [ask, setAsk] = useState<string | null>(null);
-  const refresh = () => listSaves().then(setSaves);
+  const [acct, setAcct] = useState<any[] | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  const signed = !!currentUser();
+  const refresh = () => { listSaves().then(setSaves); if (signed) acctList().then(a => setAcct(a ?? [])).catch((e: any) => { setAcct([]); setErr(e?.message ?? String(e)); }); };
   useEffect(() => { refresh(); }, []);
+  // one list: this device's saves and the account's, the newer copy wins
+  const rows = (() => {
+    if (!saves) return null;
+    const m = new Map<string, any>();
+    for (const sv of saves) m.set(sv.id, { ...sv, local: true });
+    for (const a of acct ?? []) {
+      const t = Date.parse(a.updated_at), l = m.get(a.id);
+      if (l) m.set(a.id, { ...l, inAcct: true, newer: t > l.updated + 5000 ? t : 0 });
+      else m.set(a.id, { id: a.id, name: a.name, label: a.label, updated: t, inAcct: true, newer: t });
+    }
+    return [...m.values()].sort((a, b) => Math.max(b.updated, b.newer || 0) - Math.max(a.updated, a.newer || 0));
+  })();
+  const open = async (sv: any) => {
+    if (!sv.newer) return onLoad(sv.id);
+    setBusyId(sv.id); setErr('');
+    try { await acctDownload(sv.id); onLoad(sv.id); } catch (e: any) { setErr(e?.message ?? String(e)); } finally { setBusyId(null); }
+  };
   return (
     <div className="setup">
       <div className="setup-card">
         <button className="ghost small menu-back" onClick={onBack}>← Main menu</button>
         <h1>Load game</h1>
-        {saves === null ? <p className="note">Loading…</p> : !saves.length ? <p className="note">No saved leagues in this browser yet.</p> :
-          <ul className="save-list">{saves.map(sv => (
+        {signed ? <p className="note small-t">☁️ Signed in as <b>{currentUser()!.email}</b> – your account's saves are listed too.{acctStatus.ready === false ? ' Account saves are not switched on on the server yet, so only this device\'s saves show.' : ''}</p>
+          : <p className="note small-t">📴 Offline – only the saves in this browser show here.</p>}
+        {err && <p className="neg small-t">{err}</p>}
+        {rows === null ? <p className="note">Loading…</p> : !rows.length ? <p className="note">No saved leagues yet.</p> :
+          <ul className="save-list">{rows.map((sv: any) => (
             <li key={sv.id}>
               {edit === sv.id
                 ? <span className="save-edit"><input value={name} onChange={e => setName(e.target.value)} aria-label="Save name" /><button className="small primary" onClick={async () => { const l = await loadLeague(sv.id); if (l) { l.saveName = name.trim() || sv.name; await saveLeague(l, sv.id); } setEdit(null); refresh(); }}>Save</button></span>
-                : <span><b>{sv.name}</b>{sv.id.startsWith('online-') ? <span className="chip tiny">online</span> : null}<br /><span className="dim">{sv.label} · saved {new Date(sv.updated).toLocaleString()}</span></span>}
+                : <span><b>{sv.name}</b>{sv.id.startsWith('online-') ? <span className="chip tiny">online</span> : null}{signed && !sv.id.startsWith('online-') ? (sv.inAcct ? <span className="chip tiny" title="Kept in your account – opens on any device">☁️ account</span> : <span className="chip tiny" title="Not in your account yet – it is copied there the next time it is saved">this device</span>) : null}<br /><span className="dim">{sv.label} · saved {new Date(Math.max(sv.updated, sv.newer || 0)).toLocaleString()}{sv.newer ? (sv.local ? ' · newer copy in your account' : ' · from your account') : ''}</span></span>}
               <span className="save-actions">
-                <button className="small primary" onClick={() => onLoad(sv.id)}>Load</button>
-                <button className="small" onClick={() => { setEdit(sv.id); setName(sv.name); }}>Rename</button>
+                <button className="small primary" disabled={busyId === sv.id} onClick={() => open(sv)}>{busyId === sv.id ? 'Loading…' : 'Load'}</button>
+                {sv.local && <button className="small" onClick={() => { setEdit(sv.id); setName(sv.name); }}>Rename</button>}
                 {ask === sv.id
-                  ? <><button className="small danger" onClick={async () => { await deleteSave(sv.id); setAsk(null); refresh(); }}>Delete for good</button> <button className="small ghost" onClick={() => setAsk(null)}>Cancel</button></>
+                  ? <><button className="small danger" onClick={async () => { if (sv.local) await deleteSave(sv.id); if (sv.inAcct) await acctDelete(sv.id).catch(() => {}); setAsk(null); refresh(); }}>{sv.inAcct ? 'Delete everywhere' : 'Delete for good'}</button> <button className="small ghost" onClick={() => setAsk(null)}>Cancel</button></>
                   : <button className="small ghost" onClick={() => setAsk(sv.id)}>Delete</button>}
               </span>
             </li>
