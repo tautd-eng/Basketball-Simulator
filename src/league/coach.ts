@@ -10,7 +10,7 @@ import { planOf } from '../ai/plan';
 /** One season of his as a head coach. po: how far his team went in the playoffs; out: he was let go after it. */
 export interface CvRow { s: number; tid: string; w: number; l: number; po?: string; out?: 'fired'; miss?: boolean; exp?: number }
 export interface Coach { id: string; name: string; q: number; from: number; born: number; bg: string; cv: CvRow[]; pot?: number }
-export const COACH = { noise: 5, fireWp: 0.36, fireQ: 0.65, under: 0.13, underP: 0.7, prodigy: 0.03, growHead: 0.16, growOff: 0.06,
+export const COACH = { noise: 5, fireWp: 0.36, fireQ: 0.65, under: 0.13, underP: 0.7, prodigy: 0.04, growHead: 0.14, growOff: 0.06, potBase: 0.06, potSd: 0.18, fadeAge: 59, fade: 0.02,
   // penalties: missed the playoffs his roster should have made / badly under his roster / fired
   missQ: -0.04, underQ: -0.015, underBy: 0.1, firedQ: -0.02, firedPot: -0.03 };
 
@@ -49,11 +49,12 @@ function newCoach(lg: League, rng: Rng, season: number, kind: 'new' | 'est' = 'n
     bg = `${BG[Math.floor(rng.next() * BG.length)]} (${yrs} seasons)`;
   } else if (rng.chance(COACH.prodigy)) {
     q = 0.68 + 0.08 * rng.next();
-    pot = Math.min(0.97, q + 0.08 + 0.1 * rng.next());
+    pot = Math.min(0.97, q + 0.08 + 0.16 * rng.next());
     bg = `${PRODIGY[Math.floor(rng.next() * PRODIGY.length)]} (${yrs} seasons)`;
   } else {
     q = Math.max(0.2, Math.min(0.64, 0.42 + 0.1 * rng.normal()));
-    pot = Math.max(q, Math.min(0.95, q + 0.05 + Math.abs(rng.normal()) * 0.17));
+    // the ceiling: most settle around ★★★, some reach ★★★★, a rare one ★★★★★ (wide: some never get far)
+    pot = Math.max(q, Math.min(0.95, q + COACH.potBase + COACH.potSd * rng.normal()));
     bg = `${BG[Math.floor(rng.next() * BG.length)]} (${yrs} seasons)`;
   }
   const c: Coach = { id, name: `${FIRST[Math.floor(rng.next() * FIRST.length)]} ${LAST[Math.floor(rng.next() * LAST.length)]}`, q: r2(q), pot: r2(pot), from: season, born: season - 34 - Math.floor(rng.next() * 24), bg, cv: [] };
@@ -66,7 +67,7 @@ export function developCoach(c: Coach, season: number, rng: Rng, head: boolean, 
   const age = season - c.born;
   if (pen) { c.q += pen.dq; c.pot = Math.round(Math.max(0.15, c.pot + pen.dpot) * 100) / 100; }
   if (pen?.stall) { /* a failed season: no growth this year */ }
-  else if (age >= 64) c.q -= 0.012 * rng.next();
+  else if (age >= COACH.fadeAge) c.q -= COACH.fade * (0.5 + rng.next());
   else if (c.pot > c.q) c.q += (c.pot - c.q) * (head ? COACH.growHead : COACH.growOff) * (0.6 + 0.8 * rng.next());
   c.q = Math.round(Math.max(0.12, Math.min(0.98, c.q)) * 100) / 100;
 }
