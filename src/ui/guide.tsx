@@ -258,6 +258,7 @@ export function Guide({ onBack }: any) {
           <li>Build a trade or use the trade finder (also from a player's profile): it lists deals the other team accepts for what you offer, by market value.</li>
           <li>Salaries must fit under the hard cap and rosters within 13–15. Trades close at the deadline and reopen after the playoffs (draft-day trades happen too); open offers expire at the deadline.</li>
           <li>Computer teams make you offers too (Trades → offers for you); they stand about a week.</li>
+          <li><b>New arrivals stay:</b> a computer team keeps a player it traded for through the rest of that season (summer to deadline) – unless he asks out, or the team changes direction (goes all in, starts tanking, or its plan turns from contending to rebuilding or back). Nobody buys back a player it traded away the same season.</li>
           <li><b>Trade requests:</b> now and then a star on a team that missed the playoffs two years running asks to be traded. He will not extend or re-sign there – unless the team turns things around.</li>
           <li><b>Commissioner mode</b> lets you execute any trade between any teams (rules still apply) and bring retired players back.</li>
         </ul>

@@ -81,7 +81,28 @@ const owner = (lg: League, season: number, round: number, orig: string) => (lg.p
  * A player a team has just traded for is not shopped again right away: AI GMs leave him alone for about
  * a month in the season, and for the rest of the same summer.
  */
+/**
+ * A computer team keeps a player it traded for: he was part of a plan, so it does not flip him on again the same
+ * season (from that summer through the deadline) – unless he asks out, or the team's direction has changed since
+ * the deal (contender → rebuild, an all-in push or a tank begun or ended).
+ */
+export function keepsNewcomer(lg: League, p: Player) {
+  const a = (p as any).acq as { s: number; to?: string; mode?: string | null; strat?: string | null } | undefined;
+  if (!a || !p.tid || isHuman(lg, p.tid) || a.s !== lg.season) return false;
+  if (a.to && a.to !== p.tid) return false;                 // he has moved since by other means (waived, signed)
+  if ((p as any).treq?.tid === p.tid) return false;          // he wants out
+  const t = lg.teams[p.tid];
+  if (a.mode !== undefined && direction(t.mode ?? null, t.strategy ?? null) !== direction(a.mode, a.strat ?? null)) return false;
+  return true;
+}
+/** A team's broad direction: win now, in between, or building for later – its strategy, or an all-in push / a tank (retooling, clearing cap room or a young team rising don't change it). */
+function direction(mode: string | null | undefined, strat: string | null | undefined) {
+  if (mode === 'allin') return 'now';
+  if (mode === 'tank') return 'later';
+  return strat === 'contend' ? 'now' : strat === 'rebuild' ? 'later' : 'mid';
+}
 export function justTraded(lg: League, p: Player) {
+  if (keepsNewcomer(lg, p)) return true;
   const a = (p as any).acq as { s: number; ph: string; day: number } | undefined;
   if (!a) return false;
   if (lg.phase === 'regular' && a.ph === 'regular' && a.s === lg.season) return lg.day - a.day < 30;
@@ -118,7 +139,7 @@ function planKeeps(lg: League, t: Team) {
 /** Did this team trade him away this season? (nobody buys back the player it just sold) */
 export function soldBy(lg: League, p: Player, tid: string) {
   const a = (p as any).acq;
-  return !!a && a.from === tid && a.s === lg.season;
+  return !!a && a.s === lg.season && (a.from === tid || (a.sold ?? []).includes(tid));
 }
 /** Is a pick tied up in an outstanding swap / less-favourable right? */
 export function pickTied(lg: League, pk: { season: number; round: number; orig: string }) {
@@ -595,7 +616,10 @@ export function executeTrade(lg: League, a: string, b: string, aGets: TradeAsset
     for (const x of xs) {
       if (x.pid) {
         const p = lg.players[x.pid];
-        (p as any).acq = { s: lg.season, ph: lg.phase, day: lg.day, from };
+        const prev = (p as any).acq, T = lg.teams[to];
+        // every team that sent him away this season (nobody buys back a player it sold)
+        const sold = [...new Set([...(prev && prev.s === lg.season ? [...(prev.sold ?? []), prev.from] : []), from])].filter(Boolean);
+        (p as any).acq = { s: lg.season, ph: lg.phase, day: lg.day, from, to, sold, mode: T.mode ?? null, strat: T.strategy ?? null };
         lg.teams[from].roster = lg.teams[from].roster.filter(id => id !== p.id);
         addRoster(lg.teams[to].roster, p.id);
         p.tid = to;
@@ -872,7 +896,7 @@ export function findDeal(lg: League, A: Team, others: Team[], rng: Rng) {
     // candidate assets A could give, ordered by how much more B values them than A
     const cands: { a: TradeAsset; edge: number; sal: number; back?: boolean }[] = [];
     for (const p of myPlayers) {
-      if (myCore.has(p.id)) continue;
+      if (myCore.has(p.id) || soldBy(lg, p, B.tid)) continue;
       cands.push({ a: { pid: p.id }, edge: playerValue(p, S, horizonOf(B)) - playerValue(p, S, hA), sal: p.contract.sal });
     }
     for (const pk of myPicks) {
@@ -943,8 +967,8 @@ export function findSale(lg: League, A: Team, others: Team[], rng: Rng) {
       // B pays with picks and young players first, salary filler if needed
       const cands: TradeAsset[] = [
         ...(lg.picks ?? []).filter(pk => pk.owner === B.tid && !pickUsed(lg, pk)).sort((x, y) => x.round - y.round).map(pk => ({ pick: { season: pk.season, round: pk.round, orig: pk.orig } })),
-        ...B.roster.map(pid => lg.players[pid]).filter(q => ageIn(q, S) <= 24 && !protectedYoung(lg, q) && !tradeLocked(lg, q)).sort((x, y) => pv(lg, y, 'tank', A.tid) - pv(lg, x, 'tank', A.tid)).map(q => ({ pid: q.id })),
-        ...B.roster.map(pid => lg.players[pid]).filter(q => ageIn(q, S) > 24 && !planKeeps(lg, B).has(q.id) && !tradeLocked(lg, q)).sort((x, y) => y.contract.sal - x.contract.sal).map(q => ({ pid: q.id })),
+        ...B.roster.map(pid => lg.players[pid]).filter(q => ageIn(q, S) <= 24 && !protectedYoung(lg, q) && !tradeLocked(lg, q) && !justTraded(lg, q) && !soldBy(lg, q, A.tid)).sort((x, y) => pv(lg, y, 'tank', A.tid) - pv(lg, x, 'tank', A.tid)).map(q => ({ pid: q.id })),
+        ...B.roster.map(pid => lg.players[pid]).filter(q => ageIn(q, S) > 24 && !planKeeps(lg, B).has(q.id) && !tradeLocked(lg, q) && !justTraded(lg, q) && !soldBy(lg, q, A.tid)).sort((x, y) => y.contract.sal - x.contract.sal).map(q => ({ pid: q.id })),
       ];
       const aGets: TradeAsset[] = [];
       for (let i = 0; i < 5 && cands.length; i++) {
@@ -1081,6 +1105,9 @@ export function aiResponse(lg: League, a: string, b: string, aGets: TradeAsset[]
   const th = threshold(lg, b, true);
   const t = lg.teams[b];
   if (!e.ok) return { accept: false, e, text: e.reason! };
+  // a player they traded for this season is part of their plan – not for sale (unless he asked out or their plan changed)
+  const fresh_ = aGets.filter(x => x.pid && keepsNewcomer(lg, lg.players[x.pid])).map(x => lg.players[x.pid!].name);
+  if (fresh_.length) return { accept: false, e, text: `${t.name} decline: they only just traded for ${fresh_.join(' and ')} and are not moving ${fresh_.length > 1 ? 'them' : 'him'} on this season.` };
   // the AI does not give away clearly more market value than it gets, however well the package fits its plans
   if (marketValue(lg, aGets) > Math.max(0, marketValue(lg, bGets)) * 1.2 + 0.3) return { accept: false, e, text: `${t.name} decline: on the open market they would be giving away far more than they get.` };
   if (e.gainB >= th) return { accept: true, e, text: `${t.name} accept.` };
@@ -1321,7 +1348,7 @@ export function findTrades(lg: League, me: string, give: TradeAsset[], want: Tra
   const mv = (x: TradeAsset) => neutralValue(lg, [x]);
   const key = (x: TradeAsset) => x.pid ? 'p' + x.pid : 'k' + pkKey(x.pick!);
   const assetsOf = (tid: string, skip: Set<string>) => {
-    const ps: TradeAsset[] = lg.teams[tid].roster.map(pid => lg.players[pid]).filter(p => !tradeLocked(lg, p)).map(p => ({ pid: p.id }));
+    const ps: TradeAsset[] = lg.teams[tid].roster.map(pid => lg.players[pid]).filter(p => !tradeLocked(lg, p) && !keepsNewcomer(lg, p)).map(p => ({ pid: p.id }));
     const ks: TradeAsset[] = (lg.picks ?? []).filter(p => p.owner === tid && !pickUsed(lg, p) && !pickTied(lg, p)).map(p => ({ pick: { season: p.season, round: p.round, orig: p.orig } }));
     return [...ps, ...ks].filter(x => !skip.has(key(x))).map(x => ({ x, v: mv(x) }));
   };
