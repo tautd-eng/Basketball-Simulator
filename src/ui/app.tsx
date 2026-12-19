@@ -1215,7 +1215,24 @@ function Standings({ lg, openTeam }: any) {
 
 function Bracket({ lg, openTeam, openGame, watch, clutch, busy, playable = () => true }: any) {
   const [prev, setPrev] = useState<any>(null);
+  const [pi, setPi] = useState<any>(null);
   const ab = (tid: string) => (tid ? lg.teams[tid].abbr : '…');
+  // today's game of a series (or a play-in game): watch, sim, jump in, coach
+  const gameActions = (S: any, close: () => void, single = false) => {
+        const g = watch && watchableToday(lg).find((x: any) => [x.home, x.away].includes(S.hi) && [x.home, x.away].includes(S.lo));
+        if (S.winner) return <div className="sa-bar done">{single ? 'Played –' : 'Series over –'} <b>{lg.teams[S.winner].name}</b> {single ? '' : <>won {Math.max(S.hw, S.lw)}–{Math.min(S.hw, S.lw)}</>}</div>;
+        if (!g) return <div className="sa-bar"><span className="dim">{single ? 'Not today' : 'No game in this series today'}{!single && lg.series.some((x: any) => !x.winner && x.round === S.round) ? ' – it plays on another day' : ''}.</span></div>;
+        const go = (f: () => void) => { close(); f(); };
+        const gn = S.hw + S.lw + 1;
+        return <div className="sa-bar">
+          <span className="sa-k">{single ? 'Play-in today' : `Game ${gn} today`} · <TLogo lg={lg} tid={g.away} size={18} /> {lg.teams[g.away].abbr} @ <TLogo lg={lg} tid={g.home} size={18} /> {lg.teams[g.home].abbr}</span>
+          {playable(g.home, g.away) ? <span className="sa-btns">
+            <button className="primary" disabled={busy} onClick={() => go(() => watch(g.home, g.away))}>▶ Watch live</button>
+            <button disabled={busy} onClick={() => go(() => watch(g.home, g.away, 0, false))}>Sim game</button>
+            <button disabled={busy} onClick={() => go(() => watch(g.home, g.away, 2580))}>Last 5 min</button>
+            {clutch && (g.home === lg.userTid || g.away === lg.userTid) && <button className="primary" disabled={busy} onClick={() => go(() => clutch(g.home, g.away, g.home === lg.userTid ? 'h' : 'a'))}>Coach last 5 min</button>}
+          </span> : <span className="dim small-t">Played by the other side / host.</span>}
+        </div>;   };
   const rounds = [...new Set(lg.series.map((s: any) => s.round))].sort();
   const names = ['First round', 'Conference semifinals', 'Conference finals', 'Finals'];
   const f = playoffFormat(lg.season, lg);
@@ -1224,22 +1241,14 @@ function Bracket({ lg, openTeam, openGame, watch, clutch, busy, playable = () =>
   return (
     <div className="panel">
       <h2>{lg.season} Playoffs</h2>
-      <BracketView lg={lg} series={lg.series} playIn={lg.playIn} nameOf={nameOf} onSeries={setPrev} onTeam={openTeam} mark={lg.userTid} />
-      {prev && <SeriesDialog lg={lg} s={prev} close={() => setPrev(null)} openGame={openGame} actions={(() => {
-        const g = watch && watchableToday(lg).find((x: any) => [x.home, x.away].includes(prev.hi) && [x.home, x.away].includes(prev.lo));
-        if (prev.winner) return <div className="sa-bar done">Series over – <b>{lg.teams[prev.winner].name}</b> won {Math.max(prev.hw, prev.lw)}–{Math.min(prev.hw, prev.lw)}</div>;
-        if (!g) return <div className="sa-bar"><span className="dim">No game in this series today{lg.series.some((x: any) => !x.winner && x.round === prev.round) ? ' – it plays on another day' : ''}.</span></div>;
-        const go = (f: () => void) => { setPrev(null); f(); };
-        const gn = prev.hw + prev.lw + 1;
-        return <div className="sa-bar">
-          <span className="sa-k">Game {gn} today · <TLogo lg={lg} tid={g.away} size={18} /> {lg.teams[g.away].abbr} @ <TLogo lg={lg} tid={g.home} size={18} /> {lg.teams[g.home].abbr}</span>
-          {playable(g.home, g.away) ? <span className="sa-btns">
-            <button className="primary" disabled={busy} onClick={() => go(() => watch(g.home, g.away))}>▶ Watch live</button>
-            <button disabled={busy} onClick={() => go(() => watch(g.home, g.away, 0, false))}>Sim game</button>
-            <button disabled={busy} onClick={() => go(() => watch(g.home, g.away, 2580))}>Last 5 min</button>
-            {clutch && (g.home === lg.userTid || g.away === lg.userTid) && <button className="primary" disabled={busy} onClick={() => go(() => clutch(g.home, g.away, g.home === lg.userTid ? 'h' : 'a'))}>Coach last 5 min</button>}
-          </span> : <span className="dim small-t">Played by the other side / host.</span>}
-        </div>; })()} />}
+      {!lg.series.length && lg.playIn.length > 0 && <p className="po-tip">The play-in comes first – tap a game below. The bracket fills in once the 7th and 8th seeds are known.</p>}
+      <BracketView lg={lg} series={lg.series} playIn={lg.playIn} nameOf={nameOf} onSeries={setPrev} onPlayIn={watch ? setPi : undefined} onTeam={openTeam} mark={lg.userTid} />
+      {pi && <div className="overlay center" onClick={() => setPi(null)}><div className="dialog pv-dialog" role="dialog" aria-label="Play-in game" onClick={e => e.stopPropagation()}>
+        {gameActions({ hi: pi.a, lo: pi.b, hw: 0, lw: 0, winner: pi.winner }, () => setPi(null), true)}
+        <PlayInPreviews lg={lg} />
+        <div className="dialog-actions"><button className="ghost" onClick={() => setPi(null)}>Close</button></div>
+      </div></div>}
+      {prev && <SeriesDialog lg={lg} s={prev} close={() => setPrev(null)} openGame={openGame} actions={gameActions(prev, () => setPrev(null))} />}
     </div>
   );
 }

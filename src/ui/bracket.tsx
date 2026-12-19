@@ -4,7 +4,7 @@
 // Used on the front page during the playoffs, in the season recap and in the season archive.
 import { TLogo, colorsOf } from './art';
 
-export function BracketView({ lg, series, playIn, nameOf, onSeries, onTeam, mark, abOf }: any) {
+export function BracketView({ lg, series, playIn, nameOf, onSeries, onPlayIn, onTeam, mark, abOf }: any) {
   const ab = abOf ?? ((t: string) => lg.teams[t]?.abbr ?? t);
   const rounds = [...new Set(series.map((s: any) => s.round))].sort((a: any, b: any) => a - b) as number[];
   const last = rounds[rounds.length - 1];
@@ -27,7 +27,7 @@ export function BracketView({ lg, series, playIn, nameOf, onSeries, onTeam, mark
   const col = (x: any, side: string) => <div key={side + x.r} className={`bk-col ${side}`}><span className="bk-h">{nameOf(x.r)}</span><div className="bk-cards">{x.xs.map(card)}</div></div>;
   return (
     <div className="bk-wrap">
-      {playIn?.length > 0 && <div className="bk-playin"><span className="bk-h">Play-in</span>{playIn.map((g: any, i: number) => <span key={i} className={`bk-pi ${g.winner ? 'done' : ''}`}>
+      {playIn?.length > 0 && <div className="bk-playin"><span className="bk-h">Play-in</span>{playIn.map((g: any, i: number) => <span key={i} className={`bk-pi ${g.winner ? 'done' : ''} ${onPlayIn && g.a && g.b ? 'click' : ''}`} role={onPlayIn ? 'button' : undefined} onClick={() => g.a && g.b && onPlayIn?.(g)}>
         <span className="small-t dim">{g.txt ?? g.label}</span>
         <span className={g.winner === g.a ? 'w' : g.winner ? 'l' : ''}><TLogo lg={lg} tid={g.a} size={16} />{ab(g.a)}</span><span className="dim">vs</span>
         <span className={g.winner === g.b ? 'w' : g.winner ? 'l' : ''}><TLogo lg={lg} tid={g.b} size={16} />{ab(g.b)}</span></span>)}</div>}

@@ -1942,3 +1942,4 @@ main select option { background: var(--surface); color: var(--ink); }
 .sa-bar.done { border-color: #e0b84f; }
 .sa-k { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
 .sa-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.bk-pi.click { cursor: pointer; } .bk-pi.click:hover { border-color: var(--accent); }
