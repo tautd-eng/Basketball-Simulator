@@ -271,7 +271,7 @@ export function DraftSummary({ lg, d, openPlayer, openTeam, onNext }: any) {
         {d.lottery && <p className="note"><Linkify text={d.lottery} /></p>}
         {lg.classSrc?.[d.year] && <p className="note"><b>Revealed:</b> this year brought the real {lg.classSrc[d.year]} draft class.</p>}
         <div className="dr-cards">{([['No. 1 pick', rows[0]], ['Most ready now', byOvr[0]], ['Highest potential', byPot[0]], ...(steal ? [['Possible steal', steal]] : [])] as [string, any][]).filter(([, r]) => r).map(([k, r], i) => { const [c1] = colorsOf(r.tid, lg.teams[r.tid]?.abbr);
-          return <button key={k} className={`dr-card ${i === 0 ? 'top' : ''}`} style={{ '--c1': c1 } as any} onClick={() => openPlayer(r.pid)}>
+          return <button key={k} className={`dr-card ${i === 0 ? 'dr-first' : ''}`} style={{ '--c1': c1 } as any} onClick={() => openPlayer(r.pid)}>
             <span className="dash-kicker">{k}</span>
             <PFace lg={lg} p={r.p} size={i === 0 ? 84 : 64} />
             <b>{r.p.name}</b>
