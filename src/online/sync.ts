@@ -6,7 +6,7 @@ import { draftOnClock, draftAdvance, expOnClock, expAdvance } from '../league/of
 import { fantasyOnClock, fantasyAdvance } from '../league/fantasy';
 import { saveHooks } from '../api';
 
-export interface OLeague { id: string; name: string; code: string; host: string; version: number; applied_upto: number; status: string; updated_at?: string }
+export interface OLeague { id: string; name: string; code: string; host: string; version: number; applied_upto: number; status: string; updated_at?: string; on_clock?: string | null; clock_until?: string | null }
 export interface OMember { user_id: string; name: string; tid: string | null; role: 'host' | 'player'; done: boolean; seen_at: string; want_tid?: string | null }
 export interface Ctx { league: OLeague; members: OMember[]; me: OMember; role: 'host' | 'player'; version: number; lastCmd: number; lg: League; error?: string; sent: number; failed: Envelope[]; publishing?: boolean; lastPublish?: number }
 
@@ -112,6 +112,10 @@ async function reapplyMine(lg: League) {
 // ---- draft relay: with the host away, the person who just picked moves the draft on to the next person's pick
 // (the computer teams' picks in between are made in his browser). Needs relay_pick on the server (online/draft_relay.sql).
 let relayOn: boolean | null = null;
+let clockFns: { timeLeft: (lg: League) => number | null; gmPick: (lg: League) => void; startClock: (lg: League) => void } | null = null;
+export function setClockFns(f: typeof clockFns) { clockFns = f; }
+/** Seconds left on the pick clock (null: no clock), for the server's copy of the deadline. */
+const clockLeft = (lg: League) => { const ms = clockFns?.timeLeft(lg); return ms == null ? null : Math.max(0, Math.round(ms / 1000)); };
 const PICK_CMDS = new Set(['draftPick', 'expPick', 'fantasyPick']);
 /** The team on the clock in any of the drafts (rookie, expansion, fantasy). */
 export function clockTid(lg: League): string | null {
@@ -145,6 +149,35 @@ function aiPicksToNextPerson(lg: League) {
   else if (lg.draftDay?.exp && !lg.draftDay.exp.done) expAdvance(lg, 'user');
   else draftAdvance(lg, 'user');
 }
+/** After a pick: the computer teams pick up to the next person, his clock starts, and the state goes out. */
+async function sendOn(lg: League, from: number) {
+  const c = ctx!;
+  aiPicksToNextPerson(lg);
+  clockFns?.startClock(lg);
+  const next = humanOnClock(lg);
+  await rpc('relay_pick', { p_league: c.league.id, p_from: from, p_data: await pack(clean(lg)), p_status: statusOf(lg), p_on_clock: next, p_clock_left: next ? clockLeft(lg) : null });
+  await tick(true);   // take the new state as everyone will see it
+}
+/** Any member, with the host away: the person on the clock ran out of time – his GM picks and the draft moves on. */
+let enforcing = false;
+async function enforceClock() {
+  const c = ctx;
+  const until = (c?.league as any)?.clock_until;
+  if (!c || c.role !== 'player' || enforcing || relayOn === false || !until || !hostAway()) return;
+  if (Date.now() < new Date(until).getTime() + 5000) return;   // a few seconds' grace for clocks that differ
+  enforcing = true;
+  try {
+    const [st] = await select('league_state', `league_id=eq.${c.league.id}&select=version,data`);
+    const lg = await unpack(st.data) as League;
+    lg.humans = c.members.map(m => m.tid).filter(Boolean) as string[];
+    if (!clockFns || clockTid(lg) !== (c.league as any).on_clock) return;
+    clockFns.gmPick(lg);
+    await sendOn(lg, st.version);
+  } catch (e: any) {
+    if (/relay_pick|function|schema cache/i.test(e?.message ?? '')) relayOn = false;
+  } finally { enforcing = false; }
+}
+
 /** Make the pick on the newest state, run the computer picks after it and send it out. False: leave it to the host. */
 async function relayPick(env: Envelope): Promise<boolean> {
   const c = ctx;
@@ -155,9 +188,7 @@ async function relayPick(env: Envelope): Promise<boolean> {
     lg.humans = c.members.map(m => m.tid).filter(Boolean) as string[];
     if (clockTid(lg) !== env.tid) return false;
     if (!apply(lg, env).ok) return false;
-    aiPicksToNextPerson(lg);
-    await rpc('relay_pick', { p_league: c.league.id, p_from: st.version, p_data: await pack(clean(lg)), p_status: statusOf(lg), p_on_clock: humanOnClock(lg) });
-    await tick(true);   // take the new state as everyone will see it
+    await sendOn(lg, st.version);
     return true;
   } catch (e: any) {
     if (/relay_pick|function|schema cache/i.test(e?.message ?? '')) relayOn = false;   // not set up on the server
@@ -230,7 +261,7 @@ export async function publish() {
     try {
       const args: any = { p_league: c.league.id, p_from: c.version, p_data: await pack(clean(c.lg)), p_applied: c.lastCmd, p_status: statusOf(c.lg), p_reset_done: reset };
       if (relayOn !== false) {
-        try { v = await rpc('publish_state', { ...args, p_on_clock: humanOnClock(c.lg) }); relayOn = true; }
+        try { v = await rpc('publish_state', { ...args, p_on_clock: humanOnClock(c.lg), p_clock_left: humanOnClock(c.lg) ? clockLeft(c.lg) : null }); relayOn = true; }
         catch (e: any) { if (!/p_on_clock|function|schema cache/i.test(e.message ?? '')) throw e; relayOn = false; }
       }
       if (relayOn === false) v = await rpc('publish_state', args);
@@ -293,6 +324,7 @@ export async function tick(force = false) {
       await reapplyMine(lg);
       replaceLeague(lg);
     }
+    if (c.role === 'player') enforceClock();
     if (Date.now() - lastSeen > 60000) { lastSeen = Date.now(); update('members', `league_id=eq.${c.league.id}&user_id=eq.${c.me.user_id}`, { seen_at: new Date().toISOString() }).catch(() => {}); }
     c.error = c.failed.length ? c.error : undefined;
   } finally { busy = false; emit(); }
