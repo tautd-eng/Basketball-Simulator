@@ -142,7 +142,8 @@ export function newLeague(destiny: number, seed: number, settings: Settings = { 
   if (opts.fantasy) {
     // everybody goes into one pool; teams draft new rosters (snake order)
     for (const t of Object.values(lg.teams)) t.roster = [];
-    for (const p of Object.values(lg.players)) if (!(p as any).stash) p.tid = null;
+    // (players drafted earlier but still overseas go into the pool too: whoever takes one gets his rights)
+    for (const p of Object.values(lg.players)) { if (!(p as any).stash) p.tid = null; else (p as any).rights = null; }
     lg.phase = 'fantasy';
     lg.fantasy = { order: rng.shuffle(Object.keys(lg.teams)), rounds: 13, picks: [], done: false, rr: typeof opts.fantasy === 'object' ? opts.fantasy.rr ?? null : null };
     saveRng(lg, rng);

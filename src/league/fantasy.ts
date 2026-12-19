@@ -1,6 +1,7 @@
 // Fantasy draft: every player of the starting season's league goes into one pool and the
 // teams build new rosters in a snake draft. AI teams pick by value and need.
 import { addRoster } from '../roster';
+import { fillRoster, ROSTER_MIN } from '../ai/trades';
 import { League, Player } from '../types';
 import { hash01 } from '../rng';
 import { isHuman, handTo } from './humans';
@@ -29,7 +30,8 @@ export function fantasyTidAt(f: { order: string[]; rr?: number | null }, i: numb
 }
 
 export function fantasyPool(lg: League): Player[] {
-  return Object.values(lg.players).filter(p => !p.tid && !p.retired && !(p as any).stash);
+  // players still overseas are in the pool too (the team that takes one gets his rights)
+  return Object.values(lg.players).filter(p => !p.retired && ((p as any).stash ? !(p as any).rights : !p.tid));
 }
 
 /**
@@ -54,9 +56,13 @@ function aiChoice(lg: League, tid: string): Player {
   const bigs = roster.filter(p => posNum(p.pos) >= 4).length;
   const guards = roster.filter(p => posNum(p.pos) <= 2).length;
   let best: Player | null = null, bestV = -1e9;
+  const abroad = Object.values(lg.players).filter(p => (p as any).stash && (p as any).rights === tid).length;
   for (const p of fantasyPool(lg)) {
+    // a player still overseas does not help this season: at most one such pick, and he is worth less today
+    if ((p as any).stash && abroad >= 1) continue;
     let v = fantasyValue(lg, p);
     const pn = posNum(p.pos), m = Math.abs(v);
+    if ((p as any).stash) v -= 0.4 * m;
     if (roster.length >= 3) {
       if (pn >= 4 && bigs < 2) v += 0.15 * m;
       if (pn <= 2 && guards < 2) v += 0.15 * m;
@@ -72,17 +78,18 @@ function aiChoice(lg: League, tid: string): Player {
 
 function take(lg: League, tid: string, p: Player) {
   const on = fantasyOnClock(lg)!;
-  p.tid = tid;
-  addRoster(lg.teams[tid].roster, p.id);
+  const st = (p as any).stash;
+  if (st) (p as any).rights = tid;   // plays overseas until his debut (or until the team brings him over)
+  else { p.tid = tid; addRoster(lg.teams[tid].roster, p.id); }
   lg.fantasy!.picks.push({ round: on.round, pick: on.pick, tid, pid: p.id });
-  addTx(p, lg.season, `Fantasy draft: No. ${on.pick} (round ${on.round}), ${lg.teams[tid].name}`, -3);
+  addTx(p, lg.season, `Fantasy draft: No. ${on.pick} (round ${on.round}), ${lg.teams[tid].name}${st ? ` – his rights; he joins for ${st - 1}–${String(st).slice(2)}` : ''}`, -3);
 }
 
 /** The user's pick. Returns false when it is not the user's turn or the player is taken. */
 export function fantasyUserPick(lg: League, pid: string) {
   const on = fantasyOnClock(lg);
   const p = lg.players[pid];
-  if (!on || on.tid !== lg.userTid || !p || p.tid) return false;
+  if (!on || on.tid !== lg.userTid || !p || p.tid || (p as any).rights) return false;
   take(lg, on.tid, p);
   return true;
 }
@@ -136,6 +143,8 @@ export function fantasyFinish(lg: League) {
   const first = lg.players[f.picks[0].pid];
   lg.news.push({ s: lg.season, t: `Fantasy draft complete. First pick: ${tagOf(first, lg.season)}, ${lg.teams[f.picks[0].tid].abbr}.` });
   beginFirstSeason(lg);
+  // a team that spent picks on players still overseas tops its roster up with free agents
+  for (const t of Object.values(lg.teams)) if (t.active && t.roster.length < ROSTER_MIN) fillRoster(lg, t.tid);
   // fresh contracts after a fantasy draft can't all fit: one season's grace, then everyone must be under the hard cap
   lg.capGrace = lg.season;
   lg.news.push({ s: lg.season, t: `The ${lg.season - 1}–${String(lg.season).slice(2)} season begins. Destiny slider: ${Math.round(lg.destiny * 100)}%.` });
