@@ -311,6 +311,8 @@ export async function tick(force = false) {
     if (c.role === 'host') {
       // the same host account moved the league on from another device (a phone, another browser): take its state
       if (league.version > c.version && !c.publishing) await hostResync(league);
+      // the host moved himself to another team: run that one from now on (the old one goes to its GM)
+      if (teamChanged && me.tid) { c.lg.userTid = me.tid; refreshUi(); schedulePublish(1000); }
       c.lg.humans = members.map(m => m.tid).filter(Boolean) as string[];
       (c.lg as any).gmNames = Object.fromEntries(members.filter(m => m.tid).map(m => [m.tid, m.name || 'player']));   // GM history and awards use the nicks
       const n = await pullCommands();

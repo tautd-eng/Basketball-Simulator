@@ -148,9 +148,12 @@ export function OnlineBar({ lg, openPanel, onLeave }: any) {
         <p className="note">{lock ? 'Players pick their first team themselves; any later switch waits for your approval. You can move people between teams here at any time. Tick “trade committee” for the people who vote on one-sided trades (the right goes with the team they run).' : 'Team switches are not locked on the server yet: run online/team-lock.sql once in Supabase (SQL Editor) so players need your approval to change teams.'}</p>
         <div className="def-row"><label>Draft pick clock <select value={lg.pickTimer ?? 0} onChange={e => { lg.pickTimer = +e.target.value || 0; lg.pickClock = null; act(publish); }} aria-label="Draft pick clock">
           {CLOCK_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-          <span className="note">A person on the clock (draft or fantasy draft) who does not pick in time gets his GM's pick. Your browser keeps the clock, so keep the league open.</span></div>
+          <span className="note">A person on the clock (rookie, expansion or fantasy draft) who does not pick in time gets his GM's pick. While you are away, the people in the league keep the draft going: each pick moves it on, and an expired clock is carried out by whoever has the league open.</span></div>
         <ul className="news">{ctx.members.map(m => <li key={m.user_id}><span className="yr">{m.role === 'host' ? 'host' : ''}</span><span>
           <b>{m.name || 'player'}</b> – {m.tid ? lg.teams[m.tid]?.name : 'no team'} <span className={online(m) ? 'pos' : 'dim'} title={m.seen_at ? new Date(m.seen_at).toLocaleString() : ''}>· {seenText(m.seen_at)}</span>{' '}
+          {m.role === 'host' && <select value={m.tid ?? ''} onChange={e => { const t = e.target.value; if (t && confirm(`Run the ${lg.teams[t]?.name} from now on? Your current team goes to its GM.`)) act(() => hostSetMember(m.user_id, t)); }} aria-label="Your team">
+              {Object.values(lg.teams).filter((t: any) => t.active).sort((a: any, b: any) => a.name.localeCompare(b.name)).map((t: any) => <option key={t.tid} value={t.tid} disabled={ctx.members.some(x => x.tid === t.tid && x.user_id !== m.user_id)}>{t.name}</option>)}
+            </select>}
           {m.role !== 'host' && <>
             <select value={m.tid ?? ''} onChange={e => act(() => hostSetMember(m.user_id, e.target.value || null))} aria-label={`Team for ${m.name}`}>
               <option value="">No team (GM runs it)</option>
