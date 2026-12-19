@@ -2,6 +2,8 @@
 import { League } from '../types';
 import { select, insert, update, rpc, pack, unpack, currentUser } from './client';
 import { apply, setCommandSink, Envelope } from '../league/commands';
+import { draftOnClock, draftAdvance, expOnClock, expAdvance } from '../league/offseason';
+import { fantasyOnClock, fantasyAdvance } from '../league/fantasy';
 import { saveHooks } from '../api';
 
 export interface OLeague { id: string; name: string; code: string; host: string; version: number; applied_upto: number; status: string; updated_at?: string }
@@ -107,7 +109,62 @@ async function reapplyMine(lg: League) {
 }
 
 /** Player: a move goes to the host (it is already on his own screen). */
+// ---- draft relay: with the host away, the person who just picked moves the draft on to the next person's pick
+// (the computer teams' picks in between are made in his browser). Needs relay_pick on the server (online/draft_relay.sql).
+let relayOn: boolean | null = null;
+const PICK_CMDS = new Set(['draftPick', 'expPick', 'fantasyPick']);
+/** The team on the clock in any of the drafts (rookie, expansion, fantasy). */
+export function clockTid(lg: League): string | null {
+  if (lg.phase === 'fantasy') return fantasyOnClock(lg)?.tid ?? null;
+  if (lg.phase !== 'draft') return null;
+  const e = lg.draftDay?.exp;
+  if (e && !e.done) return expOnClock(lg)?.nt ?? null;
+  return draftOnClock(lg)?.tid ?? null;
+}
+/** …when a person runs it (only then can its owner move the draft on without the host). */
+export function humanOnClock(lg: League): string | null {
+  const t = clockTid(lg);
+  return t && (lg.humans ?? []).includes(t) ? t : null;
+}
+const HOST_AWAY_MS = 3 * 60000;
+export function hostAway() {
+  const h = ctx?.members.find(m => m.role === 'host');
+  return !!h && Date.now() - new Date(h.seen_at).getTime() > HOST_AWAY_MS;
+}
+/** The computer teams pick until a person is on the clock (or the draft ends). */
+function aiPicksToNextPerson(lg: League) {
+  if (lg.phase === 'fantasy') fantasyAdvance(lg);
+  else if (lg.draftDay?.exp && !lg.draftDay.exp.done) expAdvance(lg, 'user');
+  else draftAdvance(lg, 'user');
+}
+/** Make the pick on the newest state, run the computer picks after it and send it out. False: leave it to the host. */
+async function relayPick(env: Envelope): Promise<boolean> {
+  const c = ctx;
+  if (!c || c.role !== 'player' || relayOn === false) return false;
+  try {
+    const [st] = await select('league_state', `league_id=eq.${c.league.id}&select=version,data`);
+    const lg = await unpack(st.data) as League;
+    lg.humans = c.members.map(m => m.tid).filter(Boolean) as string[];
+    if (clockTid(lg) !== env.tid) return false;
+    if (!apply(lg, env).ok) return false;
+    aiPicksToNextPerson(lg);
+    await rpc('relay_pick', { p_league: c.league.id, p_from: st.version, p_data: await pack(clean(lg)), p_status: statusOf(lg), p_on_clock: humanOnClock(lg) });
+    await tick(true);   // take the new state as everyone will see it
+    return true;
+  } catch (e: any) {
+    if (/relay_pick|function|schema cache/i.test(e?.message ?? '')) relayOn = false;   // not set up on the server
+    return false;
+  }
+}
+
 function send(env: Envelope) {
+  if (PICK_CMDS.has(env.cmd.t) && hostAway()) {
+    relayPick(env).then(ok => { if (!ok) sendCmd(env); });
+    return;
+  }
+  sendCmd(env);
+}
+function sendCmd(env: Envelope) {
   if (!ctx) return;
   const c = ctx;
   insert('commands', { league_id: c.league.id, tid: env.tid, cmd: env.cmd })
@@ -162,7 +219,14 @@ export async function publish() {
     const key = stepKey(c.lg);
     const reset = key !== lastKey;
     let v: any;
-    try { v = await rpc('publish_state', { p_league: c.league.id, p_from: c.version, p_data: await pack(clean(c.lg)), p_applied: c.lastCmd, p_status: statusOf(c.lg), p_reset_done: reset }); }
+    try {
+      const args: any = { p_league: c.league.id, p_from: c.version, p_data: await pack(clean(c.lg)), p_applied: c.lastCmd, p_status: statusOf(c.lg), p_reset_done: reset };
+      if (relayOn !== false) {
+        try { v = await rpc('publish_state', { ...args, p_on_clock: humanOnClock(c.lg) }); relayOn = true; }
+        catch (e: any) { if (!/p_on_clock|function|schema cache/i.test(e.message ?? '')) throw e; relayOn = false; }
+      }
+      if (relayOn === false) v = await rpc('publish_state', args);
+    }
     catch (e: any) {
       if (!/moved on/.test(e.message ?? '')) throw e;
       // another device of the host published first: load its state instead of getting stuck
