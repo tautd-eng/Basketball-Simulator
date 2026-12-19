@@ -120,6 +120,11 @@ export async function resendFailed() {
   for (const env of f) send(env);
 }
 
+/** Host, before moving the league on: take every move the others have sent so far (rotations, offers…). */
+export async function hostCatchUp() {
+  if (!ctx || ctx.role !== 'host') return;
+  try { if (await pullCommands()) refreshUi(); } catch { /* offline for a moment: the regular poll catches up */ }
+}
 /** Host: apply the moves the others sent. */
 async function pullCommands() {
   if (!ctx || ctx.role !== 'host') return 0;
