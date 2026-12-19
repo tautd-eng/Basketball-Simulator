@@ -128,14 +128,20 @@ export async function hostCatchUp() {
 /** Host: apply the moves the others sent. */
 async function pullCommands() {
   if (!ctx || ctx.role !== 'host') return 0;
-  const rows = await select('commands', `league_id=eq.${ctx.league.id}&id=gt.${ctx.lastCmd}&select=id,tid,cmd,user_id&order=id.asc&limit=500`) as any[];
-  for (const r of rows) {
-    // a person acts only for the team he runs now
-    const m = ctx.members.find(x => x.user_id === r.user_id);
-    if (m?.tid === r.tid) apply(ctx.lg, { cmd: r.cmd, tid: r.tid, at: 0 });
-    ctx.lastCmd = r.id;
+  let n = 0;
+  // in pages of 500 until none are left: after the host was away there can be many
+  for (let page = 0; page < 40; page++) {
+    const rows = await select('commands', `league_id=eq.${ctx.league.id}&id=gt.${ctx.lastCmd}&select=id,tid,cmd,user_id&order=id.asc&limit=500`) as any[];
+    for (const r of rows) {
+      // a person acts only for the team he runs now
+      const m = ctx.members.find(x => x.user_id === r.user_id);
+      if (m?.tid === r.tid) apply(ctx.lg, { cmd: r.cmd, tid: r.tid, at: 0 });
+      ctx.lastCmd = r.id;
+    }
+    n += rows.length;
+    if (rows.length < 500) break;
   }
-  return rows.length;
+  return n;
 }
 
 let lastKey = '';
