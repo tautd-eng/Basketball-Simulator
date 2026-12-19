@@ -2,6 +2,7 @@
 // Off-season screens: draft day (one pick at a time), the free-agency hub
 // (three stages) and the free-agent list where the user makes offers.
 import { Skills } from './skills';
+import { draftWaitText } from '../online/sync';
 import { PFace , TLogo, colorsOf} from './art';
 import { profileCol } from './profile';
 import { PosFilter } from './posfilter';
@@ -195,7 +196,7 @@ export function DraftRoom({ lg, onChange, onTick = () => {}, openPlayer, openTea
           {myTurn ? <>
             <span className="hint">You're on the clock – pick from the list{suggestion ? (boardOf(lg, d.year).includes(suggestion) ? ` (top of your board: ${lg.players[suggestion].name})` : ` (GM suggests: ${lg.players[suggestion].name})`) : ''}.</span>
             <button onClick={() => act(() => run(lg, { t: 'draftPick' }))}>Let the GM pick</button>
-          </> : canRun(lg) ? <button className="primary host-only" disabled={playing} onClick={() => act(() => draftAdvance(lg, 'one'))}>Next pick</button> : <span className="hint">Waiting for the host to move the draft on.</span>}
+          </> : canRun(lg) ? <button className="primary host-only" disabled={playing} onClick={() => act(() => draftAdvance(lg, 'one'))}>Next pick</button> : <span className="hint">{draftWaitText(lg)}</span>}
           {canRun(lg) && <AutoControls playing={playing} setPlaying={setPlaying} speed={speed} setSpeed={setSpeed} disabled={!on || myTurn} />}
           {canRun(lg) && !myTurn && myLeft && <button className="host-only" disabled={playing} onClick={() => act(() => draftAdvance(lg, 'user'))}>{(lg.humans?.length ?? 0) > 1 ? 'To my next pick' : 'To my pick'}</button>}
           {canRun(lg) && <button className="host-only" onClick={() => { setPlaying(false); guardMove(lg, () => act(() => { draftAdvance(lg, 'all'); finishDraft(lg); }), 'draft'); }}>{lg.userTid ? 'To the end (GM picks for me)' : 'To the end'}</button>}

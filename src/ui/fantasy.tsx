@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Fantasy draft room.
 import { PL } from './nav';
+import { draftWaitText } from '../online/sync';
 import { PosFilter } from './posfilter';
 import { useMemo, useState } from 'react';
 import { POS_FILTER, natural, posLabel, posOk } from './positions';
@@ -66,7 +67,7 @@ export function FantasyRoom({ lg, onChange, onTick = () => {}, openPlayer }: any
         {lg.userTid && <MyFantasyTeam lg={lg} openPlayer={openPlayer} />}
         <p className="note">All players from the {(lg.start ?? 1980) - 1}–{String(lg.start ?? 1980).slice(2)} season go into one pool. {f.rounds} rounds in snake order (the last pick of a round picks first in the next){f.rr ? `, and from round ${f.rr} the order turns again (${f.rr}RR)` : ''}. Undrafted players become free agents.</p>
         <div className="def-row">
-          {myTurn ? <span className="chip on-clock">You're on the clock – pick from the list!</span> : on && canRun(lg) ? <button className="primary" disabled={playing} onClick={() => act(() => fantasyStep(lg))}>Next pick</button> : on ? <span className="hint">Waiting for the host to move the draft on.</span> : null}
+          {myTurn ? <span className="chip on-clock">You're on the clock – pick from the list!</span> : on && canRun(lg) ? <button className="primary" disabled={playing} onClick={() => act(() => fantasyStep(lg))}>Next pick</button> : on ? <span className="hint">{draftWaitText(lg)}</span> : null}
           {on && canRun(lg) && <AutoControls playing={playing} setPlaying={setPlaying} speed={speed} setSpeed={setSpeed} disabled={myTurn} />}
           {!myTurn && lg.userTid && on && canRun(lg) && <button disabled={playing} onClick={() => act(() => fantasyAdvance(lg))}>{(lg.humans?.length ?? 0) > 1 ? 'To my next pick' : 'To my pick'}</button>}
           {on && canRun(lg) && <button onClick={() => { setPlaying(false); act(() => fantasyAdvance(lg, true)); }}>{lg.userTid ? 'Auto-finish (AI picks for me too)' : 'Run the whole draft'}</button>}

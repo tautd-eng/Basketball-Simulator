@@ -127,6 +127,14 @@ export function humanOnClock(lg: League): string | null {
   return t && (lg.humans ?? []).includes(t) ? t : null;
 }
 const HOST_AWAY_MS = 3 * 60000;
+/** What a person who is not on the clock waits for (shown in the draft rooms). */
+export function draftWaitText(lg: League) {
+  const t = clockTid(lg);
+  if (!t) return 'Waiting for the host to move the draft on.';
+  const name = lg.teams[t]?.name ?? t;
+  if (humanOnClock(lg)) return `Waiting for the ${name} to pick – their pick moves the draft on, even with the host away.`;
+  return `The ${name} (computer) are on the clock – the host moves the draft on.`;
+}
 export function hostAway() {
   const h = ctx?.members.find(m => m.role === 'host');
   return !!h && Date.now() - new Date(h.seen_at).getTime() > HOST_AWAY_MS;
