@@ -1987,3 +1987,38 @@ main select option { background: var(--surface); color: var(--ink); }
 .rt-hon { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; } .rt-card .chip { background: rgba(0,0,0,.3); color: #fff; border-color: rgba(255,255,255,.2); }
 .rt-mine { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
 .rt-mine-p { background: var(--sunk) !important; color: var(--ink) !important; border: 1px solid var(--line) !important; }
+/* lottery & draft recap */
+.lt-team { display: inline-flex; align-items: center; gap: 8px; }
+.lt-odds { display: flex; align-items: center; gap: 8px; justify-content: flex-end; }
+.lt-bar { width: 70px; height: 7px; border-radius: 4px; background: var(--sunk); overflow: hidden; } .lt-bar i { display: block; height: 100%; background: #e0b84f; border-radius: 4px; }
+.reveal li.first { font-size: 1.15em; }
+.dr-cards { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; gap: 10px; margin: 8px 0; }
+.dr-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--c1) 45%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--c1) 26%, transparent), transparent 85%); color: inherit; font: inherit; text-align: center; cursor: pointer; min-width: 0; }
+.dr-card.top { border-color: #e0b84f; }
+.dr-card b { font-size: 15px; } .dr-card.top b { font-size: 18px; }
+.dr-mine { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+@media (max-width: 760px) { .dr-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* contract decisions / own free agents */
+.cd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; margin-top: 8px; }
+.cd-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; border-radius: 12px; border: 1px solid var(--line); background: linear-gradient(180deg, var(--surface), var(--sunk)); text-align: center; min-width: 0; }
+.cd-card.yes { border-color: var(--pos, #3fb565); } .cd-card.no { border-color: var(--neg, #e05a5a); opacity: .85; } .cd-card.gone { opacity: .6; }
+.cd-kind { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; font-weight: 700; opacity: .75; } .cd-kind.rfa { color: #e0b84f; opacity: 1; }
+.cd-face { border: 0; background: none; padding: 0; cursor: pointer; }
+.cd-sal { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cd-btns { display: flex; gap: 6px; margin-top: 2px; }
+.cd-card button.small:not(.primary) { background: var(--surface); color: var(--ink); border: 1px solid var(--line); }
+/* FA wave summary */
+.ws-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 10px 0; }
+.ws-big { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 6px 0 8px; }
+.ws-card { position: relative; overflow: hidden; display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--c1) 50%, transparent); background: linear-gradient(120deg, color-mix(in srgb, var(--c1) 30%, transparent), transparent 80%); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ws-logo { position: absolute; right: -8px; bottom: -10px; opacity: .18; pointer-events: none; }
+.ws-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; position: relative; }
+.ws-txt b { font-size: 15px; } .ws-deal { font-weight: 700; color: #e0b84f; font-size: 13px; }
+.news li.ws-li { display: flex; align-items: flex-start; gap: 8px; }
+.ws-lg { display: inline-flex; align-items: center; gap: 4px; min-width: 64px; font-size: 12px; }
+.fa-cap { margin: 8px 0 4px; }
+.fa-cap-bar { position: relative; height: 12px; border-radius: 6px; background: var(--sunk); margin-bottom: 18px; }
+.fa-cap-bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--c1), color-mix(in srgb, var(--c1) 60%, #fff)); }
+.fa-cap-m { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); opacity: .7; }
+.fa-cap-m.hard { background: #e05a5a; opacity: 1; }
+.fa-cap-m em { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); font-size: 10px; font-style: normal; white-space: nowrap; opacity: .8; }

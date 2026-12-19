@@ -452,7 +452,7 @@ export function DecisionsBoard({ lg, openPlayer }: any) {
     .filter((r: any) => all || r.o >= 74 || r.tid === lg.userTid);
   const cols = [
     { key: 'team', label: 'Team', left: true, get: (r: any) => lg.teams[r.tid]?.abbr ?? '', fmt: (_: any, r: any) => <TL tid={r.tid} abbr /> },
-    { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <button className="link" onClick={() => openPlayer(r.pid)}>{v}</button> },
+    { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (v: any, r: any) => <><PFace lg={lg} p={r.p} /><button className="link" onClick={() => openPlayer(r.pid)}>{v}</button></> },
     { key: 'age', label: 'Age', get: (r: any) => ageIn(r.p, N) },
     { key: 'o', label: 'OVR', get: (r: any) => r.o },
     { key: 'what', label: 'Decision', left: true, get: (r: any) => KIND(r), fmt: (v: any, r: any) => <span className={/declined|Let go|Opted out/i.test(v) ? 'neg' : ''}>{v}{r.sal && r.kind !== 'option' ? <span className="dim"> · {Math.round(r.sal * 100)}%{r.exp ? ` to ${r.exp}` : ''}</span> : null}</span> },

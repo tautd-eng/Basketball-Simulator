@@ -1102,6 +1102,7 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
     <div className="col">
       <StepBar lg={lg} />
       <PreviewStep lg={lg} onChange={onSaved}>
+        <MyTeamBanner lg={lg} openTeam={openTeam} />
         <SeasonPreview lg={lg} openTeam={openTeam} />
         <div className="grid-2">
           <section className="col"><Fold id="today" title="Opening night"><Today lg={lg} watch={watch} clutch={clutch} busy={busy} playable={playable} replay={replay} openGame={openGame} /></Fold></section>
@@ -1114,10 +1115,6 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
     <div className="col">
       <StepBar lg={lg} />
       <DraftRoom lg={lg} onChange={onSaved} onTick={onTick} openPlayer={openPlayer} openTeam={openTeam} />
-      <div className="grid-2">
-        <section className="col">{last && <Fold id="results" title="Season results"><SeasonCard lg={lg} s={last} openPlayer={openPlayer} /></Fold>}<Fold id="standings" title="Standings"><Standings lg={lg} openTeam={openTeam} /></Fold></section>
-        <section className="col"><Fold id="reporter" title="Daily roundup" sel=".eyebrow"><Reporter lg={lg} sampler={sampler} busy={busy} onSaved={onSaved} /></Fold></section>
-      </div>
     </div>
   );
   if (lg.phase === 'freeagency' || lg.phase === 'offseason') return (
@@ -1125,10 +1122,6 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
       <StepBar lg={lg} />
       {lg.phase === 'freeagency' ? <FAHub lg={lg} onChange={onSaved} openPlayer={openPlayer} openTeam={openTeam} goFA={goFA} />
         : <div className="panel accent"><h2>Draft complete</h2><p className="note">Click “To free agency” at the top.</p></div>}
-      <div className="grid-2">
-        <section className="col">{last && <Fold id="results" title="Season results"><SeasonCard lg={lg} s={last} openPlayer={openPlayer} /></Fold>}</section>
-        <section className="col"></section>
-      </div>
     </div>
   );
   return (

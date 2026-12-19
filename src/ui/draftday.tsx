@@ -14,7 +14,7 @@ import {
 } from '../league/offseason';
 import { SortTable } from './sorttable';
 import { posNum } from '../engine/game';
-import { colorsOf } from './art';
+import { colorsOf , TLogo} from './art';
 import { pickOwner } from '../ai/trades';
 import { isHuman, handTo, canRun } from '../league/humans';
 import { attrCols } from './offseason';
@@ -178,10 +178,10 @@ export function LotteryRoom({ lg, onChange, onDrawn }: any) {
             const ow = owner(t.tid);
             return <tr key={t.tid} className={`${t.tid === lg.userTid || ow === lg.userTid ? 'mine' : ''} ${L.kind === 'coin' && !entrant(t.tid) ? 'bench' : ''}`}>
               <td>{i + 1}</td>
-              <td className="l"><span className="swatch" style={{ background: colorsOf(t.tid, lg.teams[t.tid]?.abbr)[0] }}></span><TL tid={t.tid} />{ow !== t.tid && <span className="chip tiny traded" title={`${lg.teams[t.tid].name} traded this pick`}>pick owned by {lg.teams[ow].abbr}</span>}</td>
+              <td className="l"><span className="lt-team"><TLogo lg={lg} tid={t.tid} size={24} /><TL tid={t.tid} /></span>{ow !== t.tid && <span className="chip tiny traded" title={`${lg.teams[t.tid].name} traded this pick`}>pick owned by {lg.teams[ow].abbr}</span>}</td>
               <td>{t.w}–{t.l}</td>
               {L.kind === 'coin' ? <td>{entrant(t.tid) ? '50%' : <span className="dim">not in it</span>}</td> : <>
-                <td><b>{pct(o[0])}</b></td>
+                <td className="lt-odds"><span className="lt-bar"><i style={{ width: `${Math.min(100, o[0] / 0.14 * 100)}%` }} /></span><b>{pct(o[0])}</b></td>
                 {topN > 1 && <td>{pct(o.slice(0, topN).reduce((a: number, b: number) => a + b, 0))}</td>}
                 <td>{exp(o).toFixed(1)}</td>
                 <td>{worst}</td>
@@ -245,7 +245,7 @@ export function LotteryReveal({ lg, close, done }: any) {
             <li key={slot} className={`${open ? 'open' : 'hidden'} ${isNext ? 'next' : ''} ${open && (tid === lg.userTid || owner(tid) === lg.userTid) ? 'mine' : ''} ${open && slot === 1 ? 'first' : ''}`}>
               <span className="slot">{slot}</span>
               {open ? <>
-                <span className="swatch big-sw" style={{ background: colorsOf(owner(tid), lg.teams[owner(tid)]?.abbr)[0] }}></span>
+                <TLogo lg={lg} tid={owner(tid)} size={slot === 1 ? 44 : 30} />
                 <span className="tname">{owner(tid) !== tid ? <><b><TL tid={owner(tid)} /></b><small className="dim"> (pick from <TL tid={tid} abbr />)</small></> : <TL tid={tid} />}<small className="dim"> · seed {was}{L.kind !== 'coin' ? ` · odds at No. 1 ${pct(odds1)}` : ''}</small></span>
                 <span className={`mv ${mv > 0 ? 'up' : mv < 0 ? 'down' : ''}`}>{mv > 0 ? `▲ ${mv}` : mv < 0 ? `▼ ${-mv}` : '='}</span>
               </> : <span className="tname dim">{isNext ? 'Revealing…' : '?'}</span>}

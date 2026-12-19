@@ -2,7 +2,7 @@
 // Off-season screens: draft day (one pick at a time), the free-agency hub
 // (three stages) and the free-agent list where the user makes offers.
 import { Skills } from './skills';
-import { PFace } from './art';
+import { PFace , TLogo, colorsOf} from './art';
 import { profileCol } from './profile';
 import { PosFilter } from './posfilter';
 import { guardMove } from './guard';
@@ -16,7 +16,7 @@ import { MyBoard, BoardToggle, boardOf } from './myboard';
 import { run } from '../league/commands';
 import { waveUnseen } from '../api';
 import { RoleCell, roleSortKey, projectedZ } from './roles';
-import { projCol } from './projection';
+import { projCol, ProjCell } from './projection';
 import { DraftGrades, PickTag, consOf } from './draftgrade';
 import { money, usd, showDollars, dollarsOf } from './money';
 import { useMemo, useState } from 'react';
@@ -270,13 +270,16 @@ export function DraftSummary({ lg, d, openPlayer, openTeam, onNext }: any) {
         </div>
         {d.lottery && <p className="note"><Linkify text={d.lottery} /></p>}
         {lg.classSrc?.[d.year] && <p className="note"><b>Revealed:</b> this year brought the real {lg.classSrc[d.year]} draft class.</p>}
-        <div className="kv">
-          <div><span className="dim">No. 1</span> {line(rows[0])}</div>
-          <div><span className="dim">Most ready now</span> {line(byOvr[0])}</div>
-          <div><span className="dim">Highest potential</span> {line(byPot[0])}</div>
-          {steal && <div><span className="dim">Possible steal (after pick 10)</span> {line(steal)}</div>}
-          {lg.userTid && <div><span className="dim">Your rookies</span> {mine.length ? mine.map((r: any, i: number) => <span key={r.pid}>{i ? ', ' : ''}<button className="link" onClick={() => openPlayer(r.pid)}>{r.p.name}</button> <span className="dim">(No. {r.pick})</span></span>) : 'you had no picks this year'}</div>}
+        <div className="dr-cards">{([['No. 1 pick', rows[0]], ['Most ready now', byOvr[0]], ['Highest potential', byPot[0]], ...(steal ? [['Possible steal', steal]] : [])] as [string, any][]).filter(([, r]) => r).map(([k, r], i) => { const [c1] = colorsOf(r.tid, lg.teams[r.tid]?.abbr);
+          return <button key={k} className={`dr-card ${i === 0 ? 'top' : ''}`} style={{ '--c1': c1 } as any} onClick={() => openPlayer(r.pid)}>
+            <span className="dash-kicker">{k}</span>
+            <PFace lg={lg} p={r.p} size={i === 0 ? 84 : 64} />
+            <b>{r.p.name}</b>
+            <span className="small-t"><TLogo lg={lg} tid={r.tid} size={16} /> {lg.teams[r.tid].abbr} · No. {r.pick} · {posLabel(r.p)} · OVR {ovrOf(r.p.z, r.p.id)}</span>
+            <ProjCell p={r.p} S={S} />
+          </button>; })}
         </div>
+        {lg.userTid && <div className="dr-mine"><span className="dash-kicker">Your rookies</span>{mine.length ? mine.map((r: any) => <button key={r.pid} className="so-pl rt-mine-p" onClick={() => openPlayer(r.pid)}><PFace lg={lg} p={r.p} size={34} /><span>{r.p.name}<br /><i>No. {r.pick} · {posLabel(r.p)} · OVR {ovrOf(r.p.z, r.p.id)}</i></span></button>) : <span className="dim">you had no picks this year</span>}</div>}
       </div>
       <DraftGrades lg={lg} picks={rows} userTid={lg.userTid} />
       <div className="panel">
@@ -343,7 +346,7 @@ export function FAHub({ lg, onChange, openPlayer, openTeam, goFA }: any) {
   const signed = fa.log.filter((x: any) => x.pid && lg.players[x.pid] && x.st >= 1 && ['sign', 'resign', 'match', 'sheet', 'qo'].includes(x.kind) && !(x.kind === 'sheet' && (x.desc ?? '').includes('awaiting')))
     .map((x: any, i: number) => ({ ...x, key: i, p: lg.players[x.pid] }));
   const avail = Object.values(lg.players).filter((p: any) => isFreeAgent(lg, p) && ovrOf(p.z, p.id) >= 55).map((p: any) => ({ key: p.id, p, from: prevTeam(p) }));
-  const nm = (p: any) => <button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button>;
+  const nm = (p: any) => <><PFace lg={lg} p={p} /><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button></>;
   const tm = (tid: string) => tid && lg.teams[tid] ? <TL tid={tid} abbr /> : <span className="dim">–</span>;
   const availCols = [
     { key: 'name', label: 'Player', left: true, get: (r: any) => r.p.name, fmt: (_: any, r: any) => <>{nm(r.p)}{r.p.rfa ? <span className="chip tiny rfa" title={`Restricted: the ${lg.teams[r.p.rfa]?.name} can match`}>RFA</span> : null}</> },
@@ -383,6 +386,12 @@ export function FAHub({ lg, onChange, openPlayer, openTeam, goFA }: any) {
           {u && <div className="kv">
             <div><span className="dim">{u.name}</span> {nPlayers} players{fa.stage === 0 && (dropped.length || holds.length) ? <span className="dim"> (with your choices{holds.length ? `, incl. ${holds.length} qualifying offer${holds.length > 1 ? 's' : ''} as cap hold` : ''})</span> : ''} · payroll {Math.round(pay * 100)}% of the cap{usd(pay, N)} {hardCap(lg) < Infinity ? <> · room under the cap ({Math.round(hardCap(lg) * 100)}%): <b className={pay > hardCap(lg) ? 'neg' : ''}>{Math.round((hardCap(lg) - pay) * 100)}%</b></> : <> · cap space {Math.max(0, Math.round((capLim - pay) * 100))}%{N >= 1995 ? ` · mid-level exception ${fa.mle.includes(u.tid) ? 'used' : 'available'}` : ''}</>}</div>
           </div>}
+          {u && (() => { const hc = hardCap(lg); const mx = Math.max(hc === Infinity ? 1.5 : hc, pay, capLim) * 1.04; const [c1] = colorsOf(u.tid, u.abbr);
+            return <div className="fa-cap" style={{ '--c1': c1 } as any}>
+              <div className="fa-cap-bar"><i style={{ width: `${Math.min(100, pay / mx * 100)}%` }} />
+                <span className="fa-cap-m" style={{ left: `${capLim / mx * 100}%` }}><em>cap</em></span>
+                {hc !== Infinity && <span className="fa-cap-m hard" style={{ left: `${hc / mx * 100}%` }}><em>hard cap</em></span>}</div>
+            </div>; })()}
           <div className="def-row">
             {fa.stage <= 3
               ? <button className="primary host-only" onClick={() => guardMove(lg, () => act(() => faStage(lg)))}>{fa.stage === 0 ? 'Confirm decisions →' : `Finish wave ${fa.stage} →`}</button>
@@ -414,25 +423,25 @@ export function FAHub({ lg, onChange, openPlayer, openTeam, goFA }: any) {
               return <p className={pay > hc ? 'hint warn-t' : 'note'}>Payroll with these choices: <b>{Math.round(pay * 100)}%</b> of the cap (hard cap {Math.round(hc * 100)}%).{pay > hc ? ' Over the hard cap – trade salary away or decline an option before you confirm.' : ''}</p>;
             })()}
             <p className="note">Team option – whether to keep the player next season at the salary in his contract. Rookie contract – sign your draft pick to his rookie deal, or let him go (no money on your books, he becomes a free agent). Qualifying offer – if you tender it, the player becomes a restricted free agent: you can match other teams' offers, and if nobody offers, he plays for you for one year at this amount. If you don't choose, the GM decides (his recommendation is marked).</p>
-            <div className="tbl-wrap"><table className="tbl">
-              <thead><tr><th className="l">Player</th><th>Age</th><th>OVR</th><th className="l">Decision</th><th>Salary</th><th className="l">GM suggests</th><th></th></tr></thead>
-              <tbody>{decisions.map((d: any) => {
-                const p = lg.players[d.pid];
-                const yes = d.choice ?? null;
-                if (d.kind === 'team' && p.tid !== lg.userTid && (d.tid ?? lg.userTid) === lg.userTid) return <tr key={d.pid}><td className="l"><PL pid={p.id}>{p.name}</PL></td><td colSpan={6} className="l dim">Traded – the option went with him; {p.tid ? <TL tid={p.tid} /> : 'his new team'} decide{p.tid ? '' : 's'}.</td></tr>;
-                return <tr key={d.pid}>
-                  <td className="l"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button> <span className="dim">{posLabel(p)}</span></td>
-                  <td>{ageIn(p, N)}</td><td><Ovr v={ovrOf(p.z, p.id)} /></td>
-                  <td className="l">{d.kind === 'team' ? 'Team option' : d.kind === 'rookie' ? `Rookie contract${p.draft ? ` (No. ${p.draft.pick})` : ''}` : 'Qualifying offer'}</td>
-                  <td>{moneyOf(d.sal, N)}</td>
-                  <td className="l dim">{d.rec ? (d.kind === 'team' ? 'keep' : d.kind === 'rookie' ? 'sign' : 'tender') : (d.kind === 'team' ? 'decline' : d.kind === 'rookie' ? 'let go' : 'don\'t tender')}</td>
-                  <td className="l">
-                    <button className={`small ${yes === true ? 'primary' : ''}`} onClick={() => act(() => run(lg, { t: 'decide', pid: d.pid, yes: true }))}>{d.kind === 'team' ? 'Keep' : d.kind === 'rookie' ? 'Sign' : 'Tender'}</button>{' '}
-                    <button className={`small ${yes === false ? 'primary' : ''}`} onClick={() => act(() => run(lg, { t: 'decide', pid: d.pid, yes: false }))}>{d.kind === 'team' ? 'Decline' : d.kind === 'rookie' ? 'Let go' : 'Don\'t tender'}</button>
-                  </td>
-                </tr>;
-              })}</tbody>
-            </table></div>
+            <div className="cd-grid">{decisions.map((d: any) => {
+              const p = lg.players[d.pid];
+              const yes = d.choice ?? null;
+              if (d.kind === 'team' && p.tid !== lg.userTid && (d.tid ?? lg.userTid) === lg.userTid) return <div key={d.pid} className="cd-card gone"><PFace lg={lg} p={p} size={44} /><b><PL pid={p.id}>{p.name}</PL></b><span className="dim small-t">Traded – the option went with him.</span></div>;
+              const kind = d.kind === 'team' ? 'Team option' : d.kind === 'rookie' ? `Rookie contract${p.draft ? ` · No. ${p.draft.pick}` : ''}` : 'Qualifying offer';
+              const yesT = d.kind === 'team' ? 'Keep' : d.kind === 'rookie' ? 'Sign' : 'Tender', noT = d.kind === 'team' ? 'Decline' : d.kind === 'rookie' ? 'Let go' : 'Don\'t tender';
+              return <div key={d.pid} className={`cd-card ${yes === true ? 'yes' : yes === false ? 'no' : ''}`}>
+                <span className="cd-kind">{kind}</span>
+                <button className="cd-face" onClick={() => openPlayer(p.id)}><PFace lg={lg} p={p} size={56} /></button>
+                <b><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button></b>
+                <span className="small-t dim">{posLabel(p)} · age {ageIn(p, N)} · <Ovr v={ovrOf(p.z, p.id)} /></span>
+                <span className="cd-sal">{moneyOf(d.sal, N)}</span>
+                <span className={`chip tiny ${d.rec ? 'pos-chip' : 'neg-chip'}`}>GM: {d.rec ? yesT.toLowerCase() : noT.toLowerCase()}</span>
+                <span className="cd-btns">
+                  <button className={`small ${yes === true ? 'primary' : ''}`} onClick={() => act(() => run(lg, { t: 'decide', pid: d.pid, yes: true }))}>{yesT}</button>
+                  <button className={`small ${yes === false ? 'primary' : ''}`} onClick={() => act(() => run(lg, { t: 'decide', pid: d.pid, yes: false }))}>{noT}</button>
+                </span>
+              </div>;
+            })}</div>
           </div>
         )}
         {sheets.length > 0 && (
@@ -537,7 +546,7 @@ function WaveSummary({ lg, w, openPlayer, onNext }: any) {
   const mine = moves.filter((x: any) => x.tid === u && x.pid && lg.players[x.pid]);
   const K: any = { sign: 'signed', resign: 're-signed', match: 'matched the offer sheet', sheet: 'offer sheet', release: 'released', leave: 'left', option: 'option', qo: 'qualifying offer' };
   const moveLine = (x: any, i: number) => { const p = lg.players[x.pid];
-    return <li key={i} className={x.tid === u ? 'mine' : ''}><span className="yr">{x.tid && lg.teams[x.tid] ? <TL tid={x.tid} abbr /> : ''}</span><span>{nm(p)} {info(p)} · {K[x.kind] ?? x.kind}{x.sal ? ` · ${deal(x.sal, x.exp)}` : ''}{x.from && x.from !== x.tid && lg.teams[x.from] ? <span className="dim"> · from {lg.teams[x.from].abbr}</span> : null}{['sign', 'resign', 'match', 'sheet'].includes(x.kind) ? (() => { let w = ''; try { w = faReason(lg, x); } catch { /* */ } return w ? <div className="fa-why dim">{w}</div> : null; })() : null}</span></li>; };
+    return <li key={i} className={`ws-li ${x.tid === u ? 'mine' : ''}`}><span className="ws-lg">{x.tid && lg.teams[x.tid] ? <><TLogo lg={lg} tid={x.tid} size={22} /><TL tid={x.tid} abbr /></> : ''}</span><PFace lg={lg} p={p} size={34} /><span>{nm(p)} {info(p)} · {K[x.kind] ?? x.kind}{x.sal ? ` · ${deal(x.sal, x.exp)}` : ''}{x.from && x.from !== x.tid && lg.teams[x.from] ? <span className="dim"> · from {lg.teams[x.from].abbr}</span> : null}{['sign', 'resign', 'match', 'sheet'].includes(x.kind) ? (() => { let w = ''; try { w = faReason(lg, x); } catch { /* */ } return w ? <div className="fa-why dim">{w}</div> : null; })() : null}</span></li>; };
   const left = Object.values(lg.players).filter((p: any) => isFreeAgent(lg, p)).sort((a: any, b: any) => ovrOf(b.z, b.id) - ovrOf(a.z, a.id)).slice(0, 12);
   const next = w < 3 ? `Continue to wave ${w + 1} →` : 'Continue →';
   return (
@@ -547,6 +556,22 @@ function WaveSummary({ lg, w, openPlayer, onNext }: any) {
           <h2>Wave {w} is done · free agency {N - 1}–{String(N).slice(2)}</h2>
           <button className="primary" onClick={onNext}>{next}</button>
         </div>
+        <div className="ws-tiles">
+          <div className="th-card"><span className="th-k">Signings</span><span className="th-v">{signs.length}</span></div>
+          <div className="th-card"><span className="th-k">Trades</span><span className="th-v">{trades.length}</span></div>
+          <div className="th-card"><span className="th-k">Released</span><span className="th-v">{cuts.length}</span></div>
+          {u && <div className="th-card"><span className="th-k">Your offers</span><span className="th-v">{ans.filter((x: any) => x.res === 'signed' || x.res === 'sheet').length}/{ans.length}</span><span className="th-sub">accepted</span></div>}
+          <div className="th-card"><span className="th-k">Still on the market</span><span className="th-v">{Object.values(lg.players).filter((p: any) => isFreeAgent(lg, p) && ovrOf(p.z, p.id) >= 70).length}</span><span className="th-sub">OVR 70+</span></div>
+        </div>
+        {signs.length > 0 && <div className="ws-big">{signs.slice(0, 4).map((x: any) => { const p = lg.players[x.pid]; const [c1] = colorsOf(x.tid, lg.teams[x.tid]?.abbr); let why = ''; try { why = faReason(lg, x); } catch { /* */ }
+          return <button key={x.pid} className="ws-card" style={{ '--c1': c1 } as any} onClick={() => openPlayer(p.id)}>
+            <span className="ws-logo"><TLogo lg={lg} tid={x.tid} size={64} /></span>
+            <PFace lg={lg} p={p} size={64} />
+            <span className="ws-txt"><b>{p.name}</b><span className="small-t">{posLabel(p)} · OVR {ovrOf(p.z, p.id)} · age {ageIn(p, N)}</span>
+              <span className="ws-deal">{K[x.kind] ?? x.kind} · {deal(x.sal, x.exp)}</span>
+              {x.from && x.from !== x.tid && lg.teams[x.from] ? <span className="small-t dim">from {lg.teams[x.from].abbr}</span> : null}
+              {why && <span className="small-t dim">{why}</span>}</span>
+          </button>; })}</div>}
         <p className="note">{signs.length} signing{signs.length === 1 ? '' : 's'}{trades.length ? `, ${trades.length} trade${trades.length > 1 ? 's' : ''}` : ''}{cuts.length ? `, ${cuts.length} release${cuts.length > 1 ? 's' : ''}` : ''} around the league this wave.{w < 3 ? ` Wave ${w + 1} is next: new offers, and the open ones are answered at its end.` : ' The market is closed now – the rest sign late, at the minimum.'}</p>
       </div>
       <div className="grid-2">
@@ -567,7 +592,7 @@ function WaveSummary({ lg, w, openPlayer, onNext }: any) {
           </div>}
           <div className="panel">
             <h2>Best still on the market</h2>
-            {left.length ? <ul className="news">{left.map((p: any) => <li key={p.id}><span className="yr">{ovrOf(p.z, p.id)}</span><span>{nm(p)} <span className="dim">{posLabel(p)} · age {ageIn(p, N)} · asks {moneyOf(u ? faDemand(lg, p, u, preferredYears(p, N)) : askingSalary(p, N), N)}</span>{p.rfa ? <span className="chip tiny rfa">RFA</span> : null}</span></li>)}</ul> : <p className="note">Nobody left.</p>}
+            {left.length ? <ul className="news">{left.map((p: any) => <li key={p.id} className="ws-li"><Ovr v={ovrOf(p.z, p.id)} /><PFace lg={lg} p={p} size={30} /><span>{nm(p)} <span className="dim">{posLabel(p)} · age {ageIn(p, N)} · asks {moneyOf(u ? faDemand(lg, p, u, preferredYears(p, N)) : askingSalary(p, N), N)}</span>{p.rfa ? <span className="chip tiny rfa">RFA</span> : null}</span></li>)}</ul> : <p className="note">Nobody left.</p>}
           </div>
         </section>
         <section className="col">
@@ -998,12 +1023,15 @@ export function BirdRights({ lg, openPlayer, goFA, onPick }: any) {
   if (!u || !ps.length) return null;
   return <div className="panel accent bird">
     <h2>Your free agents · Bird rights</h2>
-    <p className="note">Their contracts ended and they are on the market from the first wave – every team can bid. You hold their <b>Bird rights</b>: you may re-sign them even over the free-agent limit (up to the hard cap), and they like staying a little more. Make an offer before the wave ends, or they may sign elsewhere. Only a <b>restricted</b> free agent (RFA – his rookie deal ended and you tendered a qualifying offer) can be matched: another team's offer sheet comes to you first. An unrestricted one (UFA) simply signs where he likes best.</p>
-    <ul className="news">{ps.map(p => { const o = offersOn(lg, p.id).find((x: any) => x.tid === u); return <li key={p.id}><span className="yr">{ovrOf(p.z, p.id)}</span><span>
-      <button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button> <span className="dim">{posLabel(p)} · age {ageIn(p, N)} · asks {moneyOf(faDemand(lg, p, u, preferredYears(p, N)), N)}</span>
-      {p.rfa === u ? <span className="chip tiny rfa" title="Restricted free agent: other teams can give him an offer sheet, and you can match it">RFA – you can match</span> : <span className="chip tiny" title="Unrestricted: no matching – you bid like everyone else (over the limit, with an edge)">UFA</span>}
-      {o ? <span className="chip tiny on-clock">your offer: {moneyOf(o.sal, N)} × {o.yrs}</span> : null}{' '}
-      {onPick ? <button className="small" onClick={() => onPick(p.id)}>Negotiate</button> : goFA ? <button className="small" onClick={goFA}>Make an offer</button> : null}
-    </span></li>; })}</ul>
+    <details className="more"><summary>What Bird rights mean</summary><p className="note">Their contracts ended and they are on the market from the first wave – every team can bid. You hold their <b>Bird rights</b>: you may re-sign them even over the free-agent limit (up to the hard cap), and they like staying a little more. Make an offer before the wave ends, or they may sign elsewhere. Only a <b>restricted</b> free agent (RFA – his rookie deal ended and you tendered a qualifying offer) can be matched: another team's offer sheet comes to you first. An unrestricted one (UFA) simply signs where he likes best.</p></details>
+    <div className="cd-grid">{ps.map(p => { const o = offersOn(lg, p.id).find((x: any) => x.tid === u); return <div key={p.id} className={`cd-card ${o ? 'yes' : ''}`}>
+      {p.rfa === u ? <span className="cd-kind rfa" title="Restricted free agent: other teams can give him an offer sheet, and you can match it">RFA – you can match</span> : <span className="cd-kind" title="Unrestricted: no matching – you bid like everyone else (over the limit, with an edge)">UFA · Bird rights</span>}
+      <button className="cd-face" onClick={() => openPlayer(p.id)}><PFace lg={lg} p={p} size={56} /></button>
+      <b><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button></b>
+      <span className="small-t dim">{posLabel(p)} · age {ageIn(p, N)} · <Ovr v={ovrOf(p.z, p.id)} /></span>
+      <span className="cd-sal">asks {moneyOf(faDemand(lg, p, u, preferredYears(p, N)), N)}</span>
+      {o ? <span className="chip tiny on-clock">your offer: {moneyOf(o.sal, N)} × {o.yrs}</span> : null}
+      {onPick ? <button className="small primary" onClick={() => onPick(p.id)}>Negotiate</button> : goFA ? <button className="small primary" onClick={goFA}>Make an offer</button> : null}
+    </div>; })}</div>
   </div>;
 }
