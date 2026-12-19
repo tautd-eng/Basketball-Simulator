@@ -1,5 +1,7 @@
 // Online leagues: sign in, create / join / open a shared league, the bar with who is done, the host's tools.
 import { useHostPickClock, PickClockNote, CLOCK_OPTS } from './pickclock';
+import { logCommish } from '../league/edits';
+import { editorName } from './editplayer';
 import { useEffect, useState } from 'react';
 import { currentUser, signIn, signUp, signOut, select, unpack } from '../online/client';
 import { onlineCtx, subscribe, myLeagues, createOnline, joinOnline, claimTeam, openOnline, closeOnline, setDone, publish, hostSetMember, deleteOnline, resendFailed, tick, cancelTeamRequest, teamLockOn } from '../online/sync';
@@ -96,6 +98,10 @@ export function OnlineBar({ lg, openPanel, onLeave }: any) {
   const [msg, setMsg] = useState('');
   if (!ctx) return null;
   const lock = teamLockOn();
+  // the commissioner's moves go into the league's edit log (History → Edit log) and out to everyone
+  const nm = (m: any) => m?.name || 'a player';
+  const tn = (tid: string | null | undefined) => (tid ? lg.teams[tid]?.name ?? tid : 'no team (GM runs it)');
+  const clog = async (kind: string, text: string) => { logCommish(lg, editorName(lg), kind, text); await publish(); };
   const requests = ctx.members.filter(m => m.want_tid);
   const freeTeams = Object.values(lg.teams).filter((t: any) => t.active && !ctx.members.some(x => x.tid === t.tid)).sort((a: any, b: any) => a.name.localeCompare(b.name)) as any[];
   const host = ctx.role === 'host';
@@ -139,29 +145,29 @@ export function OnlineBar({ lg, openPanel, onLeave }: any) {
       </div>}
       {host && requests.length > 0 && <div className="ob-req">
         {requests.map(m => <p key={m.user_id} className="note"><b>{m.name || 'A player'}</b> ({m.tid ? lg.teams[m.tid]?.abbr : 'no team'}) asks to run the <b>{lg.teams[m.want_tid!]?.name ?? m.want_tid}</b>.{' '}
-          <button className="small primary" disabled={ctx.members.some(x => x.tid === m.want_tid && x.user_id !== m.user_id)} onClick={() => act(() => hostSetMember(m.user_id, m.want_tid!))}>Approve</button>{' '}
-          <button className="small ghost" onClick={() => act(() => hostSetMember(m.user_id, m.tid))}>Decline</button></p>)}
+          <button className="small primary" disabled={ctx.members.some(x => x.tid === m.want_tid && x.user_id !== m.user_id)} onClick={() => act(async () => { await hostSetMember(m.user_id, m.want_tid!); await clog('Team switch approved', `${nm(m)}: ${tn(m.tid)} → ${tn(m.want_tid)}`); })}>Approve</button>{' '}
+          <button className="small ghost" onClick={() => act(async () => { await hostSetMember(m.user_id, m.tid); await clog('Team switch declined', `${nm(m)} asked for the ${tn(m.want_tid)}; stays with ${tn(m.tid)}`); })}>Decline</button></p>)}
       </div>}
       {(ctx.error || msg) && <p className="hint neg">{ctx.error || msg} {ctx.failed.length > 0 && <button className="small" onClick={() => resendFailed()}>Send again</button>}</p>}
       {host && manage && <div className="ob-manage">
         <h3>People</h3>
         <p className="note">{lock ? 'Players pick their first team themselves; any later switch waits for your approval. You can move people between teams here at any time. Tick “trade committee” for the people who vote on one-sided trades (the right goes with the team they run).' : 'Team switches are not locked on the server yet: run online/team-lock.sql once in Supabase (SQL Editor) so players need your approval to change teams.'}</p>
-        <div className="def-row"><label>Draft pick clock <select value={lg.pickTimer ?? 0} onChange={e => { lg.pickTimer = +e.target.value || 0; lg.pickClock = null; act(publish); }} aria-label="Draft pick clock">
+        <div className="def-row"><label>Draft pick clock <select value={lg.pickTimer ?? 0} onChange={e => { const v = +e.target.value || 0; lg.pickTimer = v; lg.pickClock = null; act(() => clog('Pick clock', `set to ${CLOCK_OPTS.find(([x]) => x === v)?.[1] ?? v + ' min'}`)); }} aria-label="Draft pick clock">
           {CLOCK_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           <span className="note">A person on the clock (rookie, expansion or fantasy draft) who does not pick in time gets his GM's pick. While you are away, the people in the league keep the draft going: each pick moves it on, and an expired clock is carried out by whoever has the league open.</span></div>
         <ul className="news">{ctx.members.map(m => <li key={m.user_id}><span className="yr">{m.role === 'host' ? 'host' : ''}</span><span>
           <b>{m.name || 'player'}</b> – {m.tid ? lg.teams[m.tid]?.name : 'no team'} <span className={online(m) ? 'pos' : 'dim'} title={m.seen_at ? new Date(m.seen_at).toLocaleString() : ''}>· {seenText(m.seen_at)}</span>{' '}
-          {m.role === 'host' && <select value={m.tid ?? ''} onChange={e => { const t = e.target.value; if (t && confirm(`Run the ${lg.teams[t]?.name} from now on? Your current team goes to its GM.`)) act(() => hostSetMember(m.user_id, t)); }} aria-label="Your team">
+          {m.role === 'host' && <select value={m.tid ?? ''} onChange={e => { const t = e.target.value; if (t && confirm(`Run the ${lg.teams[t]?.name} from now on? Your current team goes to its GM.`)) act(async () => { const old = m.tid; await hostSetMember(m.user_id, t); await clog('Commissioner\'s team', `${nm(m)}: ${tn(old)} → ${tn(t)}`); }); }} aria-label="Your team">
               {Object.values(lg.teams).filter((t: any) => t.active).sort((a: any, b: any) => a.name.localeCompare(b.name)).map((t: any) => <option key={t.tid} value={t.tid} disabled={ctx.members.some(x => x.tid === t.tid && x.user_id !== m.user_id)}>{t.name}</option>)}
             </select>}
           {m.role !== 'host' && <>
-            <select value={m.tid ?? ''} onChange={e => act(() => hostSetMember(m.user_id, e.target.value || null))} aria-label={`Team for ${m.name}`}>
+            <select value={m.tid ?? ''} onChange={e => { const t = e.target.value || null, old = m.tid; act(async () => { await hostSetMember(m.user_id, t); await clog('Team assigned', `${nm(m)}: ${tn(old)} → ${tn(t)}`); }); }} aria-label={`Team for ${m.name}`}>
               <option value="">No team (GM runs it)</option>
               {Object.values(lg.teams).filter((t: any) => t.active).sort((a: any, b: any) => a.name.localeCompare(b.name)).map((t: any) => <option key={t.tid} value={t.tid} disabled={ctx.members.some(x => x.tid === t.tid && x.user_id !== m.user_id)}>{t.name}</option>)}
             </select>{' '}
-            <button className="small ghost" onClick={() => { if (confirm(`Remove ${m.name || 'this player'} from the league?`)) act(() => hostSetMember(m.user_id, null, true)); }}>Remove</button>
+            <button className="small ghost" onClick={() => { if (confirm(`Remove ${m.name || 'this player'} from the league?`)) act(async () => { const old = m.tid; await hostSetMember(m.user_id, null, true); await clog('Removed from the league', `${nm(m)} (${tn(old)})`); }); }}>Remove</button>
           </>}
-          {m.tid && <label className="small-t" title="May vote on one-sided trades between people"> <input type="checkbox" checked={(lg.committee ?? []).includes(m.tid)} onChange={e => { const c = new Set(lg.committee ?? []); e.target.checked ? c.add(m.tid!) : c.delete(m.tid!); lg.committee = [...c]; act(publish); }} /> trade committee</label>}
+          {m.tid && <label className="small-t" title="May vote on one-sided trades between people"> <input type="checkbox" checked={(lg.committee ?? []).includes(m.tid)} onChange={e => { const c = new Set(lg.committee ?? []); e.target.checked ? c.add(m.tid!) : c.delete(m.tid!); lg.committee = [...c]; act(() => clog('Trade committee', `${tn(m.tid)} (${nm(m)}) ${e.target.checked ? 'added to' : 'removed from'} the committee`)); }} /> trade committee</label>}
         </span></li>)}</ul>
       </div>}
     </div>

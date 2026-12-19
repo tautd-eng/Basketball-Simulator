@@ -121,16 +121,24 @@ function PlayerEditor({ lg, p, close, onSaved }: any) {
 export function EditLog({ lg, openPlayer }: any) {
   const log = [...((lg as any).editLog ?? [])].reverse();
   const [q, setQ] = useState('');
-  const rows = q.trim() ? log.filter((r: any) => (r.name + ' ' + r.by).toLowerCase().includes(q.trim().toLowerCase())) : log;
+  const [kind, setKind] = useState<'all' | 'edit' | 'tx'>('all');
+  const rows = log.filter((r: any) => kind === 'all' || (kind === 'tx') === (r.kind === 'tx'))
+    .filter((r: any) => !q.trim() || (r.name + ' ' + r.by + ' ' + (r.text ?? '')).toLowerCase().includes(q.trim().toLowerCase()));
   return (
     <div className="panel">
-      <div className="team-head"><h2>Edit log</h2>{log.length > 0 && <input placeholder="Filter by player or editor" value={q} onChange={e => setQ(e.target.value)} aria-label="Filter" />}</div>
-      <p className="note">{(lg as any).online ? 'Every change the commissioner made to a player by hand. Only the commissioner can edit players in an online league; everyone sees this log.' : 'Every change made to a player by hand (the ✎ Edit player button on a player card).'}</p>
-      {rows.length ? <ul className="news edit-log">{rows.map((r: any, i: number) => <li key={i}>
+      <div className="team-head"><h2>Edit log</h2>{log.length > 0 && <>
+        <span className="seg">{([['all', 'All'], ['edit', 'Player edits'], ['tx', 'Commissioner moves']] as const).map(([k, t]) => <button key={k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>{t}</button>)}</span>
+        <input placeholder="Filter by player, editor or text" value={q} onChange={e => setQ(e.target.value)} aria-label="Filter" /></>}</div>
+      <p className="note">{(lg as any).online ? 'Every change the commissioner made by hand – player edits, forced trades, players brought back, people moved between teams, league settings. Only the commissioner can make them in an online league; everyone sees this log.' : 'Every change made by hand – player edits (the ✎ Edit player button on a player card), forced trades and players brought back in commissioner mode.'}</p>
+      {rows.length ? <ul className="news edit-log">{rows.map((r: any, i: number) => r.kind === 'tx' ? <li key={i} className="el-tx">
+        <span className="yr" title={new Date(r.at).toLocaleString()}>{sl(r.s)}</span>
+        <span><span className="chip tiny el-kind">⚖ {r.name}</span> <span className="dim">· by {r.by} · {phaseText(r)} · {new Date(r.at).toLocaleDateString()}</span><br />
+          {r.text}{r.pids?.length ? <span className="small-t"> · {r.pids.slice(0, 6).map((pid: string, j: number) => <span key={pid}>{j ? ', ' : ''}<button className="link" onClick={() => openPlayer(pid)}>{lg.players[pid]?.name ?? pid}</button></span>)}</span> : null}</span>
+      </li> : <li key={i}>
         <span className="yr" title={new Date(r.at).toLocaleString()}>{sl(r.s)}</span>
         <span><button className="link" onClick={() => openPlayer(r.pid)}>{lg.players[r.pid]?.name ?? r.name}</button> <span className="dim">· by {r.by} · {phaseText(r)} · {new Date(r.at).toLocaleDateString()}</span><br />
           {r.ch.map(([k, a, b]: any, j: number) => <span key={j} className="chip tiny">{k}: {a} → <b>{b}</b></span>)}</span>
-      </li>)}</ul> : <p className="note">{log.length ? 'Nothing matches.' : 'No edits yet.'}</p>}
+      </li>)}</ul> : <p className="note">{log.length ? 'Nothing matches.' : 'Nothing changed by hand yet.'}</p>}
     </div>
   );
 }

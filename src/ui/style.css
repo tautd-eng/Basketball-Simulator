@@ -2133,3 +2133,4 @@ main select option { background: var(--surface); color: var(--ink); }
 .door-opt button:not(.primary) { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; }
 .door-off button { font-weight: 700; }
 .load-h { font-size: 17px; margin: 16px 0 6px; }
+.edit-log .el-kind { background: color-mix(in srgb, #e0b84f 22%, transparent); color: #f0d48a; }

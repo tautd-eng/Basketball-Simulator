@@ -1,6 +1,8 @@
 // @ts-nocheck
 // Trade screen: build a proposal with another team and see the AI's answer before sending it.
 import { Logo, PFace, colorsOf } from './art';
+import { logCommish } from '../league/edits';
+import { editorName } from './editplayer';
 import { injTime } from '../league/calendar';
 import { TL } from './nav';
 import { run } from '../league/commands';
@@ -94,6 +96,7 @@ export function Trades({ lg, openPlayer, onDone, seed }: any) {
     if (ruleAny) return;
     const rec = executeTrade(lg, a, b, bGives, aGives, true);
     rec.desc += ' (commissioner)';
+    logCommish(lg, editorName(lg), 'Forced trade', rec.desc, [...aGives, ...bGives].map((x: any) => x.pid).filter(Boolean));
     fillRoster(lg, a); fillRoster(lg, b);
     setSelA(new Set()); setSelB(new Set());
     setMsg(`Trade forced: ${rec.desc}`);

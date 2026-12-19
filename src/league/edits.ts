@@ -5,7 +5,15 @@ import { League, Player } from '../types';
 import { RATING_LABELS, attrZ, attrOf, K } from '../data';
 import { ageIn } from '../players';
 
-export interface EditRec { at: number; s: number; phase: string; day: number; by: string; pid: string; name: string; ch: [string, string, string][] }
+export interface EditRec { at: number; s: number; phase: string; day: number; by: string; pid: string; name: string; ch: [string, string, string][]; kind?: 'tx'; text?: string; pids?: string[] }
+
+/** A commissioner's move that is not a player edit (a forced trade, a player brought back, people moved between
+ *  teams, a league setting): written to the same log, which everyone in the league can read. */
+export function logCommish(lg: League, by: string, kind: string, text: string, pids: string[] = []) {
+  const log = ((lg as any).editLog ??= []) as EditRec[];
+  log.push({ at: Date.now(), s: lg.season, phase: lg.phase, day: lg.day ?? 0, by, pid: pids[0] ?? '', name: kind, ch: [], kind: 'tx', text, pids });
+  if (log.length > 2000) log.splice(0, log.length - 2000);
+}
 
 /** Who may edit: anyone in an offline league; online only the commissioner (the host). */
 export const canEdit = (lg: League) => { const o = (lg as any).online; return o ? o.role === 'host' : true; };
