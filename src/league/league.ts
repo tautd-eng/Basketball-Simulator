@@ -8,7 +8,7 @@ import { noteGms, gmBaseline, gmPlayoffs, gmOfYear } from './gms';
 import { trackGame, playoffFinish } from './records';
 import { Rng, hash01 } from '../rng';
 import { simGame, planPreview, gameGen, PbpEv, GameState, Decision, prep, tacTraits, FitNorms, fitZ, offFit, defFit, counterEdge, FIT } from '../engine/game';
-import { GROUPS, tacFrom, famOf, famUpdate, FAM } from './tactics';
+import { GROUPS, tacFrom, famOf, famUpdate, FAM, resetFam } from './tactics';
 import { aiTradeRound, ensurePicks, pastDeadline, deadlineDay, complyHardCap, isFreeAgent } from '../ai/trades';
 import {
   Settings, League, Team, Player, Game, Series, PlayInGame, GameResult, StatLine, emptyLine, addLine, SeasonSummary, CareerSeason,
@@ -230,6 +230,7 @@ function realLastSeason(lg: League) {
 }
 
 export function beginFirstSeason(lg: League, rng = rngOf(lg)) {
+  resetFam(lg.teams);   // everyone learns his tactics in the first games
   updateStrategies(lg);
   ensurePicks(lg);
   recordHealth(lg);
@@ -457,7 +458,7 @@ export function teamIn(lg: League, t: Team, rng: Rng, opp?: string) {
 const FITOFF = new WeakMap<League, { key: string; n: FitNorms }>();
 export function fitNormsAll(lg: League): FitNorms {
   const base = fitNorms(lg);
-  const key = `${lg.season}:${Math.floor((lg.day ?? 0) / 14)}:${lg.phase === 'playoffs' ? 'po' : ''}`;
+  const key = `${lg.season}:${Math.floor((lg.day ?? 0) / 4)}:${lg.phase === 'playoffs' ? 'po' : ''}`;
   const c = FITOFF.get(lg); if (c && c.key === key) return c.n;
   let o = 0, d = 0, n = 0;
   // the fouls and turnovers the league's styles add (calibrated with everyone neutral): taken back on average
@@ -472,7 +473,9 @@ export function fitNormsAll(lg: League): FitNorms {
     tovS += 0.12 * (T.press ?? 0) + 0.07 * -(T.mid ?? 0) + 0.04 * (T.draw ?? 0) + 0.03 * Math.max(0, T.hunt ?? 0) + 0.08 * Math.max(0, -(T.focus ?? 0)) + 0.05 * (T.pnr ?? 0) + (T.cover === 'blitz' ? 0.12 : 0);
   }
   for (const t of activeTeams(lg)) {
-    const tac = aiTactics(lg, t.tid); n++;
+    // the tactics as they are played: only as strongly as the team knows them (a new league learns from zero)
+    const aiCh = aiTacChoice(lg, t.tid);
+    const tac = Object.keys(aiCh).length ? tacFrom(aiCh, (g, o) => (t.fam ? famOf(t.fam, g, o) : 1)) : aiTactics(lg, t.tid); n++;
     if (!tac) continue;
     const five = t.roster.map(pid => lg.players[pid]).filter(p => p && !(p.injury > 0)).map(p => prep(p, lg.season)).sort((a, b) => b.bpm - a.bpm).slice(0, 5);
     if (five.length < 5) continue;

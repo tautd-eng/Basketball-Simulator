@@ -129,7 +129,7 @@ export function tacFrom(ch: Record<string, string>, fam?: (g: string, o: string)
  * a tactic left unused fades slowly (FAM.decay a game), so going back to an old one is quicker than learning a new one.
  * Switching every game means always playing half-learned tactics.
  */
-export const FAM = { start: 0.1, gain: 0.09, decay: 0.985, neutral: 0.5 };
+export const FAM = { start: 0, gain: 0.09, decay: 0.985, neutral: 0 };
 /**
  * A small correction keeps most of what was learned: within a group the options are steps of one scale (patient …
  * shoot at will, conservative … pressure, protect the paint … limit the perimeter), so the next step keeps 85% of the
@@ -152,9 +152,12 @@ export function famOf(fam: Record<string, Record<string, number>> | undefined, g
   if (neu && neu.k !== o) f = Math.max(f, FAM.neutral * famSim(g, o, neu.k));
   return f;
 }
-/** After a game: the tactics used get more familiar, the others fade. (A team's first game sets its choices as known.) */
+/** A new league starts from zero: each team learns its tactics in the first games (about ten for one option).
+ *  What a team knew carries into the next season; only new tactics are learned again. */
+export function resetFam(teams: Record<string, { fam?: Record<string, Record<string, number>> }>) { for (const t of Object.values(teams)) t.fam = {}; }
+/** After a game: the tactics used get more familiar, the others fade. */
 export function famUpdate(t: { fam?: Record<string, Record<string, number>> }, ch: Record<string, string>) {
-  const first = !t.fam;
+  const first = false;
   const fam = (t.fam ??= {});
   for (const g of GROUPS) {
     const cur = ch[g.k] ?? defaultChoice(g);
@@ -162,7 +165,7 @@ export function famUpdate(t: { fam?: Record<string, Record<string, number>> }, c
       if (!Object.keys(o.v).length) continue;
       const m = (fam[g.k] ??= {});
       if (o.k === cur) m[o.k] = first ? 1 : Math.min(1, Math.round((famOf(fam, g.k, o.k) + FAM.gain) * 1000) / 1000);
-      else if (m[o.k] != null) { m[o.k] = Math.round(m[o.k] * FAM.decay * 1000) / 1000; if (m[o.k] < FAM.start) delete m[o.k]; }
+      else if (m[o.k] != null) { m[o.k] = Math.round(m[o.k] * FAM.decay * 1000) / 1000; if (m[o.k] < 0.05) delete m[o.k]; }
     }
   }
 }

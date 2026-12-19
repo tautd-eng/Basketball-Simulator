@@ -179,6 +179,7 @@ export function Guide({ onBack }: any) {
 
       <Sec id="tactics" title="Tactics" open={all}>
         <p>Set in Team management. Systems are presets; every point of emphasis can also be set on its own (a few only from their era).</p>
+        <p>Tactics have to be learned: an option starts from zero and is played fully after about ten games. Every team starts a new league with nothing learned; what it knows carries into the next season, so only new options are learned again. One left unused slowly fades.</p>
         {GROUPS.map(g => (
           <div key={g.k} className="guide-tac">
             <h3>{g.t}{g.from ? <span className="dim small-t"> (from {g.from - 1}–{String(g.from).slice(2)})</span> : null}</h3>

@@ -217,7 +217,7 @@ export interface GameOpts { season: number; po: boolean; rng: Rng; pbp?: boolean
 export type FitNorms = Record<string, [number, number]>;
 /** the most of a team's plays one player finishes while on the floor (share of the shot/foul/turnover endings) */
 export const USG_CAP = { k: 0.33, late: 0.5 };
-export const FIT = { k: 0.15, to: 0.2, clip: 2.5, cx: 0.06 };
+export const FIT = { k: 0.21, to: 0.2, clip: 2.5, cx: 0.06 };
 export function fitZ(t: Record<string, number>, norms: FitNorms) {
   const z: Record<string, number> = {};
   for (const k in t) { const nn = norms[k]; z[k] = nn ? Math.max(-FIT.clip, Math.min(FIT.clip, (t[k] - nn[0]) / (nn[1] || 1))) : 0; }

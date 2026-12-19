@@ -45,7 +45,7 @@ export function TeamMgmt({ lg, openPlayer, onChange }: any) {
   const act = Object.values(lg.teams).filter((x: any) => x.active !== false) as any[];
   const chemAvg = act.reduce((a: number, x: any) => a + teamChem(lg, x.tid, G, ov), 0) / Math.max(1, act.length);
   const ch0: Record<string, string> = mgmtOf(lg).choice ?? {};
-  const used = GROUPS.filter(g => (!g.from || lg.season >= g.from)).map(g => { const k = ch0[g.k] ?? defaultChoice(g); const o = g.opts.find(x => x.k === k); return o && Object.keys(o.v).length ? famOf(t.fam, g.k, k) : 1; });
+  const used = GROUPS.filter(g => (!g.from || lg.season >= g.from)).map(g => { const k = ch0[g.k] ?? defaultChoice(g); const o = g.opts.find(x => x.k === k); return o && Object.keys(o.v).length ? famOf(t.fam, g.k, k) : null; }).filter((f): f is number => f != null);
   const know = used.length ? used.reduce((a, b) => a + b, 0) / used.length : 1;
   const learning = used.filter(f => f < 0.999).length;
   return (
@@ -58,7 +58,7 @@ export function TeamMgmt({ lg, openPlayer, onChange }: any) {
             <button className={`mg-meter ${chem >= chemAvg + 0.1 ? 'pos' : chem <= chemAvg - 0.1 ? 'neg' : ''}`} onClick={() => setSec('rot')} title="How long the rotation has played together for this team: a season gets a player 70% of the way, two seasons all of it.">
               <span className="th-k">Chemistry</span><b>{Math.round(chem * 100)}%</b><span className="mg-bar"><i style={{ width: `${chem * 100}%` }} /><em style={{ left: `${chemAvg * 100}%` }} /></span><span className="th-sub">league avg {Math.round(chemAvg * 100)}%</span></button>
             <button className={`mg-meter ${know >= 0.95 ? 'pos' : know < 0.6 ? 'neg' : ''}`} onClick={() => setSec('tac')} title="How well the team knows the tactics you have picked. A new option takes about ten games to learn; what is not used slowly fades.">
-              <span className="th-k">Tactics learned</span><b>{Math.round(know * 100)}%</b><span className="mg-bar"><i style={{ width: `${know * 100}%` }} /></span><span className="th-sub">{learning ? `${learning} still being learned` : 'all fully learned'}</span></button>
+              <span className="th-k">Tactics learned</span><b>{Math.round(know * 100)}%</b><span className="mg-bar"><i style={{ width: `${know * 100}%` }} /></span><span className="th-sub">{!used.length ? 'balanced – nothing to learn' : learning ? `${learning} still being learned` : 'all fully learned'}</span></button>
           </div>
         </div>
         <div className="seg" role="tablist">
@@ -241,7 +241,7 @@ function TacticsPanel({ lg, onChange }: any) {
     <div className="col">
       <div className="panel">
         <div className="team-head"><h2>Preferred system</h2></div>
-        <p className="note">A system sets all the points of emphasis below at once; change any of them afterwards. Every choice is a trade-off – none is free. Your in-game calls in clutch mode still come on top. A new tactic has to be learned: it is played in part at first and fully after about ten games – switching every game means never playing any of them well.</p>
+        <p className="note">A system sets all the points of emphasis below at once; change any of them afterwards. Every choice is a trade-off – none is free. Your in-game calls in clutch mode still come on top. A tactic has to be learned: it starts from zero, is played in part at first and fully after about ten games – switching every game means never playing any of them well. A new league starts with nothing learned; what a team knows carries into the next season.</p>
         <p className="note">Tactics also play against each other: shooters beat a packed paint and a zone but not a defense that runs them off the line; drives and post-ups the other way round; a switching defense gets posted up and hunted; a drop gives up the mid-range; ball movement beats traps and gambling.</p>
         {prof && <div className="tac-prof"><span className="dim small-t">Your best five against the league's teams:</span> {TRAIT.map(([k, l]) => { const v = prof[k] ?? 0; return <span key={k} className={`chip ${v >= 0.6 ? 'fit-up' : v <= -0.6 ? 'fit-dn' : ''}`} title={v >= 1.2 ? 'A real strength of your team' : v >= 0.6 ? 'A strength of your team' : v <= -1.2 ? 'A real weakness of your team' : v <= -0.6 ? 'A weakness of your team' : 'About league average'}>{l} {v >= 1.2 ? '▲▲' : v >= 0.6 ? '▲' : v <= -1.2 ? '▼▼' : v <= -0.6 ? '▼' : '·'}</span>; })}
           <div className="dim small-t">▲ by an option: it suits your players (it pays more with them); ▼: it works against them. A tactic's effect depends on who is on the floor – the bench lineups too.</div></div>}
