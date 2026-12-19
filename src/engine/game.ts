@@ -215,6 +215,8 @@ export interface GameOpts { season: number; po: boolean; rng: Rng; pbp?: boolean
  * the same choice helps one roster and hurts another, lineup by lineup. FIT.k: logit per z per unit of emphasis.
  */
 export type FitNorms = Record<string, [number, number]>;
+/** the most of a team's plays one player finishes while on the floor (share of the shot/foul/turnover endings) */
+export const USG_CAP = { k: 0.33, late: 0.5 };
 export const FIT = { k: 0.15, to: 0.2, clip: 2.5, cx: 0.06 };
 export function fitZ(t: Record<string, number>, norms: FitNorms) {
   const z: Record<string, number> = {};
@@ -1088,14 +1090,19 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const edge = (g: GP) => { const d = guard(g); return huntK * (C.mmUsg * (defZ - d.def) + C.mmSize * Math.max(-6, Math.min(6, g.p.ht - d.p.ht)) * (g.posNum >= 3.5 ? 1 : 0.4)); };
     const fo = off.tac.focus ?? 0, OT = off.tac, DT = def.tac;
     const { o: fitO, d: fitD, to: fitTo } = tacFit(off, def);
-    const postW = (g: GP) => 1 + 0.7 * (OT.post ?? 0) * (g.posNum >= 4 ? 1 : -0.15);
+    const postW = (g: GP) => 1 + 0.45 * (OT.post ?? 0) * (g.posNum >= 4 ? 1 : -0.15);
     const pnrW = (g: GP) => 1 + 0.4 * (OT.pnr ?? 0) * (g.posNum <= 2 || g.posNum >= 4.5 ? 1 : -0.3);
     // winning time: the ball goes to the stars (a close game in the last five minutes, overtime) – the role players
     // spot up and the go-to men take the shots
     const winTime = (curPeriod >= 4 && curRem < 300 && Math.abs(off.pts - def.pts) <= 10) || curPeriod > 4;
     const avgPts = on.reduce((a, g) => a + g.st.pts, 0) / 5;
     const hotW = (g: GP) => ((OT.hot ?? 0) > 0 && curPeriod >= 2 ? Math.exp(Math.max(-0.6, Math.min(0.9, 0.045 * (g.st.pts - avgPts)))) : 1);
-    let actor = on[rng.weighted(on.map(g => Math.pow(g.usg / 0.2, C.usgExp + 0.6 * fo + (winTime ? 1.7 * (1 + 0.55 * (OT.clutch ?? 0)) : 0)) * hotW(g) * postW(g) * pnrW(g) * (0.6 + 0.4 * g.e) * Math.exp(edge(g)) * (offCall === 'three' ? Math.max(0.03, g.tpr) ** 1.5 * 6 : 1)))];
+    const aw = on.map(g => Math.pow(g.usg / 0.2, C.usgExp + 0.6 * fo + (winTime ? 1.7 * (1 + 0.55 * (OT.clutch ?? 0)) : 0)) * hotW(g) * postW(g) * pnrW(g) * (0.6 + 0.4 * g.e) * Math.exp(edge(g)) * (offCall === 'three' ? Math.max(0.03, g.tpr) ** 1.5 * 6 : 1));
+    // no one ends more than about two in five of the trips he is on the floor for, however the factors stack up
+    // (a dominant big in a post-up offence, hunting mismatches, hot – the real ceiling is ~40% usage); late in a
+    // close game the go-to man may take more
+    { const cap = winTime ? USG_CAP.late : USG_CAP.k; const S = aw.reduce((x, y) => x + y, 0); for (let i = 0; i < aw.length; i++) if (aw[i] > cap * S) aw[i] = cap / (1 - cap) * (S - aw[i]); }
+    let actor = on[rng.weighted(aw)];
     // doubling their star: the ball either stays with him in traffic (turnovers) or goes out to an open shooter
     const star = on.reduce((a, g) => (g.usg > a.usg ? g : a), on[0]);
     let kick = false, dblTov = 0;
