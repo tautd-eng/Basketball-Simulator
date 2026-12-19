@@ -8,9 +8,11 @@ import { teamStrength } from '../ai/value';
 import { planOf } from '../ai/plan';
 
 /** One season of his as a head coach. po: how far his team went in the playoffs; out: he was let go after it. */
-export interface CvRow { s: number; tid: string; w: number; l: number; po?: string; out?: 'fired' }
+export interface CvRow { s: number; tid: string; w: number; l: number; po?: string; out?: 'fired'; miss?: boolean; exp?: number }
 export interface Coach { id: string; name: string; q: number; from: number; born: number; bg: string; cv: CvRow[]; pot?: number }
-export const COACH = { noise: 5, fireWp: 0.36, fireQ: 0.65, under: 0.13, underP: 0.7, prodigy: 0.03, growHead: 0.16, growOff: 0.06 };
+export const COACH = { noise: 5, fireWp: 0.36, fireQ: 0.65, under: 0.13, underP: 0.7, prodigy: 0.03, growHead: 0.16, growOff: 0.06,
+  // penalties: missed the playoffs his roster should have made / badly under his roster / fired
+  missQ: -0.04, underQ: -0.015, underBy: 0.1, firedQ: -0.02, firedPot: -0.03 };
 
 /** A roster's expected win share, from its strength against the league's (a z-score turned into wins). */
 export function expectedWp(lg: League): Record<string, number> {
@@ -59,10 +61,12 @@ function newCoach(lg: League, rng: Rng, season: number, kind: 'new' | 'est' = 'n
   return c;
 }
 /** A season older: he grows toward his (hidden) ceiling – faster as a head coach than as an assistant – and fades late. */
-export function developCoach(c: Coach, season: number, rng: Rng, head: boolean) {
+export function developCoach(c: Coach, season: number, rng: Rng, head: boolean, pen?: { dq: number; dpot: number; stall: boolean }) {
   if (c.pot == null) c.pot = Math.round(Math.min(0.97, c.q + Math.abs(rng.normal()) * 0.06) * 100) / 100;   // (older saves)
   const age = season - c.born;
-  if (age >= 64) c.q -= 0.012 * rng.next();
+  if (pen) { c.q += pen.dq; c.pot = Math.round(Math.max(0.15, c.pot + pen.dpot) * 100) / 100; }
+  if (pen?.stall) { /* a failed season: no growth this year */ }
+  else if (age >= 64) c.q -= 0.012 * rng.next();
   else if (c.pot > c.q) c.q += (c.pot - c.q) * (head ? COACH.growHead : COACH.growOff) * (0.6 + 0.8 * rng.next());
   c.q = Math.round(Math.max(0.12, Math.min(0.98, c.q)) * 100) / 100;
 }
@@ -112,6 +116,12 @@ export interface StaffWin { y: number; pool: string[]; vac: string[]; fired: { t
 export function coachingChanges(lg: League, rng: Rng, isHuman: (tid: string) => boolean) {
   const out: string[] = [];
   const w: StaffWin = { y: lg.season, pool: [], vac: [], fired: [], hired: [] };
+  const expW = (lg as any).expWp?.s === lg.season ? (lg as any).expWp.wp as Record<string, number> : null;
+  // where each roster should have finished in its conference (by its strength before the season)
+  const expRank: Record<string, number> = {};
+  if (expW) for (const conf of ['E', 'W']) (Object.values(lg.teams) as any[]).filter(t => t.active && t.conf === conf && expW[t.tid] != null).sort((a, b) => expW[b.tid] - expW[a.tid]).forEach((t, i) => { expRank[t.tid] = i + 1; });
+  const inPO = new Set((lg.series ?? []).flatMap((x: any) => [x.hi, x.lo]));
+  const pen: Record<string, { dq: number; dpot: number; stall: boolean }> = {};
   for (const t of Object.values(lg.teams) as any[]) {
     if (!t.active || isHuman(t.tid)) continue;
     const c = coachOf(lg, t.tid)!; const wp = t.w / Math.max(1, t.w + t.l);
@@ -122,10 +132,20 @@ export function coachingChanges(lg: League, rng: Rng, isHuman: (tid: string) => 
     const ew = (lg as any).expWp?.s === lg.season ? (lg as any).expWp.wp[t.tid] : null;
     const stage = (() => { try { return planOf(lg, t.tid)?.stage; } catch { return null; } })();
     const under = ew != null && ew >= 0.45 && wp < ew - COACH.under && stage !== 'rebuild' && t.strategy !== 'rebuild' && t.mode !== 'tank';
+    // penalties for the coach: missed the playoffs his roster should have made, or fell well short of it
+    const building = stage === 'rebuild' || t.strategy === 'rebuild' || t.mode === 'tank';
+    if (ew != null && !building) {
+      row.exp = Math.round(ew * 82);
+      const missed = (expRank[t.tid] ?? 99) <= 6 && inPO.size > 0 && !inPO.has(t.tid);
+      if (missed) { row.miss = true; pen[c.id] = { dq: COACH.missQ, dpot: 0, stall: true }; }
+      else if (wp < ew - COACH.underBy) pen[c.id] = { dq: COACH.underQ, dpot: 0, stall: true };
+    }
     const fired = (yrs >= 2 && wp < COACH.fireWp && c.q < COACH.fireQ && rng.chance(0.55)) || (yrs >= 3 && wp < 0.28 && rng.chance(0.6)) || (under && rng.chance(COACH.underP * Math.min(1, (ew - wp) / 0.2)));
     if (fired) {
       out.push(under && !(wp < COACH.fireWp) ? `${t.name} fire head coach ${c.name}: expected to win ~${Math.round(ew * 82)}, they won ${t.w}.` : `${t.name} fire head coach ${c.name} after ${yrs} season${yrs > 1 ? 's' : ''}.`);
       row.out = 'fired';
+      const p0 = pen[c.id] ?? { dq: 0, dpot: 0, stall: true };
+      pen[c.id] = { dq: p0.dq + COACH.firedQ, dpot: p0.dpot + COACH.firedPot, stall: true };
       w.vac.push(t.tid); w.fired.push({ tid: t.tid, id: c.id });
       w.pool.push(c.id);
       t.coachId = null;
@@ -133,7 +153,7 @@ export function coachingChanges(lg: League, rng: Rng, isHuman: (tid: string) => 
   }
   // a season of experience for every coach still in the game (head coaches learn faster than assistants)
   const heads = new Set((Object.values(lg.teams) as any[]).filter(t => t.active).map(t => t.coachId).filter(Boolean));
-  for (const c of Object.values(((lg as any).coaches ?? {}) as Record<string, Coach>)) if (lg.season - c.born < 70) developCoach(c, lg.season, rng, heads.has(c.id) || w.fired.some(f => f.id === c.id));
+  for (const c of Object.values(((lg as any).coaches ?? {}) as Record<string, Coach>)) if (lg.season - c.born < 70) developCoach(c, lg.season, rng, heads.has(c.id) || w.fired.some(f => f.id === c.id), pen[c.id]);
   // the men looking for work: earlier coaches still out of work, the fired ones, and new men ready for a job
   const busy = new Set((Object.values(lg.teams) as any[]).map(t => t.coachId).filter(Boolean));
   for (const c of Object.values(((lg as any).coaches ?? {}) as Record<string, Coach>)) if (!busy.has(c.id) && !w.pool.includes(c.id) && c.cv.length && lg.season - c.cv[c.cv.length - 1].s <= 3 && lg.season - c.born < 68) w.pool.push(c.id);

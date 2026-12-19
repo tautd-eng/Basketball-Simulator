@@ -48,7 +48,7 @@ export function CoachHost({ lg, openTeam }: any) {
           <ul className="plain">{stops.map((st, i) => <li key={i}><TL tid={st.tid} /> <span className="dim">{sl(st.a)}{st.b > st.a ? ` – ${sl(st.b)}` : ''} · {st.w}–{st.l}{st.out === 'fired' ? ' · fired' : ''}</span></li>)}</ul>
           <div className="tbl-wrap"><table className="tbl">
             <thead><tr><th className="left">Season</th><th className="left">Team</th><th>W–L</th><th>Pct</th><th className="left">Playoffs</th></tr></thead>
-            <tbody>{rows.map(r => <tr key={r.s + r.tid}><td className="left">{sl(r.s)}</td><td className="left"><TL tid={r.tid} abbr /></td><td>{r.w}–{r.l}</td><td>{(r.w / Math.max(1, r.w + r.l)).toFixed(3).replace(/^0/, '')}</td><td className="left">{r.po ?? <span className="dim">–</span>}{r.out === 'fired' ? <span className="chip tiny neg-chip">fired</span> : null}</td></tr>)}</tbody>
+            <tbody>{rows.map(r => <tr key={r.s + r.tid}><td className="left">{sl(r.s)}</td><td className="left"><TL tid={r.tid} abbr /></td><td>{r.w}–{r.l}</td><td>{(r.w / Math.max(1, r.w + r.l)).toFixed(3).replace(/^0/, '')}</td><td className="left">{r.po ?? (r.miss ? <span className="neg" title={r.exp ? `His roster was built for about ${r.exp} wins` : undefined}>Missed the playoffs (expected)</span> : <span className="dim">–</span>)}{r.out === 'fired' ? <span className="chip tiny neg-chip">fired</span> : null}</td></tr>)}</tbody>
           </table></div>
         </>}
       </aside>
