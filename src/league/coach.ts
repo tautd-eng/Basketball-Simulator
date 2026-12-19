@@ -9,8 +9,8 @@ import { planOf } from '../ai/plan';
 
 /** One season of his as a head coach. po: how far his team went in the playoffs; out: he was let go after it. */
 export interface CvRow { s: number; tid: string; w: number; l: number; po?: string; out?: 'fired' }
-export interface Coach { id: string; name: string; q: number; from: number; born: number; bg: string; cv: CvRow[] }
-export const COACH = { noise: 5, fireWp: 0.36, fireQ: 0.65, under: 0.13, underP: 0.7 };
+export interface Coach { id: string; name: string; q: number; from: number; born: number; bg: string; cv: CvRow[]; pot?: number }
+export const COACH = { noise: 5, fireWp: 0.36, fireQ: 0.65, under: 0.13, underP: 0.7, prodigy: 0.03, growHead: 0.16, growOff: 0.06 };
 
 /** A roster's expected win share, from its strength against the league's (a z-score turned into wins). */
 export function expectedWp(lg: League): Record<string, number> {
@@ -26,18 +26,47 @@ export function expectedWp(lg: League): Record<string, number> {
 const FIRST = ['Aaron', 'Blake', 'Calvin', 'Dennis', 'Elliot', 'Felix', 'Grant', 'Harvey', 'Ivan', 'Jonah', 'Keith', 'Lowell', 'Marcus', 'Neil', 'Owen', 'Preston', 'Reid', 'Simon', 'Trent', 'Victor', 'Wade', 'Corey', 'Dale', 'Emmett', 'Gordon', 'Howard', 'Julian', 'Lance', 'Martin', 'Norman', 'Oscar', 'Russell', 'Spencer', 'Terrence', 'Walter', 'Clint', 'Drew', 'Garrett', 'Hollis', 'Milo'];
 const LAST = ['Harlan', 'Brennan', 'Costa', 'Whitfield', 'Morrow', 'Delaney', 'Prescott', 'Lindqvist', 'Castellano', 'Talbot', 'Ferris', 'Kowalczyk', 'Sutton', 'Mercer', 'Holloway', 'Pruitt', 'Kessler', 'Ellison', 'Whitlock', 'Ambrose', 'Barlow', 'Stroud', 'Fenwick', 'Galloway', 'Tierney', 'Hutchins', 'Laird', 'Brandt', 'Cardenas', 'Fontaine', 'Jessup', 'Lyle', 'Ashby', 'Quarles', 'Renfro', 'Sandoval', 'Thorne', 'Upton', 'Varga', 'Winslow'];
 
+const PRODIGY = ['Title-winning head coach in Europe', 'Head coach of a European champion', 'National team head coach in Europe'];
 const BG = ['Assistant coach in the league', 'Lead assistant', 'College head coach', 'G League head coach', 'Coached in Europe', 'Former player, then an assistant', 'Video coordinator turned assistant', 'Player development coach'];
 
-function newCoach(lg: League, rng: Rng, season: number): Coach {
-  // most coaches are fine, a few are very good, a few are out of their depth
-  const q = Math.max(0.15, Math.min(0.98, 0.6 + 0.2 * rng.normal()));
+/**
+ * A coach. 'est': an established man already in a job (a league's first staff, a new team's first coach) – the full
+ * range, a few already excellent. 'new': a man getting his first head job – mostly ★★–★★★, with a hidden ceiling
+ * he grows toward over the years; once in a while an unusual talent (a title-winning coach from Europe) comes in at ★★★★.
+ */
+function newCoach(lg: League, rng: Rng, season: number, kind: 'new' | 'est' = 'new'): Coach {
   const reg = ((lg as any).coaches ??= {}) as Record<string, Coach>;
   const id = 'c' + (Object.keys(reg).length + 1);
+  const r2 = (x: number) => Math.round(x * 100) / 100;
+  let q: number, pot: number, bg: string;
   const yrs = 3 + Math.floor(rng.next() * 14);
-  const c: Coach = { id, name: `${FIRST[Math.floor(rng.next() * FIRST.length)]} ${LAST[Math.floor(rng.next() * LAST.length)]}`, q: Math.round(q * 100) / 100, from: season, born: season - 34 - Math.floor(rng.next() * 24), bg: `${BG[Math.floor(rng.next() * BG.length)]} (${yrs} seasons)`, cv: [] };
+  if (kind === 'est') {
+    // most coaches are fine, a few are very good, a few are out of their depth
+    q = Math.max(0.15, Math.min(0.98, 0.6 + 0.2 * rng.normal()));
+    pot = Math.min(0.97, q + Math.abs(rng.normal()) * 0.06);
+    bg = `${BG[Math.floor(rng.next() * BG.length)]} (${yrs} seasons)`;
+  } else if (rng.chance(COACH.prodigy)) {
+    q = 0.68 + 0.08 * rng.next();
+    pot = Math.min(0.97, q + 0.08 + 0.1 * rng.next());
+    bg = `${PRODIGY[Math.floor(rng.next() * PRODIGY.length)]} (${yrs} seasons)`;
+  } else {
+    q = Math.max(0.2, Math.min(0.64, 0.42 + 0.1 * rng.normal()));
+    pot = Math.max(q, Math.min(0.95, q + 0.05 + Math.abs(rng.normal()) * 0.17));
+    bg = `${BG[Math.floor(rng.next() * BG.length)]} (${yrs} seasons)`;
+  }
+  const c: Coach = { id, name: `${FIRST[Math.floor(rng.next() * FIRST.length)]} ${LAST[Math.floor(rng.next() * LAST.length)]}`, q: r2(q), pot: r2(pot), from: season, born: season - 34 - Math.floor(rng.next() * 24), bg, cv: [] };
   reg[id] = c;
   return c;
 }
+/** A season older: he grows toward his (hidden) ceiling – faster as a head coach than as an assistant – and fades late. */
+export function developCoach(c: Coach, season: number, rng: Rng, head: boolean) {
+  if (c.pot == null) c.pot = Math.round(Math.min(0.97, c.q + Math.abs(rng.normal()) * 0.06) * 100) / 100;   // (older saves)
+  const age = season - c.born;
+  if (age >= 64) c.q -= 0.012 * rng.next();
+  else if (c.pot > c.q) c.q += (c.pot - c.q) * (head ? COACH.growHead : COACH.growOff) * (0.6 + 0.8 * rng.next());
+  c.q = Math.round(Math.max(0.12, Math.min(0.98, c.q)) * 100) / 100;
+}
+export const _newCoach = newCoach;   // (tests)
 export const coachById = (lg: League, id: string | undefined): Coach | null => (id ? ((lg as any).coaches?.[id] ?? null) : null);
 
 /** The team's coach (made on first need, so older leagues get theirs too). */
@@ -45,7 +74,7 @@ export function coachOf(lg: League, tid: string): Coach | null {
   const t = lg.teams[tid] as any; if (!t) return null;
   if (t.coachId === null) return null; // the job is open (between a firing and the staff window)
   if (!t.coachId || !coachById(lg, t.coachId)) {
-    const c = newCoach(lg, new Rng(Math.floor(hash01(tid + ':coach:' + lg.season) * 1e9)), lg.season);
+    const c = newCoach(lg, new Rng(Math.floor(hash01(tid + ':coach:' + lg.season) * 1e9)), lg.season, 'est');
     if (t.coach) { c.name = t.coach.name; c.q = t.coach.q; c.from = t.coach.from; delete t.coach; } // (saves from before the registry)
     t.coachId = c.id;
   }
@@ -102,6 +131,9 @@ export function coachingChanges(lg: League, rng: Rng, isHuman: (tid: string) => 
       t.coachId = null;
     }
   }
+  // a season of experience for every coach still in the game (head coaches learn faster than assistants)
+  const heads = new Set((Object.values(lg.teams) as any[]).filter(t => t.active).map(t => t.coachId).filter(Boolean));
+  for (const c of Object.values(((lg as any).coaches ?? {}) as Record<string, Coach>)) if (lg.season - c.born < 70) developCoach(c, lg.season, rng, heads.has(c.id) || w.fired.some(f => f.id === c.id));
   // the men looking for work: earlier coaches still out of work, the fired ones, and new men ready for a job
   const busy = new Set((Object.values(lg.teams) as any[]).map(t => t.coachId).filter(Boolean));
   for (const c of Object.values(((lg as any).coaches ?? {}) as Record<string, Coach>)) if (!busy.has(c.id) && !w.pool.includes(c.id) && c.cv.length && lg.season - c.cv[c.cv.length - 1].s <= 3 && lg.season - c.born < 68) w.pool.push(c.id);

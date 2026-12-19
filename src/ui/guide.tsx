@@ -198,6 +198,7 @@ export function Guide({ onBack }: any) {
           <li><b>What quality does:</b> a weaker coach misreads his roster, so he sometimes picks systems that do not fit his players – and sticks with that mistake all season. Good coaches pick what suits the roster.</li>
           <li><b>Staff window:</b> at the start of every offseason, teams with an open job hire from the pool. Jobs are filled from the most attractive (the best record last season) down, and the top coaches only take a job that is good enough for them. A summary shows who was fired and who was hired.</li>
           <li><b>Firings:</b> a coach whose team badly underperforms what its roster promised can be fired – unless the team is rebuilding or tanking on purpose. Very poor records also cost jobs.</li>
+          <li><b>Coaches grow:</b> each one has a ceiling nobody sees. Season by season he gets closer to it – faster as a head coach than as an assistant out of a job – and late in his career he fades. First-time head coaches mostly start at ★★–★★★; once in a while a highly rated coach from Europe comes in at ★★★★.</li>
           <li><b>CV:</b> open a coach from the team page to see every stop, record and playoff result in his career.</li>
         </ul>
       </Sec>
