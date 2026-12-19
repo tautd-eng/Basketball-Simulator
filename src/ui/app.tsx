@@ -1235,7 +1235,7 @@ function Bracket({ lg, openTeam, openGame, watch, clutch, busy, playable = () =>
     <div className="panel">
       <h2>{lg.season} Playoffs</h2>
       {!lg.series.length && lg.playIn.length > 0 && <p className="po-tip">The play-in comes first – tap a game below. The bracket fills in once the 7th and 8th seeds are known.</p>}
-      <BracketView lg={lg} series={lg.series} playIn={lg.playIn} nameOf={nameOf} R={R} onSeries={setPrev} onPlayIn={watch ? setPi : undefined} onTeam={openTeam} mark={lg.userTid} />
+      <BracketView lg={lg} series={lg.series} playIn={lg.playIn} nameOf={nameOf} R={R} onSeries={setPrev} onPlayIn={(g: any) => { if (g.winner) { const r = [...lg.recent].reverse().find((x: any) => x.season === lg.season && ((x.home.tid === g.a && x.away.tid === g.b) || (x.home.tid === g.b && x.away.tid === g.a))); if (r) openGame(r.id); } else if (watch) setPi(g); }} onTeam={openTeam} mark={lg.userTid} />
       {pi && <div className="overlay center" onClick={() => setPi(null)}><div className="dialog pv-dialog" role="dialog" aria-label="Play-in game" onClick={e => e.stopPropagation()}>
         {gameActions({ hi: pi.a, lo: pi.b, hw: 0, lw: 0, winner: pi.winner }, () => setPi(null), true)}
         <PlayInPreviews lg={lg} />

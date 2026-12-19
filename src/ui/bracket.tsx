@@ -65,7 +65,7 @@ export function BracketView({ lg, series: series0, playIn, nameOf, onSeries, onP
   const col = (x: any, side: string) => <div key={side + x.r} className={`bk-col ${side}`}><span className="bk-h">{nameOf(x.r)}</span><div className="bk-cards">{x.xs.map(card)}</div></div>;
   return (
     <div className="bk-wrap">
-      {playIn?.length > 0 && <div className="bk-playin"><span className="bk-h">Play-in</span>{playIn.map((g: any, i: number) => <span key={i} className={`bk-pi ${g.winner ? 'done' : ''} ${onPlayIn && g.a && g.b ? 'click' : ''}`} role={onPlayIn ? 'button' : undefined} onClick={() => g.a && g.b && onPlayIn?.(g)}>
+      {playIn?.length > 0 && <div className="bk-playin"><span className="bk-h">Play-in</span>{playIn.map((g: any, i: number) => <span key={i} className={`bk-pi ${g.winner ? 'done' : ''} ${onPlayIn && g.a && g.b ? 'click' : ''}`} role={onPlayIn ? 'button' : undefined} title={g.winner ? 'Box score' : undefined} onClick={() => g.a && g.b && onPlayIn?.(g)}>
         <span className="small-t dim">{g.txt ?? g.label}</span>
         <span className={g.winner === g.a ? 'w' : g.winner ? 'l' : ''}><TLogo lg={lg} tid={g.a} size={16} />{ab(g.a)}</span><span className="dim">vs</span>
         <span className={g.winner === g.b ? 'w' : g.winner ? 'l' : ''}><TLogo lg={lg} tid={g.b} size={16} />{ab(g.b)}</span></span>)}</div>}
