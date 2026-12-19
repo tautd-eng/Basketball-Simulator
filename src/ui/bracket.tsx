@@ -50,6 +50,7 @@ export function BracketView({ lg, series: series0, playIn, nameOf, onSeries, onP
   const card = (s: any, i: number) => {
     const champ = s.winner && fin.includes(s);
     return <div key={i} className={`bk-s ${s.winner ? 'done' : ''} ${s.ph ? 'ph' : ''} ${champ ? 'champ' : ''} ${s.hi && s.lo && !s.ph && onSeries ? 'click' : ''}`} onClick={() => s.hi && s.lo && !s.ph && onSeries?.(s)} title={s.hi && s.lo && !s.ph && onSeries ? 'Series: preview and games' : s.ph ? 'Starts when the other series is over' : undefined}>
+      <div className="bk-teams">
       {[['hi', s.hiSeed, s.hw], ['lo', s.loSeed, s.lw]].map(([k, seed, w]: any) => { const tid = s[k]; const lose = s.winner && s.winner !== tid; const [c1] = tid ? colorsOf(tid, ab(tid)) : ['#555'];
         return <div key={k} className={`bk-t ${s.winner === tid ? 'win' : ''} ${lose ? 'lose' : ''} ${tid && tid === mark ? 'mine' : ''}`} style={{ '--c1': c1 } as any}>
           {tid ? <TLogo lg={lg} tid={tid} size={20} /> : <span className="bk-blank" />}
@@ -57,6 +58,8 @@ export function BracketView({ lg, series: series0, playIn, nameOf, onSeries, onP
           <button className="bk-ab" disabled={!tid} onClick={e => { e.stopPropagation(); tid && onTeam?.(tid); }}>{tid ? ab(tid) : 'TBD'}</button>
           <b className="bk-w">{tid && !s.ph ? w : ''}</b>
         </div>; })}
+      </div>
+      {s.hi && s.lo && !s.ph && onSeries ? <button className={`bk-ball ${s.winner ? 'done' : ''}`} aria-label="Open series" title="Open series" onClick={e => { e.stopPropagation(); onSeries(s); }}><span>🏀</span><em>{s.winner ? 'Series' : 'Open'}</em></button> : null}
     </div>;
   };
   const col = (x: any, side: string) => <div key={side + x.r} className={`bk-col ${side}`}><span className="bk-h">{nameOf(x.r)}</span><div className="bk-cards">{x.xs.map(card)}</div></div>;
