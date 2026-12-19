@@ -328,7 +328,7 @@ export function SeasonArchive({ lg, openPlayer, initSeason, initTid }: any) {
       <h3>Playoffs</h3>
       {b ? (
         <>
-          <BracketView lg={lg} series={b.series} playIn={b.playIn} nameOf={nameOf} onTeam={pick} mark={tid} abOf={ab} />
+          <BracketView lg={lg} series={b.series} playIn={b.playIn} nameOf={nameOf} R={R} onTeam={pick} mark={tid} abOf={ab} />
         </>
       ) : (
         <p className="note">The bracket of this season was not recorded (it was played before brackets were kept). Playoff finish: {Object.entries(h.po ?? {}).filter(([, v]: any) => v > 0).sort((a: any, z: any) => z[1] - a[1]).map(([t, v]: any, i) => <span key={t}>{i ? ' · ' : ''}<button className="link" onClick={() => pick(t)}>{ab(t)}</button> <span className="dim">{finishLabel(v, h.poRounds)}</span></span>)}</p>
