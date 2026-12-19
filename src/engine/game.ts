@@ -387,6 +387,38 @@ function loadRule(side: Side, po: boolean) {
 /** League rule, whatever the plan (or the minutes typed in): a team's three best players play at least 24 minutes. */
 export const STAR_MIN = 24;
 export const topThree = (gps: GP[]) => [...gps].sort((a, b) => b.bpm - a.bpm).slice(0, 3);
+const PERMS5: number[][] = (() => { const out: number[][] = []; const go = (a: number[], r: number[]) => { if (!r.length) { out.push(a); return; } r.forEach((x, i) => go([...a, x], [...r.slice(0, i), ...r.slice(i + 1)])); }; go([], [1, 2, 3, 4, 5]); return out; })();
+/** How far a five is from a real lineup: put each man at PG, SG, SF, PF or C the best way; every step beyond one
+ *  position away from his own counts (0: a proper five – nobody plays more than one position away). */
+export function shapeMisfit(pos: number[]) {
+  if (pos.length !== 5) return 0;
+  let best = 1e9;
+  for (const perm of PERMS5) { let c = 0; for (let i = 0; i < 5; i++) c += Math.max(0, Math.abs(pos[i] - perm[i]) - 1); if (c < best) { best = c; if (!c) break; } }
+  return best;
+}
+/** The starting five as a real lineup: the weakest man who does not fit makes way for the best one who does
+ *  (never one of the team's three best players). */
+function fixStartShape(s: Side, keep: GP[]) {
+  const ok = (g: GP) => g.fouls < 6 && !g.hurt;
+  for (let it = 0; it < 3; it++) {
+    const cur = shapeMisfit(s.on.map(g => g.posNum));
+    if (!cur) return;
+    let best: { out: GP; inn: GP; loss: number } | null = null;
+    for (const out of s.on) {
+      if (keep.includes(out)) continue;
+      for (const inn of s.gps) {
+        if (s.on.includes(inn) || !ok(inn)) continue;
+        const nf = s.on.map(g => (g === out ? inn : g));
+        if (shapeMisfit(nf.map(g => g.posNum)) >= cur) continue;
+        const loss = out.q - inn.q;
+        if (!best || loss < best.loss) best = { out, inn, loss };
+      }
+    }
+    if (!best) return;
+    best.out.on = false; best.inn.on = true;
+    s.on = s.on.map(g => (g === best!.out ? best!.inn : g));
+  }
+}
 function starRule(side: Side, po: boolean) {
   const top = topThree(side.gps);
   const maxMin = po ? C.poMax : 44;
@@ -536,6 +568,14 @@ function chooseLineup(side: Side, period: number, rem: number, margin: number, s
     if (!drop) continue;
     five = five.map(g => (g === drop ? cand : g));
   }
+  // never three centres at once (small ball is fine): the weakest one makes way for the best non-centre
+  const ctr = (g: GP) => g.posNum >= 4.5;
+  while (five.filter(ctr).length > 2) {
+    const cand = ranked.find(g => !five.includes(g) && !ctr(g) && score(g) > -40);
+    if (!cand) break;
+    const drop = five.filter(ctr).sort((a, b) => score(a) - score(b))[0];
+    five = five.map(g => (g === drop ? cand : g));
+  }
   // never fewer than five on the floor (a short-handed team plays its fouled-out or hurt men)
   if (five.length < 5) for (const g of side.gps) if (five.length < 5 && !five.includes(g)) five.push(g);
   for (const g of side.gps) {
@@ -608,6 +648,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       out.on = false; g.on = true;
       s.on = s.on.map(x => (x === out ? g : x));
     }
+    if (!named.length) fixStartShape(s, top);
     for (const g of s.on) { g.starter = true; g.st.gs = 1; }
   }
   let elapsed = 0;
