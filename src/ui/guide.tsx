@@ -166,14 +166,14 @@ export function Guide({ onBack }: any) {
       </Sec>
       <Sec id="engine" title="How games are played" open={all}>
         <ul>
-          <li><b>Chemistry:</b> players who have been together play a little better together. Each player's time with his current team counts – one season gets him 70 % of the way, two seasons all of it, each extra game adding less. In a game the five on the floor count, against the league's usual level: a fully settled five against a brand-new one is worth about three points a game – about as much as home court; most gaps are far smaller. A traded or newly signed player starts from zero with his new team. The team page shows it.</li>
+          <li><b>Chemistry:</b> players who have been together play a little better together. Each player's time with his current team counts – one season gets him 70 % of the way, two seasons all of it, each extra game adding less. In a game the five on the floor count, against the league's usual level: a settled five has an edge over a brand-new one. A traded or newly signed player starts from zero with his new team. The team page shows it.</li>
           <li>Every game is simulated possession by possession: who shoots (usage, matchups, tactics), from where, against which defender, rebounds, fouls, turnovers, fatigue and substitutions.</li>
           <li><b>League rule:</b> every team's three best players play at least 24 minutes, and at most one of them comes off the bench – no rotation setting or typed-in minutes can go below that.</li>
           <li><b>Minutes</b> follow your rotation (or the coach's, by quality, fatigue, foul trouble and your “play the kids” setting). Starters and positions decide the matchups.</li>
           <li><b>Matchups:</b> each defender guards his man by position – except that every team puts its best perimeter defender (the stopper) on the other side's top scoring guard or wing. You can assign them yourself in Team management. A small or soft defender draws shots; size matters in the post.</li>
           <li><b>Lineup fit:</b> spacing (shooters), ball-handling, rim protection and creation on the floor together change how everyone plays – five non-shooters clog the lane, no handler means turnovers.</li>
           <li>Home court, travel, back-to-backs and era (pace, three-point rates, rules) are all in the numbers.</li>
-          <li>You can watch any game live, jump to the last five minutes, or (single player) coach the last five minutes yourself.</li>
+          <li>You can watch any game live at the speed you pick, jump to the last five or two minutes, or (single player) coach the last five minutes or the whole game yourself.</li>
         </ul>
       </Sec>
 
@@ -188,7 +188,7 @@ export function Guide({ onBack }: any) {
             </table>
           </div>
         ))}
-        <p className="note">Tactics move results by a point or two per game – fitting them to your roster and the opponent matters more than any single choice. Matchups (who guards whom) are set per opponent in Team management.</p>
+        <p className="note">Tactics give an edge – fitting them to your roster and the opponent matters more than any single choice. Matchups (who guards whom) are set per opponent in Team management.</p>
         <p><b>Systems:</b> {SYSTEMS.map((x, i) => <span key={x.k}>{i ? ' · ' : ''}<b>{x.t}</b> – {x.d}</span>)}</p>
       </Sec>
 

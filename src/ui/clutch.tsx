@@ -19,6 +19,10 @@ const DEF_CALLS = [['normal', 'Normal'], ['pressure', 'Pressure'], ['foul', 'Int
 const DEF_AUTO = ['auto', 'Coach decides'] as const;
 const short = (n: string) => { const p = n.split(' '); return p.length > 1 ? `${p[0][0]}. ${p.slice(1).join(' ')}` : n; };
 
+/** The animation speed the viewer last chose (kept in this browser). */
+export function liveSpeedPref(): number | null { try { const v = Number(localStorage.getItem('bs.liveSpeed')); return v > 0 ? v : null; } catch { return null; } }
+export function setLiveSpeedPref(v: number) { try { localStorage.setItem('bs.liveSpeed', String(v)); } catch { /* */ } }
+
 export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   const home = lg.teams[cs.home], away = lg.teams[cs.away];
   const userSide = cs.side;
@@ -28,10 +32,12 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   const [waiting, setWaiting] = useState(false);
   const [paused, setPaused] = useState(false);
   const full = !!cs.full, spect = !!cs.spect;
-  const [autoOff, setAutoOff] = useState(full);
-  const [defCall, setDefCall] = useState<'auto' | 'normal' | 'pressure' | 'foul'>(full ? 'auto' : 'normal');
+  const coachAll = !!(cs as any).coachAll;
+  const [autoOff, setAutoOff] = useState(full && !coachAll);
+  const [defCall, setDefCall] = useState<'auto' | 'normal' | 'pressure' | 'foul'>(full && !coachAll ? 'auto' : 'normal');
   // a whole game opens at ×4; one opened at its last 5 or 2 minutes (and the late-game coaching) at ×2
-  const [speed, setSpeed] = useState(() => !full || (cs.state && cs.state.period >= 4 && cs.state.rem <= 330) ? 2 : 4);
+  const [speed, setSpeed0] = useState(() => { const pref = liveSpeedPref(); if (pref && (full || pref <= 8)) return pref; return !full || (cs.state && cs.state.period >= 4 && cs.state.rem <= 330) ? 2 : 4; });
+  const setSpeed = (v: number) => { setSpeed0(v); setLiveSpeedPref(v); };
   const [mode, setMode] = useState<'arena' | 'classic' | 'chart'>('arena');
   const [ownFive, setOwnFive] = useState(false);
   const [auto5, setAuto5] = useState(false);

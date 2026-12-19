@@ -86,7 +86,7 @@ function ResumeWatch({ lg, open, dismiss }: { lg: any; open: () => void; dismiss
   );
 }
 import { SortTable, f1 } from './sorttable';
-import { ClutchGame } from './clutch';
+import { ClutchGame, liveSpeedPref, setLiveSpeedPref } from './clutch';
 import { FantasyRoom } from './fantasy';
 import { GameModal } from './gamebox';
 import { PlayerPanel } from './player';
@@ -310,14 +310,14 @@ function App() {
 
   /** Online: a game played on this screen goes to the host as the result (a player's own games). */
   const sendResult = (home: string, away: string, res: any) => { if (lg?.online?.role === 'player' && res) forward(lg, { t: 'gameResult', home, away, res: { home: res.home, away: res.away, ot: res.ot } }); };
-  async function watch(home: string, away: string, startAt = 0, show = true) {
+  async function watch(home: string, away: string, startAt = 0, show = true, coachAll = false) {
     if (!lg || busy) return;
     // watching live: the game is played possession by possession as it is watched (the user's own team can be coached
     // at any moment). Online leagues and a half-watched game from an older version keep the recorded replay
     if (show && !lg.online && humans(lg).length <= 1 && !(lg.watching?.pending && lg.watching.home === home && lg.watching.away === away)) {
       const side = isHuman(lg, home) ? 'h' : isHuman(lg, away) ? 'a' : null;
       const cs = startClutch(lg, home, away, side, { full: true, ...(startAt >= 2760 ? { skipTo: 120 } : startAt >= 2580 ? { skipTo: 300 } : {}) });
-      if (cs) { bump(); setClutch(cs); return; }
+      if (cs) { if (coachAll && side) (cs as any).coachAll = true; bump(); setClutch(cs); return; }
     }
     // a watched game is recorded only when the viewer closes: no spoilers in profiles, standings or the bracket
     const w = simDayWatching(lg, home, away, { defer: show });
@@ -1211,6 +1211,7 @@ function Bracket({ lg, openTeam, openGame, watch, clutch, busy, playable = () =>
   const [pi, setPi] = useState<any>(null);
   const ab = (tid: string) => (tid ? lg.teams[tid].abbr : '…');
   // today's game of a series (or a play-in game): watch, sim, jump in, coach
+  const [spd, setSpd] = useState<number | null>(() => liveSpeedPref());
   const gameActions = (S: any, close: () => void, single = false) => {
         const g = watch && watchableToday(lg).find((x: any) => [x.home, x.away].includes(S.hi) && [x.home, x.away].includes(S.lo));
         if (S.winner) return <div className="sa-bar done">{single ? 'Played –' : 'Series over –'} <b>{lg.teams[S.winner].name}</b> {single ? '' : <>won {Math.max(S.hw, S.lw)}–{Math.min(S.hw, S.lw)}</>}</div>;
@@ -1224,8 +1225,10 @@ function Bracket({ lg, openTeam, openGame, watch, clutch, busy, playable = () =>
             <button disabled={busy} onClick={() => go(() => watch(g.home, g.away, 0, false))}>Sim game</button>
             <button disabled={busy} onClick={() => go(() => watch(g.home, g.away, 2580))}>Last 5 min</button>
             <button disabled={busy} title="Watch from 2:00 left in the 4th quarter" onClick={() => go(() => watch(g.home, g.away, 2760))}>Go to last 2 min</button>
+            {clutch && (g.home === lg.userTid || g.away === lg.userTid) && <button className="primary" disabled={busy} title="The whole game, possession by possession: you call every play, at the speed you pick" onClick={() => go(() => watch(g.home, g.away, 0, true, true))}>Coach whole game</button>}
             {clutch && (g.home === lg.userTid || g.away === lg.userTid) && <button className="primary" disabled={busy} onClick={() => go(() => clutch(g.home, g.away, g.home === lg.userTid ? 'h' : 'a'))}>Coach last 5 min</button>}
           </span> : <span className="dim small-t">Played by the other side / host.</span>}
+          {playable(g.home, g.away) && <span className="sa-speed"><span className="dim small-t">Speed</span><span className="seg">{[1, 2, 4, 8, 16].map(v => <button key={v} className={(spd ?? 0) === v ? 'on' : ''} onClick={() => { setLiveSpeedPref(v); setSpd(v); }}>×{v}</button>)}</span>{spd == null && <span className="dim small-t">(default: ×4, last minutes ×2)</span>}</span>}
         </div>;   };
   const rounds = [...new Set(lg.series.map((s: any) => s.round))].sort();
   const names = ['First round', 'Conference semifinals', 'Conference finals', 'Finals'];
@@ -1347,6 +1350,8 @@ function Today({ lg, watch, clutch, busy, playable = () => true, replay, openGam
               <button disabled={busy} title="Watch from 2:00 left in the 4th quarter" onClick={() => watch(g.home, g.away, 2760)}>Go to last 2 min</button>
               {clutch && g.label !== 'Play-in' && (g.home === lg.userTid || g.away === lg.userTid) &&
                 <button className="primary" disabled={busy} title="Coach the last five minutes yourself" onClick={() => clutch(g.home, g.away, g.home === lg.userTid ? 'h' : 'a')}>Coach last 5 min</button>}
+              {clutch && (g.home === lg.userTid || g.away === lg.userTid) &&
+                <button className="primary" disabled={busy} title="The whole game, possession by possession: you call every play, at the speed you pick" onClick={() => watch(g.home, g.away, 0, true, true)}>Coach whole game</button>}
               </> : <span className="dim small-t">{lg.online && (g.home === lg.userTid || g.away === lg.userTid) ? 'You can play it once the other side is done' : lg.online ? 'The host plays it – watch the replay after' : ''}</span>}
             </span>
           </li>
