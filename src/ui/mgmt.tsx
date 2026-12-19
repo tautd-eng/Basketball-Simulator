@@ -28,6 +28,8 @@ const DEF = () => ({ mode: 'auto', depth: 10, youth: 0, minutes: {}, tac: { pace
 export const mgmtOf = (lg: any) => { const t = lg.teams[lg.userTid]; return (t.mgmt ??= DEF()); };
 
 import { GROUPS, SYSTEMS, tacFrom, defaultChoice, famOf, FAM } from '../league/tactics';
+import { teamChem, chemOfPlayer, tenureOf } from '../league/chemistry';
+import { seasonGames } from '../league/league';
 export { GROUPS, SYSTEMS, tacFrom };
 export { natural as naturalSlot };
 
@@ -38,24 +40,54 @@ export function TeamMgmt({ lg, openPlayer, onChange }: any) {
   // every change to the team's settings goes out as one command (online: to the host)
   const changed = () => { run(lg, { t: 'mgmt', mgmt: mgmtOf(lg) }); onChange(); };
   const nExt = t.roster.filter((pid: string) => extendable(lg, lg.players[pid])).length;
+  const G = seasonGames(lg), ov = (p: any) => ovrOf(p.z, p.id);
+  const chem = teamChem(lg, t.tid, G, ov);
+  const act = Object.values(lg.teams).filter((x: any) => x.active !== false) as any[];
+  const chemAvg = act.reduce((a: number, x: any) => a + teamChem(lg, x.tid, G, ov), 0) / Math.max(1, act.length);
+  const ch0: Record<string, string> = mgmtOf(lg).choice ?? {};
+  const used = GROUPS.filter(g => (!g.from || lg.season >= g.from)).map(g => { const k = ch0[g.k] ?? defaultChoice(g); const o = g.opts.find(x => x.k === k); return o && Object.keys(o.v).length ? famOf(t.fam, g.k, k) : 1; });
+  const know = used.length ? used.reduce((a, b) => a + b, 0) / used.length : 1;
+  const learning = used.filter(f => f < 0.999).length;
   return (
     <div className="col">
       <div className="panel accent">
         <div className="mg-head th-hero" style={{ '--c1': colorsOf(t.tid, t.abbr)[0], '--c2': colorsOf(t.tid, t.abbr)[1] } as any}>
           <span className="th-logo"><Logo t={t} size={56} /></span>
           <div className="th-main"><span className="dash-kicker">Team management</span><h2 className="th-name-h"><TL tid={t.tid} /></h2><span className="small-t">{t.w}–{t.l} · {t.roster.length} players</span></div>
+          <div className="mg-meters">
+            <button className={`mg-meter ${chem >= chemAvg + 0.1 ? 'pos' : chem <= chemAvg - 0.1 ? 'neg' : ''}`} onClick={() => setSec('rot')} title="How long the rotation has played together for this team: a season gets a player 70% of the way, two seasons all of it. Worth up to about three points a game.">
+              <span className="th-k">Chemistry</span><b>{Math.round(chem * 100)}%</b><span className="mg-bar"><i style={{ width: `${chem * 100}%` }} /><em style={{ left: `${chemAvg * 100}%` }} /></span><span className="th-sub">league avg {Math.round(chemAvg * 100)}%</span></button>
+            <button className={`mg-meter ${know >= 0.95 ? 'pos' : know < 0.6 ? 'neg' : ''}`} onClick={() => setSec('tac')} title="How well the team knows the tactics you have picked. A new option takes about ten games to learn; what is not used slowly fades.">
+              <span className="th-k">Tactics learned</span><b>{Math.round(know * 100)}%</b><span className="mg-bar"><i style={{ width: `${know * 100}%` }} /></span><span className="th-sub">{learning ? `${learning} still being learned` : 'all fully learned'}</span></button>
+          </div>
         </div>
         <div className="seg" role="tablist">
           {[['rot', 'Rotation'], ['pos', 'Lineup & positions'], ['mm', 'Matchups'], ['tac', 'Tactics'], ['ext', `Extensions${nExt ? ` (${nExt})` : ''}`]].map(([k, l]) => <button key={k} role="tab" aria-selected={sec === k} className={sec === k ? 'on' : ''} onClick={() => setSec(k as any)}>{l}</button>)}
         </div>
       </div>
       {sec === 'rot' && <Rotation lg={lg} openPlayer={openPlayer} onChange={changed} />}
+      {sec === 'rot' && <ChemPanel lg={lg} t={t} G={G} openPlayer={openPlayer} />}
       {sec === 'pos' && <Positions lg={lg} openPlayer={openPlayer} onChange={changed} />}
       {sec === 'mm' && <Matchups lg={lg} openPlayer={openPlayer} onChange={changed} />}
       {sec === 'tac' && <TacticsPanel lg={lg} onChange={changed} />}
       {sec === 'ext' && <Extensions lg={lg} openPlayer={openPlayer} onChange={changed} />}
     </div>
   );
+}
+
+function ChemPanel({ lg, t, G, openPlayer }: any) {
+  const ps = t.roster.map((pid: string) => lg.players[pid]).filter(Boolean).sort((a: any, b: any) => ovrOf(b.z, b.id) - ovrOf(a.z, a.id));
+  const yrs = (x: number) => { const n = Math.round(x * 10) / 10; return n <= 0 ? 'new this season' : `${n} season${n === 1 ? '' : 's'} together`; };
+  return <div className="panel">
+    <h2>Chemistry</h2>
+    <p className="note">Players get better together the longer they play for this team: about 70% after one season, full after two. The top five count fully, the next four at 60%. Trades and signings reset a player to zero.</p>
+    <div className="chem-grid">{ps.map((p: any, i: number) => { const c = chemOfPlayer(p, G), y = tenureOf(p, G);
+      return <button key={p.id} className={`chem-row ${i >= 9 ? 'out' : ''}`} onClick={() => openPlayer(p.id)}>
+        <PFace lg={lg} p={p} size={30} />
+        <span className="chem-nm"><b>{p.name}</b><span className="small-t dim">{yrs(y)}{i >= 9 ? ' · outside the top nine' : ''}</span></span>
+        <span className="mg-bar chem-b"><i style={{ width: `${c * 100}%` }} /></span><b className="chem-v">{Math.round(c * 100)}%</b>
+      </button>; })}</div>
+  </div>;
 }
 
 function Rotation({ lg, openPlayer, onChange }: any) {
@@ -196,7 +228,7 @@ function TacticsPanel({ lg, onChange }: any) {
           if (!o || !Object.keys(o.v).length) return null;
           const tf = lg.teams[lg.userTid].fam;
           const fm = tf ? famOf(tf, g.k, o.k) : 1;
-          if (fm >= 0.999) return null;
+          if (fm >= 0.999) return <div className="tac-fam done"><span className="fam-bar"><span style={{ width: '100%' }} /></span> <span className="dim small-t">Fully learned ✓</span></div>;
           const left = Math.ceil((1 - fm) / FAM.gain);
           return <div className="tac-fam"><span className="fam-bar"><span style={{ width: `${Math.round(fm * 100)}%` }} /></span> <span className="dim small-t">Learning: {Math.round(fm * 100)}% – about {left} game{left === 1 ? '' : 's'} to play it fully</span></div>;
         })()}

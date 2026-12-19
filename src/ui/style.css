@@ -2094,3 +2094,18 @@ main select option { background: var(--surface); color: var(--ink); }
 .bk-ball.done span { opacity: .5; }
 @keyframes bkpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
 @media (max-width: 760px) { .bk-ball { flex-basis: 16px; padding-right: 3px; } .bk-ball span { font-size: 12px; } .bk-s .bk-t { padding-right: 3px; } }
+/* management meters: chemistry & tactics knowledge */
+.mg-meters { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+.mg-meter { display: grid; grid-template-columns: auto auto; align-items: baseline; gap: 2px 10px; min-width: 150px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.25); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mg-meter b { font-size: 20px; justify-self: end; } .mg-meter.pos b { color: #6fdc8c; } .mg-meter.neg b { color: #f08a8a; }
+.mg-meter .mg-bar, .mg-meter .th-sub { grid-column: 1 / -1; }
+.mg-bar { position: relative; display: block; height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: visible; }
+.mg-bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #3fb565, #8fe0a5); }
+.mg-bar em { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff; opacity: .7; }
+.tac-fam.done .fam-bar span { background: #3fb565; }
+.chem-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; margin-top: 8px; }
+.chem-row { display: grid; grid-template-columns: 30px 1fr 70px 38px; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--sunk); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.chem-row.out { opacity: .55; }
+.chem-nm { display: flex; flex-direction: column; min-width: 0; } .chem-nm b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chem-b { background: var(--line); } .chem-v { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .mg-meters { margin-left: 0; width: 100%; } .mg-meter { flex: 1; min-width: 0; } }
