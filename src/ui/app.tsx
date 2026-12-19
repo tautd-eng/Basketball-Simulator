@@ -49,7 +49,7 @@ import { coachOf, coachStars, staffOpen } from '../league/coach';
 import { StaffStep, StaffView, StaffSummary, CL, CoachHost } from './staff';
 import { TeamHero, TeamHome } from './teamhome';
 import { BracketView } from './bracket';
-import { MyTeamBanner, LeadersStrip, GameHero, ChampionsWall } from './dashboard';
+import { MyTeamBanner, LeadersStrip, GameHero, ChampionsWall, SeasonOverHero } from './dashboard';
 import { Skills } from './skills';
 import { projCol, ProjCell } from './projection';
 import { redraft } from './draftgrade';
@@ -1082,10 +1082,10 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
     <div className="col">
       <StepBar lg={lg} />
       <RecapStep lg={lg} onChange={onSaved}>
-        <div className="grid-2">
-          <section className="col">{last && <SeasonCard lg={lg} s={last} openPlayer={openPlayer} />}<Fold id="standings" title="Standings"><Standings lg={lg} openTeam={openTeam} /></Fold></section>
-          <section className="col">{lg.series.length ? <Bracket lg={lg} openTeam={openTeam} openGame={openGame} /> : null}<Fold id="news" title="League news"><News lg={lg} /></Fold></section>
-        </div>
+        {last && <SeasonOverHero lg={lg} s={last} openPlayer={openPlayer} openTeam={openTeam} />}
+        {lg.series.length ? <Bracket lg={lg} openTeam={openTeam} openGame={openGame} /> : null}
+        <Fold id="standings" title="Final standings"><Standings lg={lg} openTeam={openTeam} /></Fold>
+        {last && <Fold id="seasoncard" title="Season results in full"><SeasonCard lg={lg} s={last} openPlayer={openPlayer} /></Fold>}
       </RecapStep>
     </div>
   );

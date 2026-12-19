@@ -9,6 +9,7 @@ import { teamRows } from './rankings';
 import { dayLabel } from '../league/calendar';
 import { shownOvr as ovrOf } from '../data';
 import { posLabel } from './positions';
+import { finishLabel } from '../league/records';
 
 const ord = (n: number) => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
 const per = (p: any, k: string) => (p.cur.gp ? (k === 'reb' ? p.cur.orb + p.cur.drb : p.cur[k]) / p.cur.gp : 0);
@@ -130,5 +131,43 @@ export function ChampionsWall({ lg, openPlayer }: any) {
         </div>; })}
       </div>
     </div>
+  );
+}
+
+/** The season is over: the champion in its colours, the Finals, its best players, the award winners and how your
+ *  own season went. */
+export function SeasonOverHero({ lg, s, openPlayer, openTeam }: any) {
+  if (!s?.champion) return null;
+  const t = lg.teams[s.champion]; const [c1, c2] = colorsOf(s.champion, t?.abbr);
+  const st = s.standings?.find((x: any) => x.tid === s.champion);
+  const fin = s.bracket?.series?.find((x: any) => x.conf === 'F' && x.winner) ?? s.bracket?.series?.filter((x: any) => x.winner).sort((a: any, b: any) => b.round - a.round)[0];
+  const fm = s.fmvp && lg.players[s.fmvp];
+  const titles = lg.history.filter((h: any) => h.champion === s.champion && h.season >= (lg.start ?? 0)).length;
+  const core = (Object.values(lg.players) as any[]).filter(p => p.career.some((c: any) => c.s === s.season && c.tid === s.champion && !c.po && c.gp >= 20))
+    .map(p => ({ p, c: p.career.find((c: any) => c.s === s.season && c.tid === s.champion && !c.po) })).sort((a, b) => b.c.pts / b.c.gp - a.c.pts / a.c.gp).slice(0, 5);
+  const a = s.awards ?? {};
+  const aw: [string, string, string][] = [['mvp', 'MVP', '🏆'], ['dpoy', 'DPOY', '🛡️'], ['roy', 'ROY', '🌟'], ['smoy', '6MOY', '⚡'], ['mip', 'MIP', '📈']];
+  const me = lg.userTid && s.standings?.find((x: any) => x.tid === lg.userTid);
+  const myPo = lg.userTid ? (s.po?.[lg.userTid] ?? 0) : 0;
+  const R = s.poRounds ?? 4;
+  const myFinish = !me ? null : s.champion === lg.userTid ? 'Champions!' : s.po?.[lg.userTid] != null ? finishLabel(s.po[lg.userTid], R) : '';
+  return (
+    <>
+      <div className="so-hero" style={{ '--c1': c1, '--c2': c2 } as any}>
+        <div className="so-confetti" aria-hidden="true">{'✦ ✧ ✦ ✧ ✦ ✧ ✦ ✧ ✦ ✧ ✦ ✧'}</div>
+        <button className="so-logo" onClick={() => openTeam(s.champion)}>{t && <Logo t={t} size={110} />}</button>
+        <div className="so-main">
+          <span className="dash-kicker">🏆 {s.season - 1}–{String(s.season).slice(2)} champions</span>
+          <button className="so-name" onClick={() => openTeam(s.champion)}>{st?.name ?? t?.name}</button>
+          <span className="so-sub">{st ? `${st.w}–${st.l}` : ''}{fin ? ` · beat ${lg.teams[fin.winner === fin.hi ? fin.lo : fin.hi]?.name ?? ''} ${Math.max(fin.hw, fin.lw)}–${Math.min(fin.hw, fin.lw)} in the Finals` : ''}{titles > 1 ? ` · title No. ${titles}` : ''}</span>
+          <div className="so-core">{core.map(({ p, c }: any) => <button key={p.id} className="so-pl" onClick={() => openPlayer(p.id)}><PFace lg={lg} p={p} size={40} /><span>{p.name.split(' ').slice(-1)[0]}<br /><i>{(c.pts / c.gp).toFixed(1)} ppg</i></span></button>)}</div>
+        </div>
+        {fm && <button className="so-fmvp" onClick={() => openPlayer(fm.id)}><span className="dash-kicker">Finals MVP</span><PFace lg={lg} p={fm} size={76} /><b>{fm.name}</b></button>}
+      </div>
+      <div className="so-row">
+        {me && <div className={`so-mine ${s.champion === lg.userTid ? 'champ' : ''}`}><span className="dash-kicker">Your season</span><TLogo lg={lg} tid={lg.userTid} size={40} /><b>{me.w}–{me.l}</b><span>{myFinish}</span></div>}
+        {aw.map(([k, n, ic]) => { const p = a[k] && lg.players[a[k]]; return p ? <button key={k} className="so-aw" onClick={() => openPlayer(p.id)}><span className="dash-kicker">{ic} {n}</span><PFace lg={lg} p={p} size={46} /><b>{p.name}</b></button> : null; })}
+      </div>
+    </>
   );
 }
