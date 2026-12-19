@@ -4,11 +4,23 @@
 // Every coach the league has known is kept (lg.coaches), with his record season by season – his CV.
 import { League } from '../types';
 import { Rng, hash01 } from '../rng';
+import { teamStrength } from '../ai/value';
+import { planOf } from '../ai/plan';
 
 /** One season of his as a head coach. po: how far his team went in the playoffs; out: he was let go after it. */
 export interface CvRow { s: number; tid: string; w: number; l: number; po?: string; out?: 'fired' }
 export interface Coach { id: string; name: string; q: number; from: number; born: number; bg: string; cv: CvRow[] }
-export const COACH = { noise: 5, fireWp: 0.36, fireQ: 0.65 };
+export const COACH = { noise: 5, fireWp: 0.36, fireQ: 0.65, under: 0.13, underP: 0.7 };
+
+/** A roster's expected win share, from its strength against the league's (a z-score turned into wins). */
+export function expectedWp(lg: League): Record<string, number> {
+  const ts = (Object.values(lg.teams) as any[]).filter(t => t.active);
+  const st = ts.map(t => teamStrength(lg, t.tid)); const m = st.reduce((a, b) => a + b, 0) / st.length;
+  const sd = Math.sqrt(st.reduce((a, b) => a + (b - m) ** 2, 0) / st.length) || 1;
+  const out: Record<string, number> = {};
+  ts.forEach((t, i) => { out[t.tid] = Math.max(0.15, Math.min(0.85, 0.5 + 0.15 * (st[i] - m) / sd)); });
+  return out;
+}
 
 // invented names only (no real coaches)
 const FIRST = ['Aaron', 'Blake', 'Calvin', 'Dennis', 'Elliot', 'Felix', 'Grant', 'Harvey', 'Ivan', 'Jonah', 'Keith', 'Lowell', 'Marcus', 'Neil', 'Owen', 'Preston', 'Reid', 'Simon', 'Trent', 'Victor', 'Wade', 'Corey', 'Dale', 'Emmett', 'Gordon', 'Howard', 'Julian', 'Lance', 'Martin', 'Norman', 'Oscar', 'Russell', 'Spencer', 'Terrence', 'Walter', 'Clint', 'Drew', 'Garrett', 'Hollis', 'Milo'];
@@ -77,8 +89,13 @@ export function coachingChanges(lg: League, rng: Rng, isHuman: (tid: string) => 
     const row: CvRow = { s: lg.season, tid: t.tid, w: t.w, l: t.l }; const po = poResult(lg, t.tid); if (po) row.po = po;
     c.cv.push(row);
     const yrs = lg.season - c.from + 1;
-    if (yrs >= 2 && wp < COACH.fireWp && c.q < COACH.fireQ && rng.chance(0.55) || (yrs >= 3 && wp < 0.28 && rng.chance(0.6))) {
-      out.push(`${t.name} fire head coach ${c.name} after ${yrs} season${yrs > 1 ? 's' : ''}.`);
+    // a team built to win that badly underperformed its roster lets him go too – even after one season – unless it is rebuilding
+    const ew = (lg as any).expWp?.s === lg.season ? (lg as any).expWp.wp[t.tid] : null;
+    const stage = (() => { try { return planOf(lg, t.tid)?.stage; } catch { return null; } })();
+    const under = ew != null && ew >= 0.45 && wp < ew - COACH.under && stage !== 'rebuild' && t.strategy !== 'rebuild' && t.mode !== 'tank';
+    const fired = (yrs >= 2 && wp < COACH.fireWp && c.q < COACH.fireQ && rng.chance(0.55)) || (yrs >= 3 && wp < 0.28 && rng.chance(0.6)) || (under && rng.chance(COACH.underP * Math.min(1, (ew - wp) / 0.2)));
+    if (fired) {
+      out.push(under && !(wp < COACH.fireWp) ? `${t.name} fire head coach ${c.name}: expected to win ~${Math.round(ew * 82)}, they won ${t.w}.` : `${t.name} fire head coach ${c.name} after ${yrs} season${yrs > 1 ? 's' : ''}.`);
       row.out = 'fired';
       w.vac.push(t.tid); w.fired.push({ tid: t.tid, id: c.id });
       w.pool.push(c.id);

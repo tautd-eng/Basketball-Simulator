@@ -20,6 +20,7 @@ import { checkTradeRequests, REQ } from './requests';
 import { weeklyMorale } from './morale';
 import { coachQ, misread, coachingChanges } from './coach';
 import { keepGreats } from './legends';
+import { expectedWp } from './coach';
 import { allStarDue, runAllStar } from './allstar';
 import { ROSTERS_2027, INACTIVE_2027, OUT_2027, RETIRED_2027, EXPERT_2027, EXPERT_PULL, registerNew2027 } from '../rosters2027';
 import { rookieContract } from './contracts';
@@ -724,6 +725,8 @@ function seriesFin(lg: League, x: Series): { fin?: [number, number, number]; end
 function regularDayEnd(lg: League, day: number, rng: Rng) {
   if (lg.schedule.some(g => !g.done && g.day === day)) return;
   resolveOffersInSeason(lg, rng); // free agents answer the offers people made them
+  // what each team was expected to do (its roster's strength at the start of the season) – the coaches are judged on it
+  if (((lg as any).expWp?.s ?? 0) !== lg.season) (lg as any).expWp = { s: lg.season, wp: expectedWp(lg) };
   if (day === REQ.day) checkTradeRequests(lg, rng);
   if (day % 4 === 3 && !pastDeadline(lg)) aiTradeRound(lg, rng, 0.75);
   if (pastDeadline(lg)) expireAiOffers(lg); // the deadline closes every open trade offer
