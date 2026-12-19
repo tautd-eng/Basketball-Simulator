@@ -1223,6 +1223,7 @@ function Bracket({ lg, openTeam, openGame, watch, clutch, busy, playable = () =>
             <button className="primary" disabled={busy} onClick={() => go(() => watch(g.home, g.away))}>▶ Watch live</button>
             <button disabled={busy} onClick={() => go(() => watch(g.home, g.away, 0, false))}>Sim game</button>
             <button disabled={busy} onClick={() => go(() => watch(g.home, g.away, 2580))}>Last 5 min</button>
+            <button disabled={busy} title="Watch from 2:00 left in the 4th quarter" onClick={() => go(() => watch(g.home, g.away, 2760))}>Go to last 2 min</button>
             {clutch && (g.home === lg.userTid || g.away === lg.userTid) && <button className="primary" disabled={busy} onClick={() => go(() => clutch(g.home, g.away, g.home === lg.userTid ? 'h' : 'a'))}>Coach last 5 min</button>}
           </span> : <span className="dim small-t">Played by the other side / host.</span>}
         </div>;   };
