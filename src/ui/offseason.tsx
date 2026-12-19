@@ -20,7 +20,7 @@ import { RoleCell, roleSortKey, projectedZ } from './roles';
 import { projCol, ProjCell } from './projection';
 import { DraftGrades, PickTag, consOf } from './draftgrade';
 import { money, usd, showDollars, dollarsOf } from './money';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { shownOvr as ovrOf, shownFromRaw, shownFromBpm, RATING_LABELS, ratingOf, seasonInfo, attrOf, perD, K } from '../data';
 import { ageIn } from '../players';
 import { peakBpm, payroll, askingSalary, MIN_SAL, maxSalary, hardCap, maxPlayer as maxPlayerOf } from '../ai/value';
@@ -105,7 +105,16 @@ export function DraftRoom({ lg, onChange, onTick = () => {}, openPlayer, openTea
   const proj = false;
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(600);
-  const [reveal, setReveal] = useState(false);
+  // the lottery's reveal: the person who runs it sees it at once; in an online league everyone else sees it the first
+  // time they open the league after the draw (once per device)
+  const lottoKey = `lottoSeen:${(lg as any).online?.id ?? 'local'}:${lg.draftDay?.year ?? lg.season}`;
+  const seenLotto = () => { try { return !!localStorage.getItem(lottoKey); } catch { return true; } };
+  const markLotto = () => { try { localStorage.setItem(lottoKey, '1'); } catch { /* */ } };
+  const [reveal, setReveal0] = useState(() => (lg as any).online?.role === 'player' && !!lg.draftDay?.lotto?.result && !seenLotto());
+  const setReveal = (v: boolean) => { if (!v) markLotto(); setReveal0(v); };
+  // the draw arrived while this screen was open
+  const drawn = !!lg.draftDay?.lotto?.result;
+  useEffect(() => { if (drawn && (lg as any).online?.role === 'player' && !seenLotto()) setReveal0(true); }, [drawn, (lg as any).online?.role, lottoKey]);
   // draft-day trades pop up as they happen (and stay in the pick list)
   const nTrades = lg.draftDay?.trades?.length ?? 0;
   const [seen, setSeen] = useState(nTrades);
