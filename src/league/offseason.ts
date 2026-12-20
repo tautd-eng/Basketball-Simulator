@@ -1,4 +1,5 @@
 import { closeStaff, ensureStaff } from './coach';
+import { dropStaleProposals } from './proposals';
 import { isHuman, handTo, humans } from './humans';
 import { feedSigning, pushFeed } from './feed';
 import { addRoster, cleanRosters } from '../roster';
@@ -1092,6 +1093,7 @@ export function faStage(lg: League) {
   aiTradeRound(lg, rng, STAGE_TRADE[st]);
   aiTradeRound(lg, rng, STAGE_TRADE[st] * 0.7);
   for (const rec of (lg.trades ?? []).slice(before)) fa.log.push({ st, kind: 'trade', desc: rec.desc });
+  dropStaleProposals(lg);   // signings and trades of this wave: offers built on players who moved are gone
   fa.stage = st + 1;
   if (fa.stage <= 3) readMarket(lg);
   save(lg, rng);

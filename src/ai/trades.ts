@@ -4,7 +4,7 @@
 // pays attention to money, and only agrees when the deal helps its own team.
 import { feedTrade } from '../league/feed';
 import { addRoster } from '../roster';
-import { expireAiOffers, coolingOff, declinedValue } from '../league/proposals';
+import { expireAiOffers, coolingOff, declinedValue, dropStaleProposals } from '../league/proposals';
 import { tradeLocked, lockLabel } from '../league/contracts';
 import { H, seasonInfo, LAST_SEASON, ovrOf, bpmOf } from '../data';
 import { Rng, hash01 } from '../rng';
@@ -653,6 +653,7 @@ export function executeTrade(lg: League, a: string, b: string, aGets: TradeAsset
   lg.news.push({ s: lg.season, t: `Trade: ${desc}` });
   // both front offices take a fresh look at where they stand
   for (const tid of [a, b]) lg.teams[tid].plan = assessTeam(lg, lg.teams[tid]);
+  dropStaleProposals(lg);   // open offers with players or picks that just moved are off the table
   return rec;
 }
 

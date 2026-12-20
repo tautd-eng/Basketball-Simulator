@@ -15,6 +15,18 @@ export function proposalProblem(lg: League, pr: Proposal): string | null {
   return tradeRules(lg, pr.from, pr.to, pr.toGives, pr.fromGives);
 }
 
+/**
+ * Offers that counted on players or picks that have moved since (a trade, a release, a signing elsewhere) are off the
+ * table at once – nobody gets an offer he can no longer take. A person's own offer goes with a note.
+ */
+export function dropStaleProposals(lg: League, keep?: Proposal) {
+  if (!lg.proposals?.length) return;
+  lg.proposals = lg.proposals.filter(pr => {
+    if (pr === keep || (owned(lg, pr.from, pr.fromGives) && owned(lg, pr.to, pr.toGives))) return true;
+    if (!pr.ai) lg.news.push({ s: lg.season, t: `Trade offer ${lg.teams[pr.from]?.abbr} → ${lg.teams[pr.to]?.abbr} withdrawn: some of the players or picks in it have moved since.` });
+    return false;
+  });
+}
 export function propose(lg: League, from: string, to: string, fromGives: TradeAsset[], toGives: TradeAsset[], note?: string) {
   const pr: Proposal = { id: (lg.proposals ?? []).reduce((a, x) => Math.max(a, x.id), 0) + 1, from, to, fromGives, toGives, s: lg.season, day: lg.day, phase: lg.phase, note };
   const bad = proposalProblem(lg, pr);
