@@ -35,7 +35,7 @@ export const C = {
   usgExp: 1.6,   // how strongly the ball goes to the high-usage players (statfit: top usage players' share vs real)
   pfTrouble: 0.45, pf5: 0.5, foulSit: 12,   // a player in foul trouble fouls this much less (on five, less still); and sits (lineup score)
   foulTrip: 0.976, andOne: 0.055, silentPf: 0.075,
-  home: 0.045, chem: 0.036, def: 0.22, stlDef: 0.22, usgEff: 0.35, insAmp: 0.9, tovAmp: 1.0, tpAmp: 0.6, drwAmp: 1.12, orbAmp: 1, drbAmp: 1.13, blkAmp: 1.07, tprAmp: 1.12, stlAmp: 0.95, // amps: how far a player's own finishing / ball security spreads from the era norm
+  home: 0.045, chem: 0.018, def: 0.22, stlDef: 0.22, usgEff: 0.35, insAmp: 0.9, tovAmp: 1.0, tpAmp: 0.6, drwAmp: 1.12, orbAmp: 1, drbAmp: 1.13, blkAmp: 1.07, tprAmp: 1.12, stlAmp: 0.95, // amps: how far a player's own finishing / ball security spreads from the era norm
   fatigue: 0.55, fatBase: 0.8, tpa: 0.104, drain: 0.00062, recover: 0.0011,
   possSec: 1.09, putback3: 0.45, zoneGap: 1.0, charge: 0.11,
   fbStl: 0.55, fbDrb: 0.15, fbMake: 0.45, fbThree: 0.6, lateClock: 0.2, // transition and shot-clock pressure
@@ -219,10 +219,14 @@ export interface GameOpts { season: number; po: boolean; rng: Rng; pbp?: boolean
 export type FitNorms = Record<string, [number, number]>;
 /** the most of a team's plays one player finishes while on the floor (share of the shot/foul/turnover endings) */
 export const USG_CAP = { k: 0.33, late: 0.5 };
-export const FIT = { k: 0.21, to: 0.2, clip: 2.5, cx: 0.06 };
+// center: how much of the lineup's overall level is taken out of the z-scores (1: fit is only about style – a tactic
+// pays for what this five is good at compared with its own other strengths, so a stronger five does not win twice)
+export const FIT = { k: 0.21, to: 0.2, clip: 2.5, cx: 0.06, center: 1 };
 export function fitZ(t: Record<string, number>, norms: FitNorms) {
   const z: Record<string, number> = {};
-  for (const k in t) { const nn = norms[k]; z[k] = nn ? Math.max(-FIT.clip, Math.min(FIT.clip, (t[k] - nn[0]) / (nn[1] || 1))) : 0; }
+  let sum = 0, n = 0;
+  for (const k in t) { const nn = norms[k]; z[k] = nn ? Math.max(-FIT.clip, Math.min(FIT.clip, (t[k] - nn[0]) / (nn[1] || 1))) : 0; if (nn) { sum += z[k]; n++; } }
+  if (FIT.center && n) { const m = FIT.center * sum / n; for (const k in z) if (norms[k]) z[k] -= m; }
   return z;
 }
 const P = (v: number | undefined) => Math.max(0, v ?? 0), N = (v: number | undefined) => Math.max(0, -(v ?? 0));

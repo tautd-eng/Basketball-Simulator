@@ -204,7 +204,7 @@ function TacticsPanel({ lg, onChange }: any) {
   const pick = (k: string, v: string) => { ch[k] = v; ch.system = ''; apply(); };
   const system = (s: any) => { for (const g of GROUPS) ch[g.k] = s.set[g.k] ?? defaultChoice(g); ch.system = s.k; apply(); };
   const groups = GROUPS.filter(g => !g.from || lg.season >= g.from);
-  // how each option fits your roster: your best five (healthy) against the league's teams, trait by trait
+  // how each option fits your roster: what your best five (healthy) is good at, trait by trait, against its own other strengths
   const prof = useMemo(() => {
     const t = lg.teams[lg.userTid];
     const five = t.roster.map((pid: string) => lg.players[pid]).filter((p: any) => p && !(p.injury > 0)).map((p: any) => prep(p, lg.season)).sort((a: any, b: any) => b.bpm - a.bpm).slice(0, 5);
@@ -243,7 +243,7 @@ function TacticsPanel({ lg, onChange }: any) {
         <div className="team-head"><h2>Preferred system</h2></div>
         <p className="note">A system sets all the points of emphasis below at once; change any of them afterwards. Every choice is a trade-off – none is free. Your in-game calls in clutch mode still come on top. A tactic has to be learned: it starts from zero, is played in part at first and fully after about ten games – switching every game means never playing any of them well. A new league starts with nothing learned; what a team knows carries into the next season.</p>
         <p className="note">Tactics also play against each other: shooters beat a packed paint and a zone but not a defense that runs them off the line; drives and post-ups the other way round; a switching defense gets posted up and hunted; a drop gives up the mid-range; ball movement beats traps and gambling.</p>
-        {prof && <div className="tac-prof"><span className="dim small-t">Your best five against the league's teams:</span> {TRAIT.map(([k, l]) => { const v = prof[k] ?? 0; return <span key={k} className={`chip ${v >= 0.6 ? 'fit-up' : v <= -0.6 ? 'fit-dn' : ''}`} title={v >= 1.2 ? 'A real strength of your team' : v >= 0.6 ? 'A strength of your team' : v <= -1.2 ? 'A real weakness of your team' : v <= -0.6 ? 'A weakness of your team' : 'About league average'}>{l} {v >= 1.2 ? '▲▲' : v >= 0.6 ? '▲' : v <= -1.2 ? '▼▼' : v <= -0.6 ? '▼' : '·'}</span>; })}
+        {prof && <div className="tac-prof"><span className="dim small-t">What your best five is best at (against its own other strengths – a tactic pays for the team's style, not for how good it is):</span> {TRAIT.map(([k, l]) => { const v = prof[k] ?? 0; return <span key={k} className={`chip ${v >= 0.6 ? 'fit-up' : v <= -0.6 ? 'fit-dn' : ''}`} title={v >= 1.2 ? 'A real strength of your team' : v >= 0.6 ? 'A strength of your team' : v <= -1.2 ? 'A real weakness of your team' : v <= -0.6 ? 'A weakness of your team' : 'About league average'}>{l} {v >= 1.2 ? '▲▲' : v >= 0.6 ? '▲' : v <= -1.2 ? '▼▼' : v <= -0.6 ? '▼' : '·'}</span>; })}
           <div className="dim small-t">▲ by an option: it suits your players (it pays more with them); ▼: it works against them. A tactic's effect depends on who is on the floor – the bench lineups too.</div></div>}
         <div className="tac-sys">{SYSTEMS.map(x => <button key={x.k} className={`sys ${ch.system === x.k ? 'on' : ''}`} onClick={() => system(x)}><span className="sys-ic">{SYS_IC[x.k] ?? '🏀'}</span><b>{x.t}</b><span className="dim small-t">{x.d}</span></button>)}</div>
       </div>

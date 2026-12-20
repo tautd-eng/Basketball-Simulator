@@ -12,7 +12,9 @@ import { traits } from './prefs';
 import { pushFeed } from './feed';
 
 export interface Persona { ego: number; lead: number; pro: number }
-export const MOOD = { rate: 0.35, chem: 0.35, reqMood: -0.55, reqWeeks: 3, reqChance: 0.3, reqOvr: 76, okMood: 0.25 };
+// chem: how much a happy player adds to the team's chemistry on the floor – 0: winning makes players happy, and happy
+// players playing better made the winners win more and more (a loop that built super-teams)
+export const MOOD = { rate: 0.35, chem: 0, reqMood: -0.55, reqWeeks: 3, reqChance: 0.3, reqOvr: 76, okMood: 0.25 };
 
 /** Character, 0–1 each: stable for the player; leadership grows with age, ego with stardom. */
 export function persona(p: Player, season: number): Persona {
