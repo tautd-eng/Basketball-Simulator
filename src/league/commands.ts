@@ -9,6 +9,7 @@ import { aiResponse, executeTrade, fillRoster, tradeRules, pickUsed, askDraftPri
 import { propose, answer, withdraw, vote } from './proposals';
 import { isHuman } from './humans';
 import { submitResult, claimGame } from './league';
+import { setUntil, type Until } from './ready';
 
 export type Cmd =
   | { t: 'mgmt'; mgmt: any }                                         // rotation, positions, matchups, tactics
@@ -32,6 +33,7 @@ export type Cmd =
   | { t: 'extend'; pid: string; sal: number; yrs: number }
   | { t: 'recall'; pid: string }
   | { t: 'gameResult'; home: string; away: string; res: { home: any; away: any; ot?: number } }  // his own game, played on his screen
+  | { t: 'readyUntil'; until: Until | null }  // ready for every day up to a point of the season
   | { t: 'gameLive'; home: string; away: string; res: { home: any; away: any; ot?: number }; pbp: any[] };  // he started watching his own game: everyone who opens it sees that one
 
 export interface Envelope { cmd: Cmd; tid: string; at: number }
@@ -88,6 +90,12 @@ export function apply(lg: League, env: Envelope): Result {
         return { ok: true, msg: pids.length ? `Your trade block: ${pids.length} player${pids.length > 1 ? 's' : ''}.` : 'Your trade block is empty.' };
       }
       case 'extend': if (p?.tid !== tid) return no('Not your player.'); return userExtend(lg, cmd.pid, cmd.sal, cmd.yrs);
+      case 'readyUntil': {
+        const u = cmd.until;
+        if (u && (u.s !== lg.season || !['week', 'deadline', 'regular', 'season'].includes(u.k))) return no('That is not this season.');
+        setUntil(lg, tid, u ? { s: u.s, k: u.k, ...(u.k === 'week' ? { day: Math.min(lg.day + 7, Number(u.day) || 0), ph: lg.phase } : {}) } : null);
+        return { ok: true, msg: '' };
+      }
       case 'gameLive': {
         if (cmd.home !== tid && cmd.away !== tid) return no('Not your game.');
         return claimGame(lg, cmd.home, cmd.away, cmd.res, cmd.pbp) ? { ok: true, msg: '' } : no('That game is no longer today\'s.');

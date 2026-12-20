@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Online host: a second click before the league moves on while other people are not done yet
 // (or before the draft runs past picks other people still have to make).
+import { readyUntilNow } from '../league/ready';
 import { useEffect, useState } from 'react';
 import { onlineCtx } from '../online/sync';
 import { pickOwner } from '../ai/trades';
@@ -85,7 +86,7 @@ export function moveOnWarning(lg: any, kind: 'step' | 'draft' = 'step'): string 
     return who.length ? `These people still have picks to make: ${who.map((m: any) => `${tag(lg, m)} – ${left.get(m.tid)}`).join(', ')}. Moving on lets their GM pick for them.` : null;
   }
   if (kind === 'draft') return null;
-  const notDone = others.filter((m: any) => !m.done);
+  const notDone = others.filter((m: any) => !m.done && !readyUntilNow(lg, m.tid));   // "ready until …" and teams out of the playoffs count as done
   return notDone.length ? `Not done yet: ${notDone.map((m: any) => tag(lg, m)).join(', ')}. If you move the league on now, their GM decides for them.` : null;
 }
 

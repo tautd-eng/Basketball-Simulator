@@ -26,6 +26,7 @@ import { TeamHistory, TeamRecords, LeagueRecords, Retirements, SeasonArchive, Gm
 import { StandingsHistory, TeamStatsExplorer, FaMoves } from './leaguehist';
 import { Logo, TLogo, PFace, colorsOf } from './art';
 import { RoleBadge } from './roles';
+import { readyUntilNow } from '../league/ready';
 import { SpoilerBar, unseenGames, markSeenGame, hiddenGame, maskSeries } from './spoiler';
 import { canRun } from '../league/humans';
 import { SeasonPreview } from './seasonpreview';
@@ -412,7 +413,7 @@ function App() {
   /** Online: which of today's games you may play on your screen – your own, when the other side is the computer or has said it is done; the host any other game. */
   // online: a game with people on both sides starts only once each of the others has said he is ready (the host too)
   const peopleIn = (home: string, away: string) => octx ? octx.members.filter((m: any) => m.tid && (m.tid === home || m.tid === away)) : [];
-  const waitingFor = (home: string, away: string) => peopleIn(home, away).filter((m: any) => m.user_id !== octx?.me?.user_id && !m.done);
+  const waitingFor = (home: string, away: string) => peopleIn(home, away).filter((m: any) => m.user_id !== octx?.me?.user_id && !m.done && !readyUntilNow(lg, m.tid));
   const playable = (home: string, away: string) => {
     if (!octx) return true;
     const mine = home === lg.userTid || away === lg.userTid;
@@ -424,7 +425,7 @@ function App() {
     if (!octx || peopleIn(home, away).length < 2 && !(octx.role === 'host' && peopleIn(home, away).length)) return null;
     const w = waitingFor(home, away);
     const mineG = home === lg.userTid || away === lg.userTid;
-    return { waiting: w.map((m: any) => m.name || lg.teams[m.tid]?.abbr || 'player'), mine: mineG, me: !!octx.me?.done, toggle: () => setDone(!octx.me?.done) };
+    return { waiting: w.map((m: any) => m.name || lg.teams[m.tid]?.abbr || 'player'), mine: mineG, me: !!octx.me?.done || readyUntilNow(lg, lg.userTid), toggle: () => setDone(!octx.me?.done) };
   };
   const offersIn = (lg.proposals ?? []).filter((x: any) => x.to === lg.userTid).length;
   const go = (t: string) => { if (t !== tab) { remember(); window.scrollTo(0, 0); } setTab(t); try { history.replaceState(history.state, '', '#' + t); } catch { /* ignore */ } };

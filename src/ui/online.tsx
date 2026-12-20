@@ -1,6 +1,8 @@
 // Online leagues: sign in, create / join / open a shared league, the bar with who is done, the host's tools.
 import { useHostPickClock, PickClockNote, CLOCK_OPTS } from './pickclock';
 import { logCommish } from '../league/edits';
+import { run as runCmd } from '../league/commands';
+import { UNTIL_KINDS, makeUntil, readyUntilNow, untilText, outOfPlayoffs } from '../league/ready';
 import { editorName } from './editplayer';
 import { useEffect, useState } from 'react';
 import { currentUser, signIn, signUp, signOut, select, unpack } from '../online/client';
@@ -107,7 +109,17 @@ export function OnlineBar({ lg, openPanel, onLeave }: any) {
   const host = ctx.role === 'host';
   const draft = lg.phase === 'draft' && lg.draftDay && !lg.draftDay.done && (lg.draftDay.stage ?? 'draft') === 'draft';
   const players = ctx.members.filter(m => m.tid);
-  const doneN = players.filter(m => m.done || m.role === 'host').length;
+  const isReady = (m: any) => m.done || readyUntilNow(lg, m.tid);
+  const doneN = players.filter(m => isReady(m) || m.role === 'host').length;
+  // "ready until …": one choice instead of pressing Ready every day
+  const myUntil = (lg as any).readyUntil?.[lg.userTid]?.s === lg.season ? (lg as any).readyUntil[lg.userTid].k : '';
+  const inSeason = lg.phase === 'regular' || lg.phase === 'playoffs';
+  const setUntilK = (k: string) => act(async () => {
+    const r = runCmd(lg, { t: 'readyUntil', until: makeUntil(lg, k as any) });
+    if (r.ok === false) throw new Error(r.msg);
+    if (host) await publish();
+    setMsg(k ? `You are ${untilText(lg, lg.userTid) ?? 'ready'}.` : 'Ready until: off – you say Ready each day again.');
+  });
   const online = (m: any) => Date.now() - new Date(m.seen_at).getTime() < 3 * 60000;
   const copy = () => { navigator.clipboard?.writeText(inviteLink(ctx.league.code)).then(() => setMsg('Invite link copied.'), () => setMsg(inviteLink(ctx.league.code))); };
   const act = async (fn: () => Promise<any>) => { setMsg(''); try { await fn(); } catch (e: any) { setMsg(e.message); } };
@@ -121,6 +133,12 @@ export function OnlineBar({ lg, openPanel, onLeave }: any) {
         <PickClockNote lg={lg} />
         <span className="ob-sp" />
         {!draft && <button className={`small ${ctx.me.done ? '' : 'primary'}`} title={host ? 'Your friends can start their games against you once you are ready' : 'Done with your moves – and ready to play your games against other people'} onClick={() => act(() => setDone(!ctx.me.done))}>{ctx.me.done ? (host ? '✓ Ready – undo' : '✓ Done – undo') : host ? 'I\'m ready' : 'I\'m done'}</button>}
+        {inSeason && lg.userTid && (outOfPlayoffs(lg, lg.userTid)
+          ? <span className="dim small-t" title="Your team is out – the others never wait for you in these playoffs">✓ out of the playoffs – always ready</span>
+          : <select className="small" value={myUntil} onChange={e => setUntilK(e.target.value)} title="Say once that you are ready for every day up to a point of the season: the others can start their games against you and the host does not wait for you">
+            <option value="">Ready until… (off)</option>
+            {UNTIL_KINDS.filter(o => lg.phase === 'regular' || o.k === 'week' || o.k === 'season').map(o => <option key={o.k} value={o.k}>{o.label}</option>)}
+          </select>)}
         {host && <span className="dim small-t">{ctx.publishing ? 'sending…' : ctx.lastPublish ? 'sent' : ''}</span>}
         {host && <button className="small ghost" onClick={() => act(publish)}>Send now</button>}
         {host && <button className="small ghost" onClick={() => setManage(!manage)}>People{requests.length ? <span className="tab-badge" title="Team switch requests">{requests.length}</span> : null}</button>}
@@ -129,8 +147,8 @@ export function OnlineBar({ lg, openPanel, onLeave }: any) {
         <button className="small ghost" onClick={openPanel}>Leagues</button>
         <button className="small ghost" onClick={() => { closeOnline(); onLeave(); }}>Leave</button>
       </div>
-      <div className="ob-people">{players.map(m => <span key={m.user_id} className={`ob-p ${m.done || m.role === 'host' ? 'done' : ''}`} title={`${m.name || 'player'} – ${lg.teams[m.tid!]?.name ?? m.tid} · ${seenText(m.seen_at)}`}>
-        {online(m) ? <i className="ob-on" /> : null}{lg.teams[m.tid!]?.abbr ?? m.tid} <span className="dim">{m.name}</span>{m.role === 'host' ? ' ★' : m.done ? ' ✓' : ''}
+      <div className="ob-people">{players.map(m => <span key={m.user_id} className={`ob-p ${isReady(m) || m.role === 'host' ? 'done' : ''}`} title={`${m.name || 'player'} – ${lg.teams[m.tid!]?.name ?? m.tid} · ${seenText(m.seen_at)}${untilText(lg, m.tid!) ? ' · ' + untilText(lg, m.tid!) : ''}`}>
+        {online(m) ? <i className="ob-on" /> : null}{lg.teams[m.tid!]?.abbr ?? m.tid} <span className="dim">{m.name}</span>{m.role === 'host' ? ' ★' : ''}{isReady(m) ? (m.done ? ' ✓' : ' ✓∞') : ''}
       </span>)}</div>
       {host && <p className="note">You move the league on (the controls above) – when everyone is done, or when you decide. Each step you take goes out to the others; people who did nothing get their GM's choices.</p>}
       {!host && <p className="note">Make your moves – they go to the host. Press “I'm done” when you are; the host moves the league on.</p>}
