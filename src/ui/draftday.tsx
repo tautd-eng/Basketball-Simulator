@@ -200,7 +200,7 @@ export function LotteryRoom({ lg, onChange, onDrawn }: any) {
       ) : <p className="note">Every team made the playoffs – no lottery.</p>}
       {traded.length > 0 && <p className="note">Traded picks: {traded.map((t: any, i: number) => <span key={t.tid}>{i ? '; ' : ''}<TL tid={t.tid} abbr />'s pick belongs to <b><TL tid={owner(t.tid)} /></b></span>)}. Wherever the lottery puts it, that team makes the selection.</p>}
       <div className="def-row">
-        <button className="primary big host-only" onClick={() => { lotteryDraw(lg); onChange(); onDrawn(); }}>{L.kind === 'coin' ? 'Flip the coin' : 'Run the lottery'}</button>
+        {canRun(lg) && <button className="primary big host-only" onClick={() => { lotteryDraw(lg); onChange(); onDrawn(); }}>{L.kind === 'coin' ? 'Flip the coin' : 'Run the lottery'}</button>}
       </div>
       <p className="note">Odds come from simulating the lottery 20,000 times under that era's rules.</p>
     </div>

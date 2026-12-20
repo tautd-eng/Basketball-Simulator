@@ -39,6 +39,7 @@ const ROSTER_MAX = 15, ROSTER_MIN = 13;
  * can be stepped through by the user or run automatically.
  */
 export function initDraft(lg: League) {
+  if ((lg as any).online?.role === 'player') return;   // online, only the host moves the draft on (a member's screen just follows)
   offDevelop(lg); // retirements and development come first (they run here if the steps were skipped)
   const rng = rngOf(lg);
   const Y = lg.season;
@@ -136,6 +137,7 @@ export function expToggleProtect(lg: League, pid: string) {
   return true;
 }
 export function expConfirm(lg: League) {
+  if ((lg as any).online?.role === 'player') return;   // online, only the host moves the draft on (a member's screen just follows)
   const e = lg.draftDay?.exp;
   if (e) e.confirmed = true;
 }
@@ -175,6 +177,7 @@ export function expPick(lg: League, pid?: string) {
   if (!expOnClock(lg)) expFinish(lg);
 }
 export function expAdvance(lg: League, mode: 'one' | 'user' | 'all') {
+  if ((lg as any).online?.role === 'player') return;   // online, only the host moves the draft on (a member's screen just follows)
   const e = lg.draftDay?.exp;
   if (!e) return;
   if (!e.confirmed) e.confirmed = true;
@@ -285,6 +288,7 @@ export function lotteryLeft(lg: League, shown: number): { tid: string; p: Record
 
 /** Draw the lottery and fix the draft order. */
 export function lotteryDraw(lg: League) {
+  if ((lg as any).online?.role === 'player') return;   // online, only the host moves the draft on (a member's screen just follows)
   const d = lg.draftDay;
   if (!d || !d.lotto || d.lotto.drawn) return;
   if (d.exp && !d.exp.done) expAdvance(lg, 'all');
@@ -386,6 +390,7 @@ export function draftPick(lg: League, pid?: string) {
 
 /** Skip ahead: 'one' pick, 'user' = until the user's team is on the clock, 'all' = to the end (AI picks for everyone). */
 export function draftAdvance(lg: League, mode: 'one' | 'user' | 'all') {
+  if ((lg as any).online?.role === 'player') return;   // online, only the host moves the draft on (a member's screen just follows)
   let n = 0;
   const d = lg.draftDay;
   if (d && mode === 'all') {

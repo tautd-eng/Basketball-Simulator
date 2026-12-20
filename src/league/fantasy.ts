@@ -114,6 +114,7 @@ export function fantasyAutoPick(lg: League) {
 
 /** AI picks until it is the user's turn (or everything is done when `all`). */
 export function fantasyAdvance(lg: League, all = false) {
+  if ((lg as any).online?.role === 'player') return;   // online, only the host moves the draft on (a member's screen just follows)
   let on = fantasyOnClock(lg);
   while (on && (all || !isHuman(lg, on.tid))) {
     take(lg, on.tid, aiChoice(lg, on.tid));

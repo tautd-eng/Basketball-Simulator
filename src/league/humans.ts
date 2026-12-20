@@ -30,4 +30,4 @@ export function setHuman(lg: League, tid: string, on: boolean) {
 export function handTo(lg: League, tid: string) { if (!(lg as any).online) lg.userTid = tid; }
 
 /** Who may move the league on: everyone offline (hot seat); online only the host. */
-export const canRun = (lg: League) => !(lg as any).online || (lg as any).online.role === 'host';
+export const canRun = (lg: League) => (globalThis as any).__onlineRole !== 'player' && (!(lg as any).online || (lg as any).online.role === 'host');   // __onlineRole: set by online/sync.ts while a league is followed

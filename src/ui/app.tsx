@@ -26,6 +26,7 @@ import { TeamHistory, TeamRecords, LeagueRecords, Retirements, SeasonArchive, Gm
 import { StandingsHistory, TeamStatsExplorer, FaMoves } from './leaguehist';
 import { Logo, TLogo, PFace, colorsOf } from './art';
 import { RoleBadge } from './roles';
+import { canRun } from '../league/humans';
 import { SeasonPreview } from './seasonpreview';
 import { StepBar, RecapStep, RetireStep, DevStep, PreviewStep, HallOfFameView, stepPeek, stepsOf } from './offsteps';
 import { Progression } from './rankings';
@@ -273,7 +274,7 @@ function App() {
       status: (l: any) => `${seasonLabel(l.season)} · ${phaseLabel(l)}`,
     });
   }, []);
-  useEffect(() => { document.body.classList.toggle('online-player', octx?.role === 'player' || lg?.online?.role === 'player'); }, [octx?.role, lg]);
+  useEffect(() => { document.body.classList.toggle('online-player', octx?.role === 'player' || lg?.online?.role === 'player' || (globalThis as any).__onlineRole === 'player'); }, [octx?.role, lg]);
 
   // the menus in the colours of the team you run
   useEffect(() => {
@@ -589,6 +590,7 @@ function phaseLabel(lg: any) {
 }
 
 function Controls({ lg, busy, run, stop, saved }: any) {
+  if (!canRun(lg)) return null;   // online members follow the host
   if (busy) return (
     <div className="controls host-only">
       <span className="busy"><span className="dot"></span>{busy}…</span>

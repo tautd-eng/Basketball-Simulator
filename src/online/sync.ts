@@ -14,7 +14,7 @@ let ctx: Ctx | null = null;
 const listeners = new Set<() => void>();
 export const onlineCtx = () => ctx;
 export function subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
-const emit = () => { for (const f of listeners) try { f(); } catch { /* ignore */ } };
+const emit = () => { (globalThis as any).__onlineRole = ctx?.role ?? null; for (const f of listeners) try { f(); } catch { /* ignore */ } };
 /** The app shows this league (a new version arrived) – set by the app. */
 let replaceLeague: (lg: League) => void = () => {};
 let refreshUi: () => void = () => {};
