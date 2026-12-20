@@ -5,6 +5,7 @@ import { injTime } from '../league/calendar';
 import { useMemo, useState } from 'react';
 import { posLabel, natural, slotsOf, SLOTS } from './positions';
 import { K } from '../data';
+import { hiddenGame } from './spoiler';
 import { homeOfGame, seriesText, playoffFormat } from '../league/league';
 import { shownOvr as ovrOf } from '../data';
 import { teamRows } from './rankings';
@@ -168,7 +169,7 @@ export function SeriesPreview({ lg, s, rows, openGame }: any) {
 
 /** Game by game: results so far in the series (tap for the box score). */
 export function SeriesGames({ lg, s, openGame }: any) {
-  const games = (s.games ?? []).map((id: number) => lg.recent.find((r: any) => r.id === id)).filter(Boolean);
+  const games = (s.games ?? []).map((id: number) => lg.recent.find((r: any) => r.id === id)).filter(Boolean).filter((r: any) => !hiddenGame(lg, r));   // online playoffs: not the games he has not seen
   if (!games.length) return null;
   const ab = (t: string) => lg.teams[t]?.abbr ?? t;
   let hw = 0, lw = 0;

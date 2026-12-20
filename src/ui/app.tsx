@@ -26,7 +26,7 @@ import { TeamHistory, TeamRecords, LeagueRecords, Retirements, SeasonArchive, Gm
 import { StandingsHistory, TeamStatsExplorer, FaMoves } from './leaguehist';
 import { Logo, TLogo, PFace, colorsOf } from './art';
 import { RoleBadge } from './roles';
-import { SpoilerShield, unseenGames, markSeenGame } from './spoiler';
+import { SpoilerBar, unseenGames, markSeenGame, hiddenGame, maskSeries } from './spoiler';
 import { canRun } from '../league/humans';
 import { SeasonPreview } from './seasonpreview';
 import { StepBar, RecapStep, RetireStep, DevStep, PreviewStep, HallOfFameView, stepPeek, stepsOf } from './offsteps';
@@ -423,11 +423,10 @@ function App() {
   nav.go = go;
 
   // online: his own team's games that were played without him stay hidden until he watches them
-  const unseen = !busy && !live && !clutch ? unseenGames(lg) : [];
-  const shield = unseen.length > 0 && <SpoilerShield lg={lg} games={unseen} done={bump} watch={(r: any) => setLive({ res: r, pbp: replayOf(lg, r.id), startAt: 0 })} />;
+  const unseen = !live && !clutch ? unseenGames(lg) : [];
+  const shield = unseen.length > 0 && <SpoilerBar lg={lg} games={unseen} done={bump} watch={(r: any) => setLive({ res: r, pbp: replayOf(lg, r.id), startAt: 0 })} />;
   return (
     <div className="shell">
-      {shield}
       <header className="top">
         <div className="brand">
           <button className="back-top" onClick={goBack} disabled={depth === 0} aria-label="Back to the previous screen" title={depth ? 'Back to the previous screen (the browser\'s Back works too)' : 'Nothing to go back to yet'}>←</button>
@@ -441,6 +440,7 @@ function App() {
         <NewsBell lg={lg} onClick={() => setShowNews(true)} />
         <Controls lg={lg} busy={busy} run={run} stop={() => (stop.current = true)} saved={saved} />
       </header>
+      {shield}
       <NewsToasts lg={lg} hidden={showNews} openPanel={() => setShowNews(true)} openEvent={(it: any) => newsEv.openEvent(it)} />
       {showNews && <NewsPanel lg={lg} close={() => { setShowNews(false); bump(); }} openEvent={(it: any) => { if (it.d?.gid != null && lg.recent?.some((r: any) => r.id === it.d.gid)) setShowNews(false); newsEv.openEvent(it); }} />}
       {newsEv.view}
@@ -1352,7 +1352,7 @@ function Bracket({ lg, openTeam, openGame, watch, clutch, busy, playable = () =>
     <div className="panel">
       <h2>{lg.season} Playoffs</h2>
       {!lg.series.length && lg.playIn.length > 0 && <p className="po-tip">The play-in comes first – tap a game below. The bracket fills in once the 7th and 8th seeds are known.</p>}
-      <BracketView lg={lg} series={lg.series} playIn={lg.playIn} nameOf={nameOf} R={R} onSeries={setPrev} onPlayIn={(g: any) => { if (g.winner) { const r = [...lg.recent].reverse().find((x: any) => x.season === lg.season && ((x.home.tid === g.a && x.away.tid === g.b) || (x.home.tid === g.b && x.away.tid === g.a))); if (r) openGame(r.id); } else if (watch) setPi(g); }} onTeam={openTeam} mark={lg.userTid} />
+      <BracketView lg={lg} series={maskSeries(lg, lg.series)} playIn={lg.playIn} nameOf={nameOf} R={R} onSeries={setPrev} onPlayIn={(g: any) => { if (g.winner) { const r = [...lg.recent].reverse().find((x: any) => x.season === lg.season && ((x.home.tid === g.a && x.away.tid === g.b) || (x.home.tid === g.b && x.away.tid === g.a))); if (r) openGame(r.id); } else if (watch) setPi(g); }} onTeam={openTeam} mark={lg.userTid} />
       {pi && <div className="overlay center" onClick={() => setPi(null)}><div className="dialog pv-dialog" role="dialog" aria-label="Play-in game" onClick={e => e.stopPropagation()}>
         {gameActions({ hi: pi.a, lo: pi.b, hw: 0, lw: 0, winner: pi.winner }, () => setPi(null), true)}
         <PlayInPreviews lg={lg} />
@@ -1471,6 +1471,14 @@ function Today({ lg, watch, clutch, busy, playable = () => true, replay, openGam
         ))}
         {done.map((r: any) => {
           const hw = r.home.pts > r.away.pts;
+          if (hiddenGame(lg, r)) return (
+            // his playoff game he has not seen: no score until he watches it (or asks for it)
+            <li key={r.id} className="played">
+              <span className="wl-teams"><span><TLogo lg={lg} tid={r.away.tid} /><TL tid={r.away.tid} /></span><span className="at">@</span><span><TLogo lg={lg} tid={r.home.tid} /><TL tid={r.home.tid} /></span>
+                <span className="chip tiny">🙈 result hidden</span></span>
+              <span className="wl-actions">{replay && replayOf(lg, r.id) && <button className="primary" onClick={() => replay(r)}>▶ Watch</button>}</span>
+            </li>
+          );
           return (
             <li key={r.id} className="played">
               <span className="wl-teams">
@@ -1501,7 +1509,7 @@ function TodayGames({ lg, openGame }: any) {
       <h2>Latest games</h2>
       <p className="note">Click a score to open the box score.</p>
       <ul className="scores">
-        {games.map((g: any) => {
+        {games.filter((g: any) => !hiddenGame(lg, g)).map((g: any) => {
           const hw = g.home.pts > g.away.pts;
           // the record after this game (older saves: today's record, this season only)
           const rec = (tid: string) => { const r = g.rec?.[tid] ?? (!g.po && g.season === lg.season ? [lg.teams[tid].w, lg.teams[tid].l] : null); return r ? <small className="rec"> ({r[0]}–{r[1]})</small> : null; };

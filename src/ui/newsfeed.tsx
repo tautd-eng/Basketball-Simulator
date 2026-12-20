@@ -1,6 +1,7 @@
 // @ts-nocheck
 // News pop-ups and the news panel: the league's feed (trades, star injuries, power rankings, big games, streaks,
 // signings, awards) as cards with a face or a logo. Pop-ups can be turned off or limited to the bigger stories.
+import { hiddenFeed } from './spoiler';
 import { injTime, calDate, fmtDate } from '../league/calendar';
 import { calDay } from '../league/fatigue';
 import { useEffect, useRef, useState } from 'react';
@@ -23,7 +24,7 @@ export const POP_LEVELS: [Lvl, string, string][] = [
 ];
 
 const KIND: Record<string, string> = { trade: 'Trade', injury: 'Injury', power: 'Power rankings', game: 'Big night', streak: 'Streak', sign: 'Signing', award: 'Awards', champ: 'Champions', request: 'Trade request', draft: 'Draft', retire: 'Retirement', ladder: 'Award race', allstar: 'All-Star' };
-const feedOf = (lg: any): any[] => lg?.feed ?? [];
+const feedOf = (lg: any): any[] => (lg?.feed ?? []).filter((it: any) => !hiddenFeed(lg, it));   // online playoffs: nothing about his unseen games
 const when = (lg: any, it: any) => {
   const s = `${it.s - 1}–${String(it.s).slice(2)}`;
   if (it.ph === 'regular') return `${s} · ${fmtDate(calDate(it.s === lg.season ? calDay(lg, it.day, false) : it.day, it.s))}`;
