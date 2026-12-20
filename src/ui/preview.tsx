@@ -4,6 +4,7 @@
 import { injTime } from '../league/calendar';
 import { useMemo, useState } from 'react';
 import { posLabel, natural, slotsOf, SLOTS } from './positions';
+import { K } from '../data';
 import { homeOfGame, seriesText, playoffFormat } from '../league/league';
 import { shownOvr as ovrOf } from '../data';
 import { teamRows } from './rankings';
@@ -91,7 +92,14 @@ export function startingFive(lg: any, tid: string): any[] {
  *  position covers, else the nearest) – the best arrangement of all five together. Each player gets .slot (1–5). */
 export function toSlots(lg: any, tid: string, five: any[]): any[] {
   const set = lg.teams[tid]?.mgmt?.pos ?? {};
-  const cost = (p: any, s: number) => { const n = set[p.id] ? Math.round(set[p.id]) : natural(p); if (n === s) return 0; if (!set[p.id] && slotsOf(p.pos).includes(s)) return 0.6; return Math.abs(n - s) * 1.2; };
+  // ties (two power forwards, one has to be the centre): the bigger man – size, shot blocking, the boards, staying
+  // inside rather than shooting threes or running the offence – takes the bigger spot
+  const bigOf = (p: any) => { const z = p.z; if (!z) return 0; return (p.ht - 82) / 2.5 + 0.5 * z[K.blk] + 0.25 * (z[K.orb] + z[K.drb]) - 0.6 * z[K.tpr] - 0.3 * z[K.ast]; };
+  const big = new Map(five.map(p => [p, Math.max(-5, Math.min(5, bigOf(p)))]));
+  const cost = (p: any, s: number) => {
+    const tie = -0.04 * (s - 3) * (big.get(p) ?? 0);
+    const n = set[p.id] ? Math.round(set[p.id]) : natural(p); if (n === s) return tie; if (!set[p.id] && slotsOf(p.pos).includes(s)) return 0.6 + tie; return Math.abs(n - s) * 1.2 + tie;
+  };
   let best: number[] | null = null, bc = Infinity;
   const perm = (a: number[], k: number) => {
     if (k === a.length) { let c = 0; for (let i = 0; i < a.length; i++) c += cost(five[i], a[i]); if (c < bc - 1e-9) { bc = c; best = a.slice(); } return; }

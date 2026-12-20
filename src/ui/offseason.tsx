@@ -3,6 +3,7 @@
 // (three stages) and the free-agent list where the user makes offers.
 import { Skills } from './skills';
 import { draftWaitText } from '../online/sync';
+import { hostAct } from './draftday';
 import { PFace , TLogo, colorsOf} from './art';
 import { profileCol } from './profile';
 import { PosFilter } from './posfilter';
@@ -118,7 +119,7 @@ export function DraftRoom({ lg, onChange, onTick = () => {}, openPlayer, openTea
   // draft-day trades pop up as they happen (and stay in the pick list)
   const nTrades = lg.draftDay?.trades?.length ?? 0;
   const [seen, setSeen] = useState(nTrades);
-  const act = (fn: () => void) => { fn(); onChange(); };
+  const act = (fn: () => void) => hostAct(lg, () => { fn(); onChange(); });   // the host: on the newest state only
   useAutoPlay(playing, speed, () => {
     const c = draftOnClock(lg);
     if (!c) return false;

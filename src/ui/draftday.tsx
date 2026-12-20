@@ -3,7 +3,7 @@
 // (protection lists, then the new teams picking) and the lottery (odds, then
 // the draw revealed slot by slot).
 import { guardMove } from './guard';
-import { draftWaitText } from '../online/sync';
+import { draftWaitText, hostFresh } from '../online/sync';
 import { Linkify, PL, TL, nav } from './nav';
 import { posLabel, natural } from './positions';
 import { run } from '../league/commands';
@@ -40,10 +40,15 @@ export function useAutoPlay(on: boolean, delay: number, step: () => boolean, sto
   }, [on, delay]);
 }
 
+/** The host moves the draft on only from the newest state (a member's pick may have moved it on meanwhile). */
+export function hostAct(lg: any, go: () => void) {
+  if (lg?.online?.role !== 'host') return go();
+  hostFresh().then(ok => { if (ok) go(); });
+}
 export function AutoControls({ playing, setPlaying, speed, setSpeed, label = 'Watch', disabled }: any) {
   return (
     <span className="auto-ctl host-only">
-      <button className={playing ? 'primary' : ''} disabled={disabled && !playing} onClick={() => setPlaying(!playing)}>{playing ? '⏸ Pause' : `▶ ${label}`}</button>
+      <button className={playing ? 'primary' : ''} disabled={disabled && !playing} onClick={() => playing ? setPlaying(false) : hostFresh().then(ok => ok && setPlaying(true))}>{playing ? '⏸ Pause' : `▶ ${label}`}</button>
       <span className="seg" role="group" aria-label="Speed">
         {SPEEDS.map(([v, l]) => <button key={v} className={speed === v ? 'on' : ''} onClick={() => setSpeed(v)}>{l}</button>)}
       </span>
@@ -57,7 +62,7 @@ export function ExpansionRoom({ lg, onChange, onTick, openPlayer, openTeam }: an
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(600);
   const [view, setView] = useState<'open' | 'mine'>('open');
-  const act = (fn: () => void) => { fn(); onChange(); };
+  const act = (fn: () => void) => hostAct(lg, () => { fn(); onChange(); });   // the host: on the newest state only
   const on = expOnClock(lg);
   const myTurn = on && on.nt === lg.userTid;
   const humanLeft = e.order.slice(e.idx).some((t: string) => isHuman(lg, t));

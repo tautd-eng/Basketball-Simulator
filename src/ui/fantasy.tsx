@@ -2,6 +2,7 @@
 // Fantasy draft room.
 import { PL } from './nav';
 import { draftWaitText } from '../online/sync';
+import { hostAct } from './draftday';
 import { PosFilter } from './posfilter';
 import { useMemo, useState } from 'react';
 import { POS_FILTER, natural, posLabel, posOk } from './positions';
@@ -51,7 +52,7 @@ export function FantasyRoom({ lg, onChange, onTick = () => {}, openPlayer }: any
     ...attrCols((p: any) => p, lg.season),
     { key: 'act', label: '', get: () => 0, fmt: (_: any, p: any) => myTurn ? <button className="small primary" onClick={() => act(() => { run(lg, { t: 'fantasyPick', pid: p.id }); })}>Pick</button> : null },
   ];
-  const act = (fn: () => void) => { fn(); onChange(); };
+  const act = (fn: () => void) => hostAct(lg, () => { fn(); onChange(); });   // the host: on the newest state only
   const mine = lg.userTid ? lg.fantasy.picks.filter((x: any) => x.tid === lg.userTid).map((x: any) => lg.players[x.pid]).filter(Boolean) : [];
   const recent = f.picks.slice().reverse().slice(0, 30);
 

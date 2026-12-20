@@ -221,6 +221,25 @@ export async function hostCatchUp() {
   if (!ctx || ctx.role !== 'host') return;
   try { if (await pullCommands()) refreshUi(); } catch { /* offline for a moment: the regular poll catches up */ }
 }
+/**
+ * Host, before he moves the draft on: is the league on the server newer than his screen (a member's pick moved it
+ * on while the host looked away)? Then that state loads first and the move is not made – it would undo theirs.
+ */
+export async function hostFresh(): Promise<boolean> {
+  const c = ctx;
+  if (!c || c.role !== 'host') return true;
+  markSeen(true);
+  try {
+    const { league } = await leagueInfo(c.league.id);
+    if (league && league.version > c.version && !c.publishing) {
+      await hostResync(league);
+      c.error = 'The draft moved on while you were away (the others picked) – this screen now shows where it is.';
+      emit();
+      return false;
+    }
+  } catch { /* offline for a moment: the version check on publishing still guards */ }
+  return true;
+}
 /** Host: apply the moves the others sent. */
 async function pullCommands() {
   if (!ctx || ctx.role !== 'host') return 0;
@@ -275,6 +294,7 @@ export async function publish() {
       return;
     }
     c.version = typeof v === 'number' ? v : +v;
+    markSeen(true);
     lastKey = key; c.lastPublish = Date.now(); c.error = undefined;
     if (reset) for (const m of c.members) m.done = false;
   } finally { c.publishing = false; emit(); }
@@ -294,12 +314,20 @@ export async function hostSetMember(user: string, tid: string | null, remove = f
 
 // ---- following the league
 let timer: any = null, busy = false, lastSeen = 0;
+/** "I'm here": the others' relay only starts once the host has not been seen for a few minutes. */
+function markSeen(force = false) {
+  const c = ctx; if (!c || (!force && Date.now() - lastSeen < 30000)) return;
+  lastSeen = Date.now();
+  update('members', `league_id=eq.${c.league.id}&user_id=eq.${c.me.user_id}`, { seen_at: new Date().toISOString() }).catch(() => { lastSeen = 0; });
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx) { markSeen(true); tick(true).catch(() => {}); } });
 function startPolling() { stopPolling(); timer = setInterval(() => tick().catch(e => { if (ctx) { ctx.error = e.message; emit(); } }), 6000); }
 function stopPolling() { clearInterval(timer); timer = null; }
 export async function tick(force = false) {
   if (!ctx || busy || (!force && typeof document !== 'undefined' && document.hidden && Date.now() % 4 !== 0)) return;
   busy = true;
   const c = ctx;
+  markSeen();   // first: a slow answer below must not make the host look away
   try {
     const { league, members } = await leagueInfo(c.league.id);
     if (!league) { c.error = 'You are no longer in this league.'; return; }
@@ -327,7 +355,6 @@ export async function tick(force = false) {
       replaceLeague(lg);
     }
     if (c.role === 'player') enforceClock();
-    if (Date.now() - lastSeen > 60000) { lastSeen = Date.now(); update('members', `league_id=eq.${c.league.id}&user_id=eq.${c.me.user_id}`, { seen_at: new Date().toISOString() }).catch(() => {}); }
     c.error = c.failed.length ? c.error : undefined;
   } finally { busy = false; emit(); }
 }

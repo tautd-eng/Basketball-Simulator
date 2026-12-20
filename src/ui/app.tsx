@@ -34,7 +34,7 @@ import { Devices } from './devices';
 import { PlayingAs, HumansPanel } from './humans';
 import { SalaryView } from './salaries';
 import { OnlinePanel, OnlineBar, useOnline } from './online';
-import { openOnline, bindApp, slotOf, myLeagues, hostCatchUp } from '../online/sync';
+import { openOnline, bindApp, slotOf, myLeagues, hostCatchUp, hostFresh } from '../online/sync';
 import { currentUser, signIn, signUp, signOut } from '../online/client';
 import { entryMode, setEntry, acctList, acctDownload, acctDelete, acctUploadAll, acctStatus } from '../online/account';
 import { installTableExport } from './export';
@@ -296,6 +296,7 @@ function App() {
     stop.current = false;
     setBusy(label);
     await hostCatchUp();   // online host: the others' latest moves (rotations, offers) go in first
+    if (!(await hostFresh())) { setBusy(null); bump(); return; }   // a member's draft pick moved the league on meanwhile: show that first
     const why = await advance(lg, target, bump, () => stop.current);
     setBusy(null);
     if (why === 'deadline') setDlStop({ target, label });
