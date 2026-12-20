@@ -4,6 +4,7 @@
 // he would get, whether it is his own team, the market) turns into a discount
 // he accepts – or a premium a bad team has to pay. Used for free-agent choices,
 // demands to the user, and contract extensions.
+import { natural, posLabel, SLOTS } from '../ui/positions';
 import { hash01 } from '../rng';
 import { League, Player } from '../types';
 import { ageIn } from '../players';
@@ -36,7 +37,7 @@ const MARKET: Record<string, number> = {
 };
 export const marketOf = (tid: string) => MARKET[tid] ?? 0.45;
 
-export interface Appeal { win: number; role: number; loyal: number; market: number }
+export interface Appeal { win: number; role: number; loyal: number; market: number; crowd?: string[] }
 
 /** How attractive a team is for this player (each 0–1). */
 export function appeal(lg: League, p: Player, tid: string): Appeal {
@@ -50,11 +51,21 @@ export function appeal(lg: League, p: Player, tid: string): Appeal {
   const games = t.w + t.l;
   const win = games ? 0.5 * rankScore + 0.5 * (t.w / games) : rankScore;
   // role: where he would rank in the rotation
-  const others = t.roster.filter(pid => pid !== p.id).map(pid => bpmOf(lg.players[pid].z));
+  const mates = t.roster.filter(pid => pid !== p.id).map(pid => lg.players[pid]).filter(Boolean);
+  const others = mates.map(x => bpmOf(x.z));
   const ahead = others.filter(b => b > bpmOf(p.z)).length;
-  const role = ahead < 3 ? 1 : ahead < 5 ? 0.8 : ahead < 7 ? 0.5 : ahead < 9 ? 0.25 : 0.05;
+  let role = ahead < 3 ? 1 : ahead < 5 ? 0.8 : ahead < 7 ? 0.5 : ahead < 9 ? 0.25 : 0.05;
+  // …and at his own position: good players there already (in the rotation and better than him) take his minutes
+  const crowd = crowdAt(mates, p);
+  role *= crowd.length === 0 ? 1 : crowd.length === 1 ? 0.7 : crowd.length === 2 ? 0.45 : 0.3;
   const own = p.tid === tid || p.bird === tid || p.rfa === tid || lastTeam(p) === tid;
-  return { win, role, loyal: own ? 1 : 0, market: marketOf(tid) };
+  return { win, role, loyal: own ? 1 : 0, market: marketOf(tid), crowd: crowd.map(x => x.name) };
+}
+/** Teammates who play his position (his natural spot) in the rotation and are better than him. */
+function crowdAt(mates: Player[], p: Player): Player[] {
+  const n = natural(p), b = bpmOf(p.z);
+  const rot = [...mates].sort((x, y) => bpmOf(y.z) - bpmOf(x.z)).slice(0, 9);
+  return rot.filter(x => bpmOf(x.z) > b + 0.3 && (natural(x) === n || (posLabel(x).split('/')[1] === SLOTS[n - 1] && natural(x) !== n && bpmOf(x.z) > b + 1.5)));
 }
 // team strengths change only when rosters do: cache them by a cheap fingerprint
 let sCache: { key: string; map: Map<string, number> } | null = null;
@@ -106,7 +117,7 @@ export function reasons(lg: League, p: Player, tid: string): { t: string; s: num
   const w = 0.22 * tr.win * (a.win - 0.5) * 2 * mul;
   if (Math.abs(w) > 0.015) out.push({ t: w > 0 ? 'wants to win – strong team' : 'wants to win – team too weak', s: w });
   const r = 0.14 * tr.role * (a.role - 0.55) * 2 * mul;
-  if (Math.abs(r) > 0.015) out.push({ t: r > 0 ? 'would get a big role' : 'would play too little here', s: r });
+  if (Math.abs(r) > 0.015 || a.crowd?.length) out.push({ t: (a.crowd?.length ?? 0) === 0 && r > 0 ? 'would get a big role' : (a.crowd?.length ?? 0) >= 2 ? `crowded at his position (${a.crowd!.slice(0, 2).join(', ')})` : (a.crowd?.length ?? 0) === 1 ? `would play behind ${a.crowd![0]}` : 'would play too little here', s: r });
   const l = 0.14 * tr.loyal * a.loyal * mul;
   if (l > 0.015) out.push({ t: 'feels at home on this team', s: l });
   const m = 0.08 * tr.market * (a.market - 0.45) * 2 * mul;

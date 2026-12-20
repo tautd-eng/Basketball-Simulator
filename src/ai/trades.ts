@@ -717,7 +717,7 @@ export function aiTradeRound(lg: League, rng: Rng, intensity = 1): TradeRec[] {
     // the plan says act (a piece away, a window closing) or wait (young players growing, own pick coming)
     const pl = planOf(lg, A.tid);
     const plUrge = !pl || A.mode === 'tank' ? 1 : pl.act ? 1.3 : pl.stage === 'build' ? 0.7 : 1;
-    const holeUrge = holesOf(lg, A).any ? 1.8 : 1;   // a rotation without a big man (or guards) looks for one
+    const holeUrge = A.mode !== 'tank' && holesOf(lg, A).any ? 1.8 : 1;   // a rotation without a big man (or guards) looks for one
     if (!rng.chance(Math.min(0.95, (0.1 + 0.2 * A.gm.risk) * intensity * urge * plUrge * holeUrge))) continue;
     const others = [...teams.filter(t => t !== A && !busy.has(t.tid)), ...humansT.filter(t => pendingTo(t.tid) < 3 && !(lg.proposals ?? []).some(pr => pr.ai && pr.from === A.tid && pr.to === t.tid))];
     // at the deadline every losing team is a seller
@@ -870,7 +870,7 @@ export function findDeal(lg: League, A: Team, others: Team[], rng: Rng) {
   const fit = (p: Player) => teamValue(lg, A, { players: [...baseSide.players, p], picks: baseSide.picks }, wA) - baseVal;
   // a lopsided rotation (no big man, no centre, no guards): the front office goes after what is missing and offers
   // what it has too much of
-  const holes = holesOf(lg, A);
+  const holes = A.mode === 'tank' || hA === 'tank' ? { big: false, guard: false, c: false, surplusG: false, surplusB: false, any: false } : holesOf(lg, A);   // a tanking team does not shop for a rotation
   const fills = (p: Player) => (holes.big && natural(p) >= 4) || (holes.c && /C/.test(posLabel(p))) || (holes.guard && natural(p) <= 2);
   const surplus = (p: Player) => (holes.surplusG && natural(p) <= 2) || (holes.surplusB && natural(p) >= 4);
   // targets: players A values more than their own team does
@@ -900,7 +900,7 @@ export function findDeal(lg: League, A: Team, others: Team[], rng: Rng) {
       const gain = hA === 'allin' || hA === 'contend' || A.mode === 'retool' || hole ? Math.max(fit(p), hole ? va : -Infinity) : va;
       // all-in teams hunt stars first, not just any value gap
       const star = hA === 'allin' ? 0.6 * Math.max(0, bpmOf(p.z) - 2) : 0;
-      targets.push({ p, B, edge: gain - vb + star + rng.normal() * 1.5 + (hB === 'tank' ? 1 : 0) + (hole ? (hA === 'tank' ? 0.8 : 2.2) : 0) });
+      targets.push({ p, B, edge: gain - vb + star + rng.normal() * 1.5 + (hB === 'tank' ? 1 : 0) + (hole ? 2.2 : 0) });
     }
   }
   targets.sort((x, y) => y.edge - x.edge);
