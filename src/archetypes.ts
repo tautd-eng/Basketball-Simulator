@@ -1,6 +1,7 @@
 // Player roles (archetypes) from era-relative skill z-scores, and how well a group of them fits together.
 // Shared by the game engine (lineup synergy) and the UI (badges on player cards, team fit panel).
 import { K, RATING_LABELS, ratingOf, bpmOf, attrOf } from './data';
+import { natural, posLabel } from './ui/positions';
 
 export const POS_NUM: Record<string, number> = { PG: 1, G: 1.5, SG: 2, 'G-F': 2.5, GF: 2.5, SF: 3, F: 3.5, 'F-G': 3, PF: 4, 'F-C': 4.5, FC: 4.5, 'C-F': 4.5, C: 5 };
 export const posN = (pos: string) => POS_NUM[pos] ?? POS_NUM[pos?.split('-')[0]] ?? 3;
@@ -211,6 +212,23 @@ const BALL = ['creator', 'post', 'slasher', 'general', 'playbig', 'pointfwd'];
  * spacing, a ball-handler, a rim protector, not too many ball-dominant scorers, answers on defence to
  * every way of attacking, and more than one way to attack. Players must be sorted best first.
  */
+/**
+ * Positions in a rotation (its best eight): two who play the four or the five and one who can play centre, two
+ * guards, and not a pile of one kind. holes: what is missing (for a front office looking to fix it).
+ */
+export function posBalance(top8: any[]) {
+  const nat = top8.map(p => natural(p));
+  const bigs = nat.filter(n => n >= 4).length, guards = nat.filter(n => n <= 2).length;
+  const cs = top8.filter(p => /C/.test(posLabel(p))).length;
+  const holes = { big: Math.max(0, 2 - bigs), c: cs ? 0 : 1, guard: Math.max(0, 2 - guards), tooManyG: Math.max(0, guards - 4), tooManyB: Math.max(0, bigs - 4) };
+  const pen = 0.22 * holes.big + 0.18 * holes.c + 0.2 * holes.guard + 0.08 * (holes.tooManyG + holes.tooManyB);
+  return { pen, holes, bigs, guards, cs };
+}
+/** The rotation's holes by position (true = short of it). */
+export function posHoles(players: any[]) {
+  const h = posBalance(players.slice(0, 8)).holes;
+  return { big: h.big > 0 || h.c > 0, guard: h.guard > 0, surplusG: h.tooManyG > 0 || (h.big > 0 && !h.guard), surplusB: h.tooManyB > 0 || (h.guard > 0 && !h.big) };
+}
 export function rosterFit(players: { id: string; z: number[]; pos: string }[]) {
   const top = players.slice(0, 8).map(cached);
   if (top.length < 5) return 0;
@@ -227,5 +245,6 @@ export function rosterFit(players: { id: string; z: number[]; pos: string }[]) {
   const n: Record<string, number> = {};
   for (const x of top) n[x.r.arch.id] = (n[x.r.arch.id] ?? 0) + 1;
   for (const [id, k] of Object.entries(n)) if (k >= 3 && BALL.includes(id)) s -= 0.12 * (k - 2);
+  s -= posBalance(players.slice(0, 8)).pen;   // positions: bigs, a centre, guards
   return cl(s - 0.15);
 }

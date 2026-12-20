@@ -9,7 +9,8 @@ import { tradeLocked, lockLabel } from '../league/contracts';
 import { H, seasonInfo, LAST_SEASON, ovrOf, bpmOf } from '../data';
 import { Rng, hash01 } from '../rng';
 import { League, Player, Team, Pick, TradeAsset, TradeRec, PickRight } from '../types';
-import { rosterFit, GMFIT } from '../archetypes';
+import { rosterFit, GMFIT, posBalance, posHoles } from '../archetypes';
+import { natural, posLabel } from '../ui/positions';
 import { playerValue, valueFromZ, payroll, teamStrength, MIN_SAL, hardCap, askingSalary, peakBpm, projectBpm, releaseDead, deadPay, DEAD_SHARE } from './value';
 import { playerParts, moneyWeight, prospectValue, tradeValue, horizonOf, Horizon, slotPeak } from './tradevalue';
 import { posNum } from '../engine/game';
@@ -405,11 +406,11 @@ function teamValue(lg: League, t: Team, side: Side, moneyW: number) {
     v -= g * (60 * Math.max(0, pay - hc) + 8 * Math.max(0, pay - (hc - 0.03)));
   }
   // a rotation needs ball handlers and big men: a missing piece costs (matters most to teams trying to win now)
-  const top8 = ps.slice(0, 8);
-  const guards = top8.filter(x => posNum(x.p.pos) <= 2.5).length, bigs = top8.filter(x => posNum(x.p.pos) >= 4).length;
-  const missing = Math.max(0, 2 - guards) + Math.max(0, 2 - bigs);
+  // (natural positions: two who play the four or the five and one who can play centre, two guards)
+  const hb = posBalance(ps.slice(0, 8).map(x => x.p)).holes;
+  const missing = hb.big + 0.7 * hb.c + hb.guard + 0.3 * (hb.tooManyG + hb.tooManyB);
   const fifth = ps[4]?.prod ?? 0;
-  const needW = h === 'allin' ? 0.7 : h === 'contend' ? 0.5 : h === 'tank' ? 0.1 : 0.3;
+  const needW = h === 'allin' ? 0.7 : h === 'contend' ? 0.6 : h === 'tank' ? 0.15 : 0.45;
   v -= missing * needW * fifth;
   // roles that fit together (shooters around a creator, a rim protector, answers on defence) beat a pile of the same pieces
   if (GMFIT.on) v += needW * 1.2 * fifth * fitOf(ps.map(x => x.p));
@@ -442,6 +443,12 @@ function baseValue(lg: League, t: Team, side: Side, moneyW: number) {
   return v;
 }
 
+/** A team's positional holes in its rotation (healthy players, best eight by box score). */
+export function holesOf(lg: League, t: Team) {
+  const top = t.roster.map(pid => lg.players[pid]).filter(p => p && !p.retired && !((p as any).inj?.days > 20)).sort((a, b) => bpmOf(b.z) - bpmOf(a.z)).slice(0, 8);
+  const h = posHoles(top);
+  return { ...h, c: !top.some(p => /C/.test(posLabel(p))), any: h.big || h.guard };
+}
 /** rosterFit of a roster in box-score order, remembered for the day by who is on it (speed only: the same players
  *  give the same number; ratings do not change within a day). */
 const fitCache = new Map<string, number>();
@@ -710,7 +717,8 @@ export function aiTradeRound(lg: League, rng: Rng, intensity = 1): TradeRec[] {
     // the plan says act (a piece away, a window closing) or wait (young players growing, own pick coming)
     const pl = planOf(lg, A.tid);
     const plUrge = !pl || A.mode === 'tank' ? 1 : pl.act ? 1.3 : pl.stage === 'build' ? 0.7 : 1;
-    if (!rng.chance(Math.min(0.95, (0.1 + 0.2 * A.gm.risk) * intensity * urge * plUrge))) continue;
+    const holeUrge = holesOf(lg, A).any ? 1.8 : 1;   // a rotation without a big man (or guards) looks for one
+    if (!rng.chance(Math.min(0.95, (0.1 + 0.2 * A.gm.risk) * intensity * urge * plUrge * holeUrge))) continue;
     const others = [...teams.filter(t => t !== A && !busy.has(t.tid)), ...humansT.filter(t => pendingTo(t.tid) < 3 && !(lg.proposals ?? []).some(pr => pr.ai && pr.from === A.tid && pr.to === t.tid))];
     // at the deadline every losing team is a seller
     const g = A.w + A.l, losing = lg.phase === 'regular' && g >= 20 && A.w / g < 0.42;
@@ -860,6 +868,11 @@ export function findDeal(lg: League, A: Team, others: Team[], rng: Rng) {
   const baseSide = sideOf(lg, A.tid);
   const baseVal = teamValue(lg, A, baseSide, wA);
   const fit = (p: Player) => teamValue(lg, A, { players: [...baseSide.players, p], picks: baseSide.picks }, wA) - baseVal;
+  // a lopsided rotation (no big man, no centre, no guards): the front office goes after what is missing and offers
+  // what it has too much of
+  const holes = holesOf(lg, A);
+  const fills = (p: Player) => (holes.big && natural(p) >= 4) || (holes.c && /C/.test(posLabel(p))) || (holes.guard && natural(p) <= 2);
+  const surplus = (p: Player) => (holes.surplusG && natural(p) <= 2) || (holes.surplusB && natural(p) >= 4);
   // targets: players A values more than their own team does
   const targets: { p: Player; B: Team; edge: number }[] = [];
   for (const B of others) {
@@ -883,10 +896,11 @@ export function findDeal(lg: League, A: Team, others: Team[], rng: Rng) {
       // contenders look for the piece that improves the roster most (fit), others for value
       // contenders and retooling teams look for the piece that improves the roster most (fit), others for value
       if (A.mode === 'retool' && ageIn(p, S) > 31) continue;
-      const gain = hA === 'allin' || hA === 'contend' || A.mode === 'retool' ? fit(p) : va;
+      const hole = holes.any && fills(p) && bpmOf(p.z) > -1.5;
+      const gain = hA === 'allin' || hA === 'contend' || A.mode === 'retool' || hole ? Math.max(fit(p), hole ? va : -Infinity) : va;
       // all-in teams hunt stars first, not just any value gap
       const star = hA === 'allin' ? 0.6 * Math.max(0, bpmOf(p.z) - 2) : 0;
-      targets.push({ p, B, edge: gain - vb + star + rng.normal() * 1.5 + (hB === 'tank' ? 1 : 0) });
+      targets.push({ p, B, edge: gain - vb + star + rng.normal() * 1.5 + (hB === 'tank' ? 1 : 0) + (hole ? (hA === 'tank' ? 0.8 : 2.2) : 0) });
     }
   }
   targets.sort((x, y) => y.edge - x.edge);
@@ -897,7 +911,9 @@ export function findDeal(lg: League, A: Team, others: Team[], rng: Rng) {
     const cands: { a: TradeAsset; edge: number; sal: number; back?: boolean }[] = [];
     for (const p of myPlayers) {
       if (myCore.has(p.id) || soldBy(lg, p, B.tid)) continue;
-      cands.push({ a: { pid: p.id }, edge: playerValue(p, S, horizonOf(B)) - playerValue(p, S, hA), sal: p.contract.sal });
+      // the same kind of player as the one coming in, or one of too many of a kind: easier to let go
+      const same = holes.any && (surplus(p) || (fills(tgt.p) ? false : natural(p) === natural(tgt.p)));
+      cands.push({ a: { pid: p.id }, edge: playerValue(p, S, horizonOf(B)) - playerValue(p, S, hA) + (same ? 0.8 : 0) - (holes.any && fills(p) ? 1.5 : 0), sal: p.contract.sal });
     }
     for (const pk of myPicks) {
       if (pickTied(lg, pk)) continue;
