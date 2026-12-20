@@ -240,6 +240,13 @@ export async function hostFresh(): Promise<boolean> {
   } catch { /* offline for a moment: the version check on publishing still guards */ }
   return true;
 }
+/** The league as this screen follows it now (a refresh may have replaced the object). */
+export const onlineLeague = () => ctx?.lg ?? null;
+/** A member, before he opens a game: the newest league first (the host may already be watching it – then it is that game). */
+export async function followerFresh() {
+  if (!ctx || ctx.role !== 'player') return;
+  try { await tick(true); } catch { /* offline for a moment */ }
+}
 /** Host: apply the moves the others sent. */
 async function pullCommands() {
   if (!ctx || ctx.role !== 'host') return 0;

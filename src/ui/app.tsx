@@ -26,6 +26,7 @@ import { TeamHistory, TeamRecords, LeagueRecords, Retirements, SeasonArchive, Gm
 import { StandingsHistory, TeamStatsExplorer, FaMoves } from './leaguehist';
 import { Logo, TLogo, PFace, colorsOf } from './art';
 import { RoleBadge } from './roles';
+import { SpoilerShield, unseenGames, markSeenGame } from './spoiler';
 import { canRun } from '../league/humans';
 import { SeasonPreview } from './seasonpreview';
 import { StepBar, RecapStep, RetireStep, DevStep, PreviewStep, HallOfFameView, stepPeek, stepsOf } from './offsteps';
@@ -35,7 +36,7 @@ import { Devices } from './devices';
 import { PlayingAs, HumansPanel } from './humans';
 import { SalaryView } from './salaries';
 import { OnlinePanel, OnlineBar, useOnline } from './online';
-import { openOnline, bindApp, slotOf, myLeagues, hostCatchUp, hostFresh } from '../online/sync';
+import { openOnline, bindApp, slotOf, myLeagues, hostCatchUp, hostFresh, followerFresh, onlineLeague } from '../online/sync';
 import { currentUser, signIn, signUp, signOut } from '../online/client';
 import { entryMode, setEntry, acctList, acctDownload, acctDelete, acctUploadAll, acctStatus } from '../online/account';
 import { installTableExport } from './export';
@@ -58,7 +59,7 @@ import { redraft } from './draftgrade';
 import { AllStarHistory } from './allstar';
 import { gameStakes } from '../league/stakes';
 import { NewsToasts, NewsBell, NewsPanel, POP_LEVELS, newsPopLevel, setNewsPopLevel, useNewsEvent } from './newsfeed';
-import { newLeague, standings, playoffFormat, realChampion, simDayWatching, claimGame, commitWatched, watchableToday, playedToday, seasonGames, applySettings, startClutch, finishClutch, todayIndex, awaitingPlayoffs } from '../league/league';
+import { newLeague, standings, playoffFormat, realChampion, simDayWatching, claimGame, replayOf, commitWatched, watchableToday, playedToday, seasonGames, applySettings, startClutch, finishClutch, todayIndex, awaitingPlayoffs } from '../league/league';
 import { AwardsStep } from './awardsstep';
 import { TeamMgmt } from './mgmt';
 import { ensurePicks, deadlineDay, boardScore, pickUsed, pickTied, expectedSlot, describeRight } from '../ai/trades';
@@ -325,19 +326,22 @@ function App() {
       if (cs) { if (coachAll && side) (cs as any).coachAll = true; bump(); setClutch(cs); return; }
     }
     // online: a member may already be watching this game – the host takes in his moves first, so he sees that game
-    if (lg.online?.role === 'host') await hostCatchUp();
+    // (a member loads the newest league: the host may be watching it already)
+    if (lg.online?.role === 'host') await hostCatchUp(); else if (lg.online && show) await followerFresh();
+    const L: any = (lg.online && onlineLeague()) || lg;
     // a watched game is recorded only when the viewer closes: no spoilers in profiles, standings or the bracket
-    const w = simDayWatching(lg, home, away, { defer: show });
-    if (w && show && lg.online && w.pbp) {
+    const w = simDayWatching(L, home, away, { defer: show });
+    if (w && show && L.online && w.pbp) {
       // the game is known from the first second: whoever opens it next sees this same game
       const r0 = { home: w.res.home, away: w.res.away, ot: w.res.ot };
-      if (lg.online.role === 'host') { claimGame(lg, home, away, r0, w.pbp); saveLeague(lg); }
-      else if (lg.userTid === home || lg.userTid === away) forward(lg, { t: 'gameLive', home, away, res: r0, pbp: w.pbp });
+      if (L.online.role === 'host') { claimGame(L, home, away, r0, w.pbp); saveLeague(L); }
+      else if (L.userTid === home || L.userTid === away) forward(L, { t: 'gameLive', home, away, res: r0, pbp: w.pbp });
     }
+    if (w) markSeenGame(L, w.res);   // he is about to see it (or chose to sim it): no spoiler shield for it
     if (w && show) { setLive({ ...w, startAt, home, away }); return; }
     if (w) sendResult(home, away, w.res);
     bump();
-    setSaved((await saveLeague(lg)) ? 'ok' : 'fail');
+    setSaved((await saveLeague(L)) ? 'ok' : 'fail');
   }
   async function closeLive(t: number = LIVE_AT.t, done: boolean = LIVE_AT.done) {
     // stopped part-way (not a replay of an old game): the game is not finished – it waits, unplayed, to be picked
@@ -418,8 +422,12 @@ function App() {
   const go = (t: string) => { if (t !== tab) { remember(); window.scrollTo(0, 0); } setTab(t); try { history.replaceState(history.state, '', '#' + t); } catch { /* ignore */ } };
   nav.go = go;
 
+  // online: his own team's games that were played without him stay hidden until he watches them
+  const unseen = !busy && !live && !clutch ? unseenGames(lg) : [];
+  const shield = unseen.length > 0 && <SpoilerShield lg={lg} games={unseen} done={bump} watch={(r: any) => setLive({ res: r, pbp: replayOf(lg, r.id), startAt: 0 })} />;
   return (
     <div className="shell">
+      {shield}
       <header className="top">
         <div className="brand">
           <button className="back-top" onClick={goBack} disabled={depth === 0} aria-label="Back to the previous screen" title={depth ? 'Back to the previous screen (the browser\'s Back works too)' : 'Nothing to go back to yet'}>←</button>
@@ -466,7 +474,7 @@ function App() {
       <main className={tab === 'free-agents' || lg.phase === 'fantasy' || (tab === 'overview' && (lg.phase === 'freeagency' || lg.phase === 'draft')) ? 'wide' : ''}>
         {lg.phase === 'fantasy' && <FantasyRoom lg={lg} openPlayer={openPlayer} onTick={bump} onChange={async () => { bump(); setSaved((await saveLeague(lg)) ? 'ok' : 'fail'); }} />}
         {lg.phase !== 'fantasy' && tab === 'overview' && lg.watching && !live && <ResumeWatch lg={lg} open={() => { const w = lg.watching!; setLive({ res: w.res, pbp: w.pbp, before: w.before, startAt: w.t, home: w.home, away: w.away, commit: w.pending ? () => commitWatched(lg) : undefined }); }} dismiss={async () => { commitWatched(lg); lg.watching = undefined; bump(); setSaved((await saveLeague(lg)) ? 'ok' : 'fail'); }} />}
-        {lg.phase !== 'fantasy' && tab === 'overview' && <Overview lg={lg} openTeam={openTeam} openPlayer={openPlayer} openGame={openGame} watch={watch} clutch={!lg.online && humans(lg).length <= 1 ? clutchStart : null} busy={!!busy || !!clutch} playable={playable} replay={(r: any) => setLive({ res: r, pbp: lg.replays?.games?.[r.id], startAt: 0 })} sampler={sampler} goFA={() => go('free-agents')} onTick={bump} onSaved={async () => { bump(); setSaved((await saveLeague(lg)) ? 'ok' : 'fail'); }} />}
+        {lg.phase !== 'fantasy' && tab === 'overview' && <Overview lg={lg} openTeam={openTeam} openPlayer={openPlayer} openGame={openGame} watch={watch} clutch={!lg.online && humans(lg).length <= 1 ? clutchStart : null} busy={!!busy || !!clutch} playable={playable} replay={(r: any) => { markSeenGame(lg, r); setLive({ res: r, pbp: replayOf(lg, r.id), startAt: 0 }); }} sampler={sampler} goFA={() => go('free-agents')} onTick={bump} onSaved={async () => { bump(); setSaved((await saveLeague(lg)) ? 'ok' : 'fail'); }} />}
         {lg.phase !== 'fantasy' && tab === 'management' && <TeamMgmt key={lg.userTid ?? ''} lg={lg} openPlayer={openPlayer} onChange={async () => { bump(); setSaved((await saveLeague(lg)) ? 'ok' : 'fail'); }} />}
         {lg.phase !== 'fantasy' && tab === 'rankings' && <Rankings lg={lg} openPlayer={openPlayer} openTeam={openTeam} />}
         {lg.phase !== 'fantasy' && tab === 'free-agents' && <FreeAgentsView lg={lg} openPlayer={openPlayer} onChange={async () => { bump(); setSaved((await saveLeague(lg)) ? 'ok' : 'fail'); }} />}
@@ -1419,7 +1427,7 @@ function Today({ lg, watch, clutch, busy, playable = () => true, replay, openGam
   const done0 = playedToday(lg);
   // online: the latest game day's games can be watched again (their play-by-play came with the league)
   const ids = new Set(done0.map((r: any) => r.id));
-  const done = [...done0, ...(lg.replays ? lg.recent.filter((r: any) => lg.replays.games[r.id] && !ids.has(r.id)) : [])];
+  const done = [...done0, ...(lg.replays ? lg.recent.filter((r: any) => replayOf(lg, r.id) && !ids.has(r.id)) : [])];
   if (!games.length && !done.length) return null;
   const mine = (g: any) => g.home === lg.userTid || g.away === lg.userTid;
   // late in the season: games where a loss ends a season, a win clinches, or two teams race for the same line
@@ -1471,7 +1479,7 @@ function Today({ lg, watch, clutch, busy, playable = () => true, replay, openGam
                 <span className={hw ? 'win' : 'dim'}><TLogo lg={lg} tid={r.home.tid} /><TL tid={r.home.tid} /> {r.home.pts}</span>
                 <span className="chip tiny">final{r.ot ? ' · OT' : ''}</span>{r.ser && <span className="chip tiny">{r.ser}</span>}
               </span>
-              <span className="wl-actions">{replay && lg.replays?.games?.[r.id] && <button onClick={() => replay(r)}>Watch replay</button>}<button onClick={() => openGame(r.id)}>Box score</button></span>
+              <span className="wl-actions">{replay && replayOf(lg, r.id) && <button onClick={() => replay(r)}>Watch replay</button>}<button onClick={() => openGame(r.id)}>Box score</button></span>
             </li>
           );
         })}

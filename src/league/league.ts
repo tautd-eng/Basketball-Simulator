@@ -971,7 +971,17 @@ export function keepReplay(lg: League, res: GameResult, pbp: PbpEv[]) {
   const rp = ((lg as any).replays ??= { key, games: {} });
   if (rp.key !== key) { rp.key = key; rp.games = {}; }
   rp.games[res.id] = pbp;
+  // the people's own games stay longer (a week of game days, this season): after a simmed week each of them can
+  // still watch his team's games before he sees how they ended
+  const hs = new Set([...(lg.humans ?? []), lg.userTid].filter(Boolean));
+  if (hs.has(res.home.tid) || hs.has(res.away.tid)) {
+    const mine = (rp.mine ??= {});
+    mine[res.id] = { s: res.season, d: res.day, po: !!res.po, pbp };
+    for (const [id, x] of Object.entries<any>(mine)) if (x.s !== res.season || x.po !== !!res.po || res.day - x.d > 7) delete mine[id];
+  }
 }
+/** The play-by-play of a recent game, if it was kept. */
+export const replayOf = (lg: League, id: number): PbpEv[] | undefined => (lg as any).replays?.games?.[id] ?? (lg as any).replays?.mine?.[id]?.pbp;
 
 /**
  * A game a person played himself (watched or coached on his own screen): record that result for today's game.

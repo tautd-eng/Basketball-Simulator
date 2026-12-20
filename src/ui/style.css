@@ -2134,3 +2134,12 @@ main select option { background: var(--surface); color: var(--ink); }
 .door-off button { font-weight: 700; }
 .load-h { font-size: 17px; margin: 16px 0 6px; }
 .edit-log .el-kind { background: color-mix(in srgb, #e0b84f 22%, transparent); color: #f0d48a; }
+
+/* online spoiler shield: the screen stays covered until he watches his team's game or asks for the result */
+.overlay.spoiler-bg { background: var(--bg, #0f1115); z-index: 60; }
+.dialog.spoiler { max-width: 640px; width: calc(100% - 24px); }
+.dialog.spoiler h2 { margin: 0 0 6px; }
+.sp-list { list-style: none; padding: 0; margin: 14px 0 6px; display: grid; gap: 8px; }
+.sp-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line, #2a2f3a); border-radius: 10px; }
+.sp-game { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sp-btns { display: inline-flex; gap: 6px; align-items: center; }
