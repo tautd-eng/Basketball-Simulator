@@ -130,11 +130,32 @@ export function fantasyContract(p: Player, season: number) {
   return { sal: askingSalary(p, season), exp: season - 1 + Math.max(1, contractYears(p, season, () => hash01(p.id + 'fyrs'))) };
 }
 
+/**
+ * After a fantasy draft, players overseas whom nobody picked belong to nobody: they are free agents now (no team keeps
+ * the rights it had before the draft). Players drafted for real after the fantasy draft keep theirs.
+ */
+export function freeUnpickedAbroad(lg: League) {
+  const f = lg.fantasy;
+  if (!f) return 0;
+  const picked = new Set(f.picks.map(x => x.pid));
+  const first = (lg as any).capGrace ?? lg.season;   // the fantasy draft's season
+  let n = 0;
+  for (const p of Object.values(lg.players) as any[]) {
+    if (!p.stash || p.retired || picked.has(p.id)) continue;
+    if (p.rights && p.draft?.year >= first) continue;   // a real draft pick of a later year: his rights are real
+    delete p.stash; delete p.rights;
+    p.tid = null;
+    p.contract = { sal: MIN_SAL, exp: lg.season };
+    n++;
+  }
+  return n;
+}
 export function fantasyFinish(lg: League) {
   const f = lg.fantasy!;
   if (f.done) return;
   f.done = true;
   const rng = rngOf(lg);
+  freeUnpickedAbroad(lg);
   // new contracts for drafted players; the rest become free agents
   for (const p of Object.values(lg.players)) {
     if (p.tid) p.contract = fantasyContract(p, lg.season);

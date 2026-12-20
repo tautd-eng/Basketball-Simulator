@@ -9,6 +9,7 @@ import { expireAiOffers } from './league/proposals';
 import { H } from './data';
 import { simDay, awaitingPlayoffs, currentRound, checkRosters, seasonGames } from './league/league';
 import { migrateChem } from './league/chemistry';
+import { freeUnpickedAbroad } from './league/fantasy';
 import { initDraft, draftAdvance, enterFreeAgency, faStage, startSeason, offStep, offStaff, offStaffClose, offRetire, offDevelop, rosterProblems, softCapLeague } from './league/offseason';
 import { fantasyAdvance } from './league/fantasy';
 import { registerClones } from './league/classes';
@@ -223,6 +224,7 @@ function migrate(lg: League) {
   migrateChem(lg, seasonGames(lg)); // older saves: chemistry from the career lines
   expireAiOffers(lg); // offers left open past the trade deadline by older versions
   checkRosters(lg); // older saves: duplicate names, players on two rosters
+  if (lg.fantasy?.done) freeUnpickedAbroad(lg); // older saves: overseas players nobody picked in the fantasy draft kept the rights of their old teams
   // older saves: the opening contracts marked every player as on his first (rookie) deal
   if (!(lg as any).rookieFix) {
     for (const p of Object.values(lg.players) as any[]) {
