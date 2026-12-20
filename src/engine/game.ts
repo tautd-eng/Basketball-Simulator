@@ -604,30 +604,8 @@ export function simGame(home: TeamIn, away: TeamIn, o: GameOpts) {
   return r.value;
 }
 
-export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<GameState, ReturnType<typeof finishBox>, Decision> {
-  const fitN = home.fitN ?? away.fitN;
-  const { season, rng } = o;
-  const seasonOf = season;
-  const ctl = o.ctl;
-  const mk = (t: typeof home, isHome: boolean): Side => ({
-    tid: t.tid, gps: t.players.map(p => { const g = prep(p, season); if (t.pos?.[p.id]) g.posNum = t.pos[p.id]; return g; }), on: [], pts: 0, q: [], home: isHome, paceZ: t.paceZ, tac: t.tac ?? NO_TAC, minutes: t.minutes, depth: t.depth,
-    starters: t.starters?.filter(Boolean), mm: t.mm, caps: t.caps, boost: t.boost, chem: t.chem,
-  });
-  // the five on the floor: how long they have played together, against the league's usual
-  const chemOn = (s: Side) => { if (!s.chem) return 0; let x = 0; for (const g of s.on) x += s.chem[g.p.id] ?? 0; return x / 5; };
-  const H = mk(home, true), A = mk(away, false);
-  const E = getEraCal(season);
-  const leagueTov = rate(K.tov, 0, season);
-  const F0 = fit0(season), CT0 = ctr0(season);
-  const leaguePf = rate(K.pf, 0, season);
-  const pace = seasonPace(season) * (1 + 0.03 * (H.paceZ + A.paceZ) / 2) * (1 + 0.04 * ((H.tac.pace + A.tac.pace) / 2 - (fitN?._pace?.[0] ?? 0)));
-  const T0 = (2880 / (2 * pace)) * 0.86 * C.possSec * E.pace;
-
-  planSeason = season;
-  const homeK = homeKOf(season);
-  planMinutes(H, o.po); planMinutes(A, o.po);
-  // starters: best five by quality with positional balance
-  for (const s of [H, A]) {
+/** The starting five (best five by quality with positional balance; the coach's named five; the league rules). */
+function pickStarters(s: Side) {
     const save = s.gps.map(g => g.target);
     s.gps.forEach(g => (g.target = g.q));
     chooseLineup(s, 1, 720, 0, true, 2880);
@@ -653,6 +631,41 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     if (!named.length) fixStartShape(s, top);
     for (const g of s.on) { g.starter = true; g.st.gs = 1; }
   }
+/** Who would start for this team tonight – the same choice the game makes at tip-off (for the screens). */
+export function projectedStarters(t: TeamIn, season: number, po = false): string[] {
+  const s: Side = {
+    tid: t.tid, gps: t.players.map(p => { const g = prep(p, season); if (t.pos?.[p.id]) g.posNum = t.pos[p.id]; return g; }), on: [], pts: 0, q: [], home: true, paceZ: t.paceZ, tac: t.tac ?? NO_TAC, minutes: t.minutes, depth: t.depth,
+    starters: t.starters?.filter(Boolean), mm: t.mm, caps: t.caps, boost: t.boost, chem: t.chem,
+  } as any;
+  const was = planSeason;
+  planSeason = season;
+  try { planMinutes(s, po); pickStarters(s); } finally { planSeason = was; }
+  return s.on.map(g => g.p.id);
+}
+export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<GameState, ReturnType<typeof finishBox>, Decision> {
+  const fitN = home.fitN ?? away.fitN;
+  const { season, rng } = o;
+  const seasonOf = season;
+  const ctl = o.ctl;
+  const mk = (t: typeof home, isHome: boolean): Side => ({
+    tid: t.tid, gps: t.players.map(p => { const g = prep(p, season); if (t.pos?.[p.id]) g.posNum = t.pos[p.id]; return g; }), on: [], pts: 0, q: [], home: isHome, paceZ: t.paceZ, tac: t.tac ?? NO_TAC, minutes: t.minutes, depth: t.depth,
+    starters: t.starters?.filter(Boolean), mm: t.mm, caps: t.caps, boost: t.boost, chem: t.chem,
+  });
+  // the five on the floor: how long they have played together, against the league's usual
+  const chemOn = (s: Side) => { if (!s.chem) return 0; let x = 0; for (const g of s.on) x += s.chem[g.p.id] ?? 0; return x / 5; };
+  const H = mk(home, true), A = mk(away, false);
+  const E = getEraCal(season);
+  const leagueTov = rate(K.tov, 0, season);
+  const F0 = fit0(season), CT0 = ctr0(season);
+  const leaguePf = rate(K.pf, 0, season);
+  const pace = seasonPace(season) * (1 + 0.03 * (H.paceZ + A.paceZ) / 2) * (1 + 0.04 * ((H.tac.pace + A.tac.pace) / 2 - (fitN?._pace?.[0] ?? 0)));
+  const T0 = (2880 / (2 * pace)) * 0.86 * C.possSec * E.pace;
+
+  planSeason = season;
+  const homeK = homeKOf(season);
+  planMinutes(H, o.po); planMinutes(A, o.po);
+  // starters: best five by quality with positional balance
+  for (const s of [H, A]) pickStarters(s);
   let elapsed = 0;
   let clutch = false, defAuto = false;
   let offCall: OffCall = 'auto', defCall: DefCall = 'normal', isoPid: string | null = null;

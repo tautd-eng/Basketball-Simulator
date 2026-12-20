@@ -5,6 +5,9 @@ import { injTime } from '../league/calendar';
 import { useMemo, useState } from 'react';
 import { posLabel, natural, slotsOf, SLOTS } from './positions';
 import { K } from '../data';
+import { projectedStarters } from '../engine/game';
+import { teamIn } from '../league/league';
+import { Rng } from '../rng';
 import { hiddenGame } from './spoiler';
 import { homeOfGame, seriesText, playoffFormat } from '../league/league';
 import { shownOvr as ovrOf } from '../data';
@@ -87,7 +90,16 @@ export function startingFive(lg: any, tid: string): any[] {
   }
   const pick = ps.filter((p: any) => (set.length ? set : last).includes(p.id));
   const rest = ps.filter((p: any) => !pick.includes(p)).sort((a: any, b: any) => ((b.cur.gp ? b.cur.gs / b.cur.gp : 0) - (a.cur.gp ? a.cur.gs / a.cur.gp : 0)) || ovrOf(b.z, b.id) - ovrOf(a.z, a.id));
-  return toSlots(lg, tid, [...pick, ...rest].slice(0, 5));
+  let five = [...pick, ...rest].slice(0, 5);
+  // no game played yet: the five the game would put on the floor tonight (positions, the coach's five, the rules)
+  if (!last.length) {
+    try {
+      const ids = projectedStarters(teamIn(lg, t, new Rng(1), null as any), lg.season, lg.phase === 'playoffs');
+      const pf = ids.map(id => lg.players[id]).filter(Boolean);
+      if (pf.length === 5) five = pf;
+    } catch { /* keep the simple five */ }
+  }
+  return toSlots(lg, tid, five);
 }
 /** The five put on the floor PG, SG, SF, PF, C: each where he fits best (his natural spot, else the other spot his
  *  position covers, else the nearest) – the best arrangement of all five together. Each player gets .slot (1–5). */
