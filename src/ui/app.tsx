@@ -36,7 +36,7 @@ import { Devices } from './devices';
 import { PlayingAs, HumansPanel } from './humans';
 import { SalaryView } from './salaries';
 import { OnlinePanel, OnlineBar, useOnline } from './online';
-import { openOnline, bindApp, slotOf, myLeagues, hostCatchUp, hostFresh, followerFresh, onlineLeague } from '../online/sync';
+import { openOnline, bindApp, slotOf, myLeagues, hostCatchUp, hostFresh, followerFresh, onlineLeague, setDone } from '../online/sync';
 import { currentUser, signIn, signUp, signOut } from '../online/client';
 import { entryMode, setEntry, acctList, acctDownload, acctDelete, acctUploadAll, acctStatus } from '../online/account';
 import { installTableExport } from './export';
@@ -410,13 +410,21 @@ function App() {
   nav.remember = remember;
   nav.lg = lg; nav.player = openPlayer; nav.team = (tid: string) => { setPlayer(null); if (live) closeLive(); setGameView(null); openTeam(tid); };
   /** Online: which of today's games you may play on your screen – your own, when the other side is the computer or has said it is done; the host any other game. */
+  // online: a game with people on both sides starts only once each of the others has said he is ready (the host too)
+  const peopleIn = (home: string, away: string) => octx ? octx.members.filter((m: any) => m.tid && (m.tid === home || m.tid === away)) : [];
+  const waitingFor = (home: string, away: string) => peopleIn(home, away).filter((m: any) => m.user_id !== octx?.me?.user_id && !m.done);
   const playable = (home: string, away: string) => {
     if (!octx) return true;
     const mine = home === lg.userTid || away === lg.userTid;
-    const opp = octx.members.find((m: any) => m.tid === (home === lg.userTid ? away : home));
-    const oppReady = !opp || opp.done || opp.role === 'host';
-    if (octx.role === 'host') return !mine || oppReady;
-    return mine && oppReady;
+    if (octx.role !== 'host' && !mine) return false;
+    return waitingFor(home, away).length === 0;
+  };
+  // "Waiting for X to be ready" for a game that is not playable yet (and his own Ready switch)
+  const readyInfo = (home: string, away: string) => {
+    if (!octx || peopleIn(home, away).length < 2 && !(octx.role === 'host' && peopleIn(home, away).length)) return null;
+    const w = waitingFor(home, away);
+    const mineG = home === lg.userTid || away === lg.userTid;
+    return { waiting: w.map((m: any) => m.name || lg.teams[m.tid]?.abbr || 'player'), mine: mineG, me: !!octx.me?.done, toggle: () => setDone(!octx.me?.done) };
   };
   const offersIn = (lg.proposals ?? []).filter((x: any) => x.to === lg.userTid).length;
   const go = (t: string) => { if (t !== tab) { remember(); window.scrollTo(0, 0); } setTab(t); try { history.replaceState(history.state, '', '#' + t); } catch { /* ignore */ } };
@@ -474,7 +482,7 @@ function App() {
       <main className={tab === 'free-agents' || lg.phase === 'fantasy' || (tab === 'overview' && (lg.phase === 'freeagency' || lg.phase === 'draft')) ? 'wide' : ''}>
         {lg.phase === 'fantasy' && <FantasyRoom lg={lg} openPlayer={openPlayer} onTick={bump} onChange={async () => { bump(); setSaved((await saveLeague(lg)) ? 'ok' : 'fail'); }} />}
         {lg.phase !== 'fantasy' && tab === 'overview' && lg.watching && !live && <ResumeWatch lg={lg} open={() => { const w = lg.watching!; setLive({ res: w.res, pbp: w.pbp, before: w.before, startAt: w.t, home: w.home, away: w.away, commit: w.pending ? () => commitWatched(lg) : undefined }); }} dismiss={async () => { commitWatched(lg); lg.watching = undefined; bump(); setSaved((await saveLeague(lg)) ? 'ok' : 'fail'); }} />}
-        {lg.phase !== 'fantasy' && tab === 'overview' && <Overview lg={lg} openTeam={openTeam} openPlayer={openPlayer} openGame={openGame} watch={watch} clutch={!lg.online && humans(lg).length <= 1 ? clutchStart : null} busy={!!busy || !!clutch} playable={playable} replay={(r: any) => { markSeenGame(lg, r); setLive({ res: r, pbp: replayOf(lg, r.id), startAt: 0 }); }} sampler={sampler} goFA={() => go('free-agents')} onTick={bump} onSaved={async () => { bump(); setSaved((await saveLeague(lg)) ? 'ok' : 'fail'); }} />}
+        {lg.phase !== 'fantasy' && tab === 'overview' && <Overview lg={lg} openTeam={openTeam} openPlayer={openPlayer} openGame={openGame} watch={watch} clutch={!lg.online && humans(lg).length <= 1 ? clutchStart : null} busy={!!busy || !!clutch} playable={playable} readyInfo={readyInfo} replay={(r: any) => { markSeenGame(lg, r); setLive({ res: r, pbp: replayOf(lg, r.id), startAt: 0 }); }} sampler={sampler} goFA={() => go('free-agents')} onTick={bump} onSaved={async () => { bump(); setSaved((await saveLeague(lg)) ? 'ok' : 'fail'); }} />}
         {lg.phase !== 'fantasy' && tab === 'management' && <TeamMgmt key={lg.userTid ?? ''} lg={lg} openPlayer={openPlayer} onChange={async () => { bump(); setSaved((await saveLeague(lg)) ? 'ok' : 'fail'); }} />}
         {lg.phase !== 'fantasy' && tab === 'rankings' && <Rankings lg={lg} openPlayer={openPlayer} openTeam={openTeam} />}
         {lg.phase !== 'fantasy' && tab === 'free-agents' && <FreeAgentsView lg={lg} openPlayer={openPlayer} onChange={async () => { bump(); setSaved((await saveLeague(lg)) ? 'ok' : 'fail'); }} />}
@@ -1161,7 +1169,7 @@ function Setup({ onStart, onBack, host }: any) {
 /** Overview panels fold like every other panel (see usePanelFolding); kept as a plain wrapper. */
 function Fold({ children }: any) { return children ?? null; }
 
-function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, playable, replay, sampler, onSaved, goFA, onTick }: any) {
+function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, playable, readyInfo, replay, sampler, onSaved, goFA, onTick }: any) {
   const [prevOpen, setPrevOpen] = useState(false);
   const last = lg.history[lg.history.length - 1];
   const step = lg.phase === 'draft' ? offStep(lg) : null;
@@ -1218,7 +1226,7 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
         <MyTeamBanner lg={lg} openTeam={openTeam} />
         <SeasonPreview lg={lg} openTeam={openTeam} />
         <div className="grid-2">
-          <section className="col"><Fold id="today" title="Opening night"><Today lg={lg} watch={watch} clutch={clutch} busy={busy} playable={playable} replay={replay} openGame={openGame} /></Fold></section>
+          <section className="col"><Fold id="today" title="Opening night"><Today lg={lg} watch={watch} clutch={clutch} busy={busy} playable={playable} readyInfo={readyInfo} replay={replay} openGame={openGame} /></Fold></section>
           <section className="col"></section>
         </div>
       </PreviewStep>
@@ -1244,10 +1252,10 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
     {lg.phase === 'regular' && <div className="ov-bar"><button className="ov-side-btn" onClick={() => setPrevOpen(true)}>📋 Season preview <span className="dim small-t">– title favourites, team by team</span> ›</button></div>}
     {prevOpen && <div className="overlay" onClick={() => setPrevOpen(false)}><aside className="drawer wide" role="dialog" aria-label="Season preview" onClick={e => e.stopPropagation()}><button className="close ghost" onClick={() => setPrevOpen(false)} aria-label="Close">✕</button><SeasonPreview lg={lg} forceOpen openTeam={(t: string) => { setPrevOpen(false); openTeam(t); }} /></aside></div>}
     {lg.phase === 'regular' && <Fold id="standings" title="Standings"><Standings lg={lg} openTeam={openTeam} /></Fold>}
-    {lg.phase === 'playoffs' && <div className="po-hub"><p className="po-tip">Tap a series to watch, sim or coach today's game – or see its preview.</p><Bracket lg={lg} openTeam={openTeam} openGame={openGame} watch={watch} clutch={clutch} busy={busy} playable={playable} /></div>}
+    {lg.phase === 'playoffs' && <div className="po-hub"><p className="po-tip">Tap a series to watch, sim or coach today's game – or see its preview.</p><Bracket lg={lg} openTeam={openTeam} openGame={openGame} watch={watch} clutch={clutch} busy={busy} playable={playable} readyInfo={readyInfo} /></div>}
     <div className="grid-2">
       <section className="col">
-        <Fold id="today" title={lg.phase === 'playoffs' ? 'Next playoff games' : 'Today\'s games'}><Today lg={lg} watch={watch} clutch={clutch} busy={busy} playable={playable} replay={replay} openGame={openGame} /></Fold>
+        <Fold id="today" title={lg.phase === 'playoffs' ? 'Next playoff games' : 'Today\'s games'}><Today lg={lg} watch={watch} clutch={clutch} busy={busy} playable={playable} readyInfo={readyInfo} replay={replay} openGame={openGame} /></Fold>
         {lg.phase !== 'playoffs' && lg.series.length && lg.phase !== 'regular' ? <Fold id="bracket" title={`${lg.season} Playoffs`}><Bracket lg={lg} openTeam={openTeam} openGame={openGame} /></Fold> : null}
         {lg.phase !== 'regular' && <Fold id="standings" title="Standings"><Standings lg={lg} openTeam={openTeam} /></Fold>}
       </section>
@@ -1319,7 +1327,7 @@ function Standings({ lg, openTeam }: any) {
   );
 }
 
-function Bracket({ lg, openTeam, openGame, watch, clutch, busy, playable = () => true }: any) {
+function Bracket({ lg, openTeam, openGame, watch, clutch, busy, playable = () => true, readyInfo }: any) {
   const [prev, setPrev] = useState<any>(null);
   const [pi, setPi] = useState<any>(null);
   const ab = (tid: string) => (tid ? lg.teams[tid].abbr : '…');
@@ -1334,13 +1342,19 @@ function Bracket({ lg, openTeam, openGame, watch, clutch, busy, playable = () =>
         return <div className="sa-bar">
           <span className="sa-k">{single ? 'Play-in today' : `Game ${gn} today`} · <TLogo lg={lg} tid={g.away} size={18} /> {lg.teams[g.away].abbr} @ <TLogo lg={lg} tid={g.home} size={18} /> {lg.teams[g.home].abbr}</span>
           {playable(g.home, g.away) ? <span className="sa-btns">
+            {(() => { const ri = readyInfo?.(g.home, g.away); return ri && ri.mine && !ri.me ? <button className="small" onClick={ri.toggle}>I'm ready</button> : null; })()}
             <button className="primary" disabled={busy} onClick={() => go(() => watch(g.home, g.away))}>▶ Watch live</button>
             <button disabled={busy} onClick={() => go(() => watch(g.home, g.away, 0, false))}>Sim game</button>
             <button disabled={busy} onClick={() => go(() => watch(g.home, g.away, 2580))}>Last 5 min</button>
             <button disabled={busy} title="Watch from 2:00 left in the 4th quarter" onClick={() => go(() => watch(g.home, g.away, 2760))}>Go to last 2 min</button>
             {clutch && (g.home === lg.userTid || g.away === lg.userTid) && <button className="primary" disabled={busy} title="The whole game, possession by possession: you call every play, at the speed you pick" onClick={() => go(() => watch(g.home, g.away, 0, true, true))}>Coach whole game</button>}
             {clutch && (g.home === lg.userTid || g.away === lg.userTid) && <button className="primary" disabled={busy} onClick={() => go(() => clutch(g.home, g.away, g.home === lg.userTid ? 'h' : 'a'))}>Coach last 5 min</button>}
-          </span> : <span className="dim small-t">Played by the other side / host.</span>}
+          </span> : (() => {
+            const ri = readyInfo?.(g.home, g.away);
+            if (ri && ri.waiting.length) return <span className="ready-wait"><span className="dim small-t">⏳ Waiting for {ri.waiting.join(' and ')} to be ready</span>
+              {ri.mine && <button className={`small ${ri.me ? '' : 'primary'}`} onClick={ri.toggle}>{ri.me ? '✓ You are ready – undo' : 'I\'m ready'}</button>}</span>;
+            return <span className="dim small-t">Played by the other side / host.</span>;
+          })()}
           {playable(g.home, g.away) && <span className="sa-speed"><span className="dim small-t">Speed</span><span className="seg">{[1, 2, 4, 8, 16].map(v => <button key={v} className={(spd ?? 0) === v ? 'on' : ''} onClick={() => { setLiveSpeedPref(v); setSpd(v); }}>×{v}</button>)}</span>{spd == null && <span className="dim small-t">(default: ×4, last minutes ×2)</span>}</span>}
         </div>;   };
   const rounds = [...new Set(lg.series.map((s: any) => s.round))].sort();
@@ -1422,7 +1436,7 @@ function AwardTeams({ lg, a, openPlayer, compact }: any) {
   );
 }
 
-function Today({ lg, watch, clutch, busy, playable = () => true, replay, openGame }: any) {
+function Today({ lg, watch, clutch, busy, playable = () => true, readyInfo = () => null, replay, openGame }: any) {
   const games = watchableToday(lg);
   const done0 = playedToday(lg);
   // online: the latest game day's games can be watched again (their play-by-play came with the league)
@@ -1457,6 +1471,7 @@ function Today({ lg, watch, clutch, busy, playable = () => true, replay, openGam
             </span>
             <span className="wl-actions">
               {playable(g.home, g.away) ? <>
+              {(() => { const ri = readyInfo(g.home, g.away); return ri && ri.mine && !ri.me ? <button className="small" title="The other side can start this game once you are ready" onClick={ri.toggle}>I'm ready</button> : null; })()}
               <button disabled={busy} onClick={() => watch(g.home, g.away)}>Watch live</button>
               <button disabled={busy} title="Play this game now and see the result" onClick={() => watch(g.home, g.away, 0, false)}>Sim game</button>
               <button disabled={busy} title="Watch from 5:00 left in the 4th quarter" onClick={() => watch(g.home, g.away, 2580)}>Go to last 5 min</button>
@@ -1465,7 +1480,12 @@ function Today({ lg, watch, clutch, busy, playable = () => true, replay, openGam
                 <button className="primary" disabled={busy} title="Coach the last five minutes yourself" onClick={() => clutch(g.home, g.away, g.home === lg.userTid ? 'h' : 'a')}>Coach last 5 min</button>}
               {clutch && (g.home === lg.userTid || g.away === lg.userTid) &&
                 <button className="primary" disabled={busy} title="The whole game, possession by possession: you call every play, at the speed you pick" onClick={() => watch(g.home, g.away, 0, true, true)}>Coach whole game</button>}
-              </> : <span className="dim small-t">{lg.online && (g.home === lg.userTid || g.away === lg.userTid) ? 'You can play it once the other side is done' : lg.online ? 'The host plays it – watch the replay after' : ''}</span>}
+              </> : (() => {
+                const ri = readyInfo(g.home, g.away);
+                if (ri && ri.waiting.length) return <span className="ready-wait"><span className="dim small-t">⏳ Waiting for {ri.waiting.join(' and ')} to be ready</span>
+                  {ri.mine && <button className={`small ${ri.me ? '' : 'primary'}`} onClick={ri.toggle} title="Tell the other side you are ready to play this game">{ri.me ? '✓ You are ready – undo' : 'I\'m ready'}</button>}</span>;
+                return <span className="dim small-t">{lg.online ? 'The host plays it – watch the replay after' : ''}</span>;
+              })()}
             </span>
           </li>
         ))}

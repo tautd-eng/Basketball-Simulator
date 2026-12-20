@@ -2139,3 +2139,4 @@ main select option { background: var(--surface); color: var(--ink); }
 .spoiler-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 10px 0; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line, #2a2f3a); background: var(--surface, #151d2c); }
 .spoiler-bar .sp-h { font-weight: 600; }
 .spoiler-bar .sp-item { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ready-wait { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }

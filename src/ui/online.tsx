@@ -120,7 +120,7 @@ export function OnlineBar({ lg, openPanel, onLeave }: any) {
         {draft && <span className="ob-done">Draft – the league waits for whoever is on the clock</span>}
         <PickClockNote lg={lg} />
         <span className="ob-sp" />
-        {!host && !draft && <button className={`small ${ctx.me.done ? '' : 'primary'}`} onClick={() => act(() => setDone(!ctx.me.done))}>{ctx.me.done ? '✓ Done – undo' : 'I\'m done'}</button>}
+        {!draft && <button className={`small ${ctx.me.done ? '' : 'primary'}`} title={host ? 'Your friends can start their games against you once you are ready' : 'Done with your moves – and ready to play your games against other people'} onClick={() => act(() => setDone(!ctx.me.done))}>{ctx.me.done ? (host ? '✓ Ready – undo' : '✓ Done – undo') : host ? 'I\'m ready' : 'I\'m done'}</button>}
         {host && <span className="dim small-t">{ctx.publishing ? 'sending…' : ctx.lastPublish ? 'sent' : ''}</span>}
         {host && <button className="small ghost" onClick={() => act(publish)}>Send now</button>}
         {host && <button className="small ghost" onClick={() => setManage(!manage)}>People{requests.length ? <span className="tab-badge" title="Team switch requests">{requests.length}</span> : null}</button>}
