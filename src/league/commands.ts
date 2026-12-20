@@ -8,7 +8,7 @@ import { fantasyOnClock, fantasyUserPick } from './fantasy';
 import { aiResponse, executeTrade, fillRoster, tradeRules, pickUsed, askDraftPrice } from '../ai/trades';
 import { propose, answer, withdraw, vote } from './proposals';
 import { isHuman } from './humans';
-import { submitResult } from './league';
+import { submitResult, claimGame } from './league';
 
 export type Cmd =
   | { t: 'mgmt'; mgmt: any }                                         // rotation, positions, matchups, tactics
@@ -31,7 +31,8 @@ export type Cmd =
   | { t: 'askDraftPrice'; i: number }                                 // draft day: what a computer team wants for that pick
   | { t: 'extend'; pid: string; sal: number; yrs: number }
   | { t: 'recall'; pid: string }
-  | { t: 'gameResult'; home: string; away: string; res: { home: any; away: any; ot?: number } };  // his own game, played on his screen
+  | { t: 'gameResult'; home: string; away: string; res: { home: any; away: any; ot?: number } }  // his own game, played on his screen
+  | { t: 'gameLive'; home: string; away: string; res: { home: any; away: any; ot?: number }; pbp: any[] };  // he started watching his own game: everyone who opens it sees that one
 
 export interface Envelope { cmd: Cmd; tid: string; at: number }
 export interface Result { ok: boolean; msg: string }
@@ -87,6 +88,10 @@ export function apply(lg: League, env: Envelope): Result {
         return { ok: true, msg: pids.length ? `Your trade block: ${pids.length} player${pids.length > 1 ? 's' : ''}.` : 'Your trade block is empty.' };
       }
       case 'extend': if (p?.tid !== tid) return no('Not your player.'); return userExtend(lg, cmd.pid, cmd.sal, cmd.yrs);
+      case 'gameLive': {
+        if (cmd.home !== tid && cmd.away !== tid) return no('Not your game.');
+        return claimGame(lg, cmd.home, cmd.away, cmd.res, cmd.pbp) ? { ok: true, msg: '' } : no('That game is no longer today\'s.');
+      }
       case 'gameResult': {
         if (cmd.home !== tid && cmd.away !== tid) return no('Not your game.');
         return submitResult(lg, cmd.home, cmd.away, cmd.res) ? { ok: true, msg: 'Result recorded.' } : no('That game is no longer today\'s.');

@@ -796,6 +796,38 @@ export function commitWatched(lg: League): boolean {
   return true;
 }
 
+/**
+ * Online: a game somebody started watching (its whole play-by-play is known from the first second). Whoever opens it
+ * after him sees that same game, and it goes into the books as he saw it. Key "home|away"; only today's game.
+ */
+export function claimGame(lg: League, home: string, away: string, res: { home: any; away: any; ot?: number }, pbp: PbpEv[]): boolean {
+  const d = findTodayGame(lg, home, away);
+  if (!d || d.kind === 'playin' || !res?.home || !res?.away || !Array.isArray(pbp)) return false;
+  const c = ((lg as any).liveGames ??= {});
+  const k = `${home}|${away}`;
+  if (!c[k]) c[k] = { season: lg.season, day: lg.day, res: { home: res.home, away: res.away, ot: res.ot ?? 0 }, pbp };
+  return true;
+}
+export function liveClaim(lg: League, home: string, away: string): { res: { home: any; away: any; ot?: number }; pbp: PbpEv[] } | null {
+  const c = (lg as any).liveGames?.[`${home}|${away}`];
+  if (!c) return null;
+  if (c.season !== lg.season || !findTodayGame(lg, home, away)) { dropClaim(lg, home, away); return null; }
+  return c;
+}
+function dropClaim(lg: League, home: string, away: string) {
+  const c = (lg as any).liveGames;
+  if (!c) return;
+  delete c[`${home}|${away}`];
+  if (!Object.keys(c).length) delete (lg as any).liveGames;
+}
+/** The games somebody is watching go into the books as they were seen, before the rest of the day is played. */
+function commitClaims(lg: League) {
+  const c = (lg as any).liveGames;
+  if (!c) return;
+  for (const k of Object.keys(c)) { const [home, away] = k.split('|'); if (liveClaim(lg, home, away)) playSingle(lg, home, away); }
+  delete (lg as any).liveGames;
+}
+
 export function playSingle(lg: League, home: string, away: string, opts: { defer?: boolean } = {}): { res: GameResult; pbp: PbpEv[]; before?: string; commit: () => void } | null {
   const w = lg.watching;
   if (w?.pending && w.home === home && w.away === away && findTodayGame(lg, home, away)) {
@@ -808,7 +840,9 @@ export function playSingle(lg: League, home: string, away: string, opts: { defer
   const rng = rngOf(lg);
   const po = lg.phase === 'playoffs';
   const h = lg.teams[home], a = lg.teams[away];
-  const r = simGame(
+  // online: somebody is already watching this game – everyone sees that same game
+  const cl = liveClaim(lg, home, away);
+  const r = cl ? { home: cl.res.home, away: cl.res.away, ot: cl.res.ot ?? 0, pbp: cl.pbp } : simGame(
     teamIn(lg, h, rng, a.tid),
     teamIn(lg, a, rng, h.tid),
     { season: lg.season, po, rng, pbp: true },
@@ -828,6 +862,7 @@ export function playSingle(lg: League, home: string, away: string, opts: { defer
   const commit = () => {
     if (done) return;
     done = true;
+    dropClaim(lg, home, away);
     recordResult(lg, res, rng);
     if ((lg as any).online && r.pbp) keepReplay(lg, res, r.pbp);
     applyDeferred(lg, d, res, rng);
@@ -946,8 +981,12 @@ export function submitResult(lg: League, home: string, away: string, r: { home: 
   const d = findTodayGame(lg, home, away);
   if (!d || d.kind === 'playin') return false;
   const rng = rngOf(lg);
+  const cl = liveClaim(lg, home, away);
+  if (cl) r = cl.res;   // the game as it was being watched
   const res: GameResult = { id: lg.nextGameId++, season: lg.season, day: d.kind === 'reg' ? d.g.day : lg.day, po: lg.phase === 'playoffs', home: r.home, away: r.away, ot: r.ot ?? 0 };
+  dropClaim(lg, home, away);
   recordResult(lg, res, rng);
+  if (cl) keepReplay(lg, res, cl.pbp);
   applyDeferred(lg, d, res, rng);
   saveRng(lg, rng);
   return true;
@@ -986,6 +1025,7 @@ export function playedToday(lg: League): GameResult[] {
 /** Simulate one day. Returns false when nothing was left to play in the current phase. */
 export function simDay(lg: League): boolean {
   commitWatched(lg);   // a half-watched game counts as it was going to end, before the rest of the day is played
+  commitClaims(lg);
   const rng = rngOf(lg);
   let played = false;
   if (lg.phase === 'regular' || lg.phase === 'playoffs') offDayInjuries(lg, nextCal(lg, todayIndex(lg)), rng);

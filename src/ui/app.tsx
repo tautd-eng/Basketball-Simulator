@@ -58,7 +58,7 @@ import { redraft } from './draftgrade';
 import { AllStarHistory } from './allstar';
 import { gameStakes } from '../league/stakes';
 import { NewsToasts, NewsBell, NewsPanel, POP_LEVELS, newsPopLevel, setNewsPopLevel, useNewsEvent } from './newsfeed';
-import { newLeague, standings, playoffFormat, realChampion, simDayWatching, commitWatched, watchableToday, playedToday, seasonGames, applySettings, startClutch, finishClutch, todayIndex, awaitingPlayoffs } from '../league/league';
+import { newLeague, standings, playoffFormat, realChampion, simDayWatching, claimGame, commitWatched, watchableToday, playedToday, seasonGames, applySettings, startClutch, finishClutch, todayIndex, awaitingPlayoffs } from '../league/league';
 import { AwardsStep } from './awardsstep';
 import { TeamMgmt } from './mgmt';
 import { ensurePicks, deadlineDay, boardScore, pickUsed, pickTied, expectedSlot, describeRight } from '../ai/trades';
@@ -324,8 +324,16 @@ function App() {
       const cs = startClutch(lg, home, away, side, { full: true, ...(startAt >= 2760 ? { skipTo: 120 } : startAt >= 2580 ? { skipTo: 300 } : {}) });
       if (cs) { if (coachAll && side) (cs as any).coachAll = true; bump(); setClutch(cs); return; }
     }
+    // online: a member may already be watching this game – the host takes in his moves first, so he sees that game
+    if (lg.online?.role === 'host') await hostCatchUp();
     // a watched game is recorded only when the viewer closes: no spoilers in profiles, standings or the bracket
     const w = simDayWatching(lg, home, away, { defer: show });
+    if (w && show && lg.online && w.pbp) {
+      // the game is known from the first second: whoever opens it next sees this same game
+      const r0 = { home: w.res.home, away: w.res.away, ot: w.res.ot };
+      if (lg.online.role === 'host') { claimGame(lg, home, away, r0, w.pbp); saveLeague(lg); }
+      else if (lg.userTid === home || lg.userTid === away) forward(lg, { t: 'gameLive', home, away, res: r0, pbp: w.pbp });
+    }
     if (w && show) { setLive({ ...w, startAt, home, away }); return; }
     if (w) sendResult(home, away, w.res);
     bump();
