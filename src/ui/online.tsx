@@ -2,7 +2,7 @@
 import { useHostPickClock, PickClockNote, CLOCK_OPTS } from './pickclock';
 import { logCommish } from '../league/edits';
 import { run as runCmd } from '../league/commands';
-import { UNTIL_KINDS, makeUntil, readyUntilNow, untilText, outOfPlayoffs } from '../league/ready';
+import { untilChoices, makeUntil, readyUntilNow, untilText, outOfPlayoffs } from '../league/ready';
 import { editorName } from './editplayer';
 import { useEffect, useState } from 'react';
 import { currentUser, signIn, signUp, signOut, select, unpack } from '../online/client';
@@ -112,8 +112,8 @@ export function OnlineBar({ lg, openPanel, onLeave }: any) {
   const isReady = (m: any) => m.done || readyUntilNow(lg, m.tid);
   const doneN = players.filter(m => isReady(m) || m.role === 'host').length;
   // "ready until …": one choice instead of pressing Ready every day
-  const myUntil = (lg as any).readyUntil?.[lg.userTid]?.s === lg.season ? (lg as any).readyUntil[lg.userTid].k : '';
-  const inSeason = lg.phase === 'regular' || lg.phase === 'playoffs';
+  const myUntil = readyUntilNow(lg, lg.userTid) && (lg as any).readyUntil?.[lg.userTid] ? (lg as any).readyUntil[lg.userTid].k : '';
+  const inSeason = !draft && !!untilChoices(lg).length;
   const setUntilK = (k: string) => act(async () => {
     const r = runCmd(lg, { t: 'readyUntil', until: makeUntil(lg, k as any) });
     if (r.ok === false) throw new Error(r.msg);
@@ -137,7 +137,8 @@ export function OnlineBar({ lg, openPanel, onLeave }: any) {
           ? <span className="dim small-t" title="Your team is out – the others never wait for you in these playoffs">✓ out of the playoffs – always ready</span>
           : <select className="small" value={myUntil} onChange={e => setUntilK(e.target.value)} title="Say once that you are ready for every day up to a point of the season: the others can start their games against you and the host does not wait for you">
             <option value="">Ready until… (off)</option>
-            {UNTIL_KINDS.filter(o => lg.phase === 'regular' || o.k === 'week' || o.k === 'season').map(o => <option key={o.k} value={o.k}>{o.label}</option>)}
+            {untilChoices(lg).map(o => <option key={o.k} value={o.k}>{o.label}</option>)}
+            {myUntil && !untilChoices(lg).some(o => o.k === myUntil) && <option value={myUntil}>{untilText(lg, lg.userTid)}</option>}
           </select>)}
         {host && <span className="dim small-t">{ctx.publishing ? 'sending…' : ctx.lastPublish ? 'sent' : ''}</span>}
         {host && <button className="small ghost" onClick={() => act(publish)}>Send now</button>}

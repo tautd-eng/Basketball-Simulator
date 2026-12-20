@@ -5,19 +5,33 @@ import type { League } from '../types';
 import { deadlineDay } from '../ai/trades';
 import { playoffFormat, standings } from './league';
 
-export type Until = { s: number; k: 'week' | 'deadline' | 'regular' | 'season'; day?: number; ph?: string };
+export type Until = { s: number; k: 'week' | 'deadline' | 'regular' | 'season' | 'next'; day?: number; ph?: string; x?: number };
 
 export const UNTIL_KINDS: { k: Until['k']; label: string }[] = [
   { k: 'week', label: 'For the next 7 days' },
   { k: 'deadline', label: 'Until the trade deadline' },
-  { k: 'regular', label: 'Until the end of the regular season' },
-  { k: 'season', label: 'Until the end of the playoffs' },
+  { k: 'regular', label: 'Until the playoffs' },
+  { k: 'season', label: 'Until the offseason' },
+  { k: 'next', label: 'Until the next season starts (draft & free agency too)' },
 ];
+const inSeason = (lg: League) => lg.phase === 'regular' || lg.phase === 'playoffs';
+/** The choices that make sense now. */
+export function untilChoices(lg: League) {
+  return UNTIL_KINDS.filter(o =>
+    o.k === 'next' ? true
+      : o.k === 'week' || o.k === 'season' ? inSeason(lg)
+      : o.k === 'deadline' ? lg.phase === 'regular' && lg.day <= deadlineDay(lg)
+      : lg.phase === 'regular');
+}
+/** The season whose regular season comes next (the year turns when free agency opens). */
+const nextSeason = (lg: League) => (['regular', 'playoffs', 'draft'].includes(lg.phase) ? lg.season + 1 : lg.season);
 
 /** The marker to store for a choice made today (null: off). */
 export function makeUntil(lg: League, k: Until['k'] | '' | null): Until | null {
   if (!k) return null;
-  return k === 'week' ? { s: lg.season, k, ph: lg.phase, day: lg.day + 7 } : { s: lg.season, k };
+  if (k === 'week') return { s: lg.season, k, ph: lg.phase, day: lg.day + 7 };
+  if (k === 'next') return { s: lg.season, k, x: nextSeason(lg) };
+  return { s: lg.season, k };
 }
 
 /** Playoffs, and his team is out (missed them, lost in the play-in or lost a series): nothing to wait for him for. */
@@ -42,7 +56,9 @@ export function outOfPlayoffs(lg: League, tid: string | null | undefined): boole
 export function readyUntilNow(lg: League, tid: string | null | undefined): boolean {
   if (outOfPlayoffs(lg, tid)) return true;
   const u: Until | undefined = tid ? (lg as any).readyUntil?.[tid] : undefined;
-  if (!u || u.s !== lg.season) return false;
+  if (!u) return false;
+  if (u.k === 'next') return !(lg.phase === 'regular' && lg.season >= (u.x ?? 0));
+  if (u.s !== lg.season) return false;
   const ph = lg.phase;
   switch (u.k) {
     case 'week': return ph === u.ph && lg.day < (u.day ?? 0);
@@ -59,7 +75,7 @@ export function untilText(lg: League, tid: string): string | null {
   if (!readyUntilNow(lg, tid)) return null;
   const u: Until = (lg as any).readyUntil[tid];
   if (u.k === 'week') { const left = (u.day ?? 0) - lg.day; return `ready for ${left} more day${left === 1 ? '' : 's'}`; }
-  return u.k === 'deadline' ? 'ready until the deadline' : u.k === 'regular' ? 'ready until the playoffs' : 'ready until the season ends';
+  return u.k === 'deadline' ? 'ready until the trade deadline' : u.k === 'regular' ? 'ready until the playoffs' : u.k === 'season' ? 'ready until the offseason' : 'ready until the next season starts';
 }
 
 export function setUntil(lg: League, tid: string, u: Until | null) {

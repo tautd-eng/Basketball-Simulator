@@ -9,7 +9,7 @@ import { aiResponse, executeTrade, fillRoster, tradeRules, pickUsed, askDraftPri
 import { propose, answer, withdraw, vote } from './proposals';
 import { isHuman } from './humans';
 import { submitResult, claimGame } from './league';
-import { setUntil, type Until } from './ready';
+import { setUntil, makeUntil, type Until } from './ready';
 
 export type Cmd =
   | { t: 'mgmt'; mgmt: any }                                         // rotation, positions, matchups, tactics
@@ -92,8 +92,8 @@ export function apply(lg: League, env: Envelope): Result {
       case 'extend': if (p?.tid !== tid) return no('Not your player.'); return userExtend(lg, cmd.pid, cmd.sal, cmd.yrs);
       case 'readyUntil': {
         const u = cmd.until;
-        if (u && (u.s !== lg.season || !['week', 'deadline', 'regular', 'season'].includes(u.k))) return no('That is not this season.');
-        setUntil(lg, tid, u ? { s: u.s, k: u.k, ...(u.k === 'week' ? { day: Math.min(lg.day + 7, Number(u.day) || 0), ph: lg.phase } : {}) } : null);
+        if (u && !['week', 'deadline', 'regular', 'season', 'next'].includes(u.k)) return no('Unknown choice.');
+        setUntil(lg, tid, u ? makeUntil(lg, u.k) : null);   // made again here: the host's day and season count
         return { ok: true, msg: '' };
       }
       case 'gameLive': {
