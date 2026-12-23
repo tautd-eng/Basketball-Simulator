@@ -1026,15 +1026,26 @@ button.on-board { background: var(--accent); color: #fff; border-color: var(--ac
 .g-C { background: #f2c94c; color: #3b2d00; }
 .g-D { background: #f2994a; color: #3a1a00; }
 .g-F { background: #d64545; color: #fff; }
-/* draft rooms: full width, boards slide in from the right */
-.draft-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-.draft-layout .draft-side { display: none; }
+/* draft rooms: the room, and beside it the roster of the team on the clock (the boards slide in under it on demand) */
+.draft-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 330px); gap: 16px; align-items: start; }
+.draft-layout .draft-side { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow: auto; }
 .draft-layout.open { grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); }
-.draft-layout.open .draft-side { display: flex; position: sticky; top: 8px; animation: slide-in 0.22s ease-out; }
+.draft-layout.open .draft-side { animation: slide-in 0.22s ease-out; }
+.clock-roster { padding: 12px 14px; }
+.clock-roster .cr-head { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 1.05rem; }
+.clock-roster .cr-pos { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 8px; }
+.clock-roster .cr-thin { background: color-mix(in srgb, #d64545 22%, transparent); border-color: #d64545; }
+.clock-roster .cr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.clock-roster .cr-list li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 26px 30px 30px; gap: 6px; align-items: center; padding: 3px 4px; border-left: 3px solid var(--c1); border-radius: 4px; }
+.clock-roster .cr-list li .link { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clock-roster .cr-pos1 { font-size: 0.78rem; color: var(--dim, #8a93a6); }
+.clock-roster .cr-ovr { font-weight: 700; text-align: right; }
+.clock-roster .cr-list li.cr-th { border-left-color: transparent; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.clock-roster .cr-list li.cr-th .cr-ovr { font-weight: 600; }
 @keyframes slide-in { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 .boards-toggle { margin-left: auto; font-weight: 600; }
 .boards-toggle.on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
-@media (max-width: 900px) { .draft-layout.open { grid-template-columns: minmax(0, 1fr); } .draft-layout.open .draft-side { position: static; } }
+@media (max-width: 900px) { .draft-layout, .draft-layout.open { grid-template-columns: minmax(0, 1fr); } .draft-layout .draft-side { position: static; max-height: none; order: -1; } .clock-roster .cr-list { max-height: 230px; overflow: auto; } }
 @media (prefers-reduced-motion: reduce) { .draft-layout.open .draft-side { animation: none; } }
 .rules .rule { border-top: 1px solid var(--line); padding-top: 10px; }
 .rules .rule h3 { margin: 0 0 4px; font-size: 1rem; }

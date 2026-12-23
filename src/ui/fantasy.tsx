@@ -15,7 +15,7 @@ import { hardCap } from '../ai/value';
 import { fantasyContract, fantasyTidAt, fantasyOnClock, fantasyPool, fantasyUserPick, fantasyAdvance, fantasyStep } from '../league/fantasy';
 import { AutoControls, useAutoPlay } from './draftday';
 import { posNum } from '../engine/game';
-import { PickBoard, OnClock, useBoards, BoardsToggle } from './pickboard';
+import { PickBoard, OnClock, useBoards, BoardsToggle, ClockRoster } from './pickboard';
 import { SortTable } from './sorttable';
 import { attrCols, SortBy, potCol } from './offseason';
 
@@ -81,7 +81,8 @@ export function FantasyRoom({ lg, onChange, onTick = () => {}, openPlayer }: any
         <SortTable key={sortKey} cols={cols} rows={pool.map((p: any) => ({ ...p, key: p.id }))} initial={sortKey} initialAsc={!!cols.find((c: any) => c.key === sortKey)?.asc} limit={150} />
       </section>
       <section className="col draft-side">
-        {lg.userTid && (
+        {on && <ClockRoster lg={lg} tid={on.tid} openPlayer={openPlayer} mine={myTurn} />}
+        {boards && lg.userTid && (
           <div className="panel">
             <h2>{lg.teams[lg.userTid].name}</h2>
             {mine.length ? (
@@ -89,12 +90,12 @@ export function FantasyRoom({ lg, onChange, onTick = () => {}, openPlayer }: any
             ) : <p className="note">You haven't picked anyone yet.</p>}
           </div>
         )}
-        <PickBoard lg={lg} at={on ? on.pick - 1 : -1} openPlayer={openPlayer}
+        {boards && <PickBoard lg={lg} at={on ? on.pick - 1 : -1} openPlayer={openPlayer}
           slots={Array.from({ length: f.order.length * f.rounds }, (_, i) => {
             const round = Math.floor(i / f.order.length) + 1, tid = fantasyTidAt(f, i);
             const made = f.picks[i];
             return { n: i + 1, round, tid: made?.tid ?? tid, pid: made?.pid };
-          })} />
+          })} />}
       </section>
     </div>
   );

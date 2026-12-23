@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { posLabel, natural } from './positions';
 import { colorsOf, Logo, PFace } from './art';
 import { shownOvr } from '../data';
+import { ageIn } from '../players';
 import { onlineCtx } from '../online/sync';
 import { isHuman, humans } from '../league/humans';
 
@@ -84,6 +85,38 @@ export function OnClock({ lg, tid, pick, round, mine, via }: any) {
       <span className="otc-logo"><Logo t={lg.teams[tid]} size={46} /></span>
       <span className="otc-main"><b>No. {pick}</b>{round ? ` · round ${round}` : ''} – <TL tid={tid} />{via ? <> (via <TL tid={via} abbr />)</> : ''}</span>
       <span className="otc-tag">{mine ? 'You are on the clock' : ownerName(lg, tid) ? `${ownerName(lg, tid)} is on the clock` : 'On the clock'}</span>
+    </div>
+  );
+}
+
+/**
+ * Beside the draft room: the roster of the team on the clock – who it has at each spot (best first), so you can see
+ * what it needs; players it holds the rights to (still abroad) under it.
+ */
+export function ClockRoster({ lg, tid, openPlayer, ageSeason, mine }: any) {
+  if (!tid || !lg.teams[tid]) return null;
+  const t = lg.teams[tid];
+  const ps = t.roster.map((id: string) => lg.players[id]).filter(Boolean).sort((a: any, b: any) => shownOvr(b.z, b.id) - shownOvr(a.z, a.id));
+  const rights = (Object.values(lg.players) as any[]).filter(p => p.stash && p.rights === tid && !p.retired);
+  const SL = ['PG', 'SG', 'SF', 'PF', 'C'];
+  const at = SL.map((_, i) => ps.filter((p: any) => natural(p) === i + 1));
+  const thin = at.map((xs, i) => xs.filter((p: any) => shownOvr(p.z, p.id) >= 70).length === 0 ? SL[i] : null).filter(Boolean);
+  const st = teamPill(lg, tid);
+  return (
+    <div className="panel clock-roster">
+      <h2 className="cr-head"><Logo t={t} size={28} /> {mine ? 'Your roster' : <><TL tid={tid} /> roster</>} <span className="dim small-t">{ps.length} players</span></h2>
+      <div className="cr-pos">{SL.map((l, i) => <span key={l} className={`chip tiny ${thin.includes(l) ? 'cr-thin' : ''}`} title={at[i].map((p: any) => p.name).join(', ') || 'nobody'}>{l} {at[i].length}</span>)}
+        {thin.length > 0 && <span className="dim small-t">thin at {thin.join(', ')}</span>}</div>
+      <ul className="cr-list"><li className="cr-th dim small-t"><span>Pos</span><span>Player</span><span>Age</span><span className="cr-ovr">OVR</span><span title="Contract through">Thru</span></li>{ps.map((p: any) => (
+        <li key={p.id} style={{ '--c1': st.background } as any}>
+          <span className="cr-pos1">{posLabel(p)}</span>
+          <button className="link" onClick={() => openPlayer?.(p.id)}>{p.name}</button>
+          <span className="dim small-t">{ageIn(p, ageSeason ?? lg.season)}</span>
+          <span className="cr-ovr">{shownOvr(p.z, p.id)}</span>
+          <span className="dim small-t">{p.contract?.exp ? `’${String(p.contract.exp).slice(2)}` : ''}</span>
+        </li>
+      ))}</ul>
+      {rights.length > 0 && <p className="note">Rights (abroad): {rights.map((p: any, i: number) => <span key={p.id}>{i ? ', ' : ''}<button className="link" onClick={() => openPlayer?.(p.id)}>{p.name}</button> <span className="dim">{posLabel(p)}</span></span>)}</p>}
     </div>
   );
 }

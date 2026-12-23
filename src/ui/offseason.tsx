@@ -11,7 +11,7 @@ import { guardMove } from './guard';
 import { hash01 } from '../rng';
 import { POS_FILTER, natural, posLabel, posOk } from './positions';
 import { fmtAttr, defCols, grouped } from './grades';
-import { PickBoard, OnClock, useBoards, BoardsToggle, PickTicker } from './pickboard';
+import { PickBoard, OnClock, useBoards, BoardsToggle, PickTicker, ClockRoster } from './pickboard';
 import { htStr, htCol, htDiff } from './units';
 import { Linkify, PL, TL, nav, setSub } from './nav';
 import { MyBoard, BoardToggle, boardOf } from './myboard';
@@ -224,10 +224,13 @@ export function DraftRoom({ lg, onChange, onTick = () => {}, openPlayer, openTea
         <p className="note">His overall stays hidden until he is drafted, and his real potential never shows: “Pot.” is what the scouts believe – usually close, sometimes far off.</p>
       </section>
       <section className="col draft-side">
+        {on && <ClockRoster lg={lg} tid={on.tid} openPlayer={openPlayer} ageSeason={d.year} mine={myTurn} />}
+        {boards && <>
         <PickBoard lg={lg} at={d.idx} openPlayer={openPlayer}
           slots={slots}
           note={trades.length ? <ul className="news pb-trades">{trades.map((t: any, i: number) => <li key={i} className="trade-li"><span className="yr">⇄</span><span><Linkify text={t.text} /></span></li>)}</ul> : null} />
         {lg.userTid && <MyBoard lg={lg} year={d.year} pool={d.pool} openPlayer={openPlayer} onChange={() => act(() => {})} />}
+        </>}
       </section>
     </div>
     </>
