@@ -36,9 +36,35 @@ const BG = ['Assistant coach in the league', 'Lead assistant', 'College head coa
  * range, a few already excellent. 'new': a man getting his first head job – mostly ★★–★★★, with a hidden ceiling
  * he grows toward over the years; once in a while an unusual talent (a title-winning coach from Europe) comes in at ★★★★.
  */
+/**
+ * A fresh coach id that was never used. (Ids used to be "c" + the registry's size; the men nobody hired are removed from
+ * the registry, so the size went down and a new man got the id of one already in a job – one coach on several teams.)
+ */
+function nextCoachId(lg: League) {
+  const reg = ((lg as any).coaches ??= {}) as Record<string, Coach>;
+  let n = (lg as any).coachSeq as number | undefined;
+  if (!n) n = Math.max(0, ...Object.keys(reg).map(k => +k.slice(1) || 0), ...Object.values(lg.teams).map((t: any) => +String(t.coachId ?? '').slice(1) || 0));
+  do n++; while (reg['c' + n]);
+  (lg as any).coachSeq = n;
+  return 'c' + n;
+}
+/** Older saves: a coach id two teams share (the id was given out twice) – the team he really coaches keeps him, the others get a coach of their own. */
+export function repairSharedCoaches(lg: League) {
+  const by: Record<string, string[]> = {};
+  for (const t of Object.values(lg.teams) as any[]) if (t.active !== false && t.coachId) (by[t.coachId] ??= []).push(t.tid);
+  let n = 0;
+  for (const [id, tids] of Object.entries(by)) {
+    if (tids.length < 2) continue;
+    const c = coachById(lg, id);
+    const last = c?.cv?.length ? c.cv[c.cv.length - 1].tid : undefined;
+    const keep = tids.includes(last as string) ? last : tids[0];
+    for (const tid of tids) if (tid !== keep) { (lg.teams[tid] as any).coachId = undefined; coachOf(lg, tid); n++; }
+  }
+  return n;
+}
 function newCoach(lg: League, rng: Rng, season: number, kind: 'new' | 'est' = 'new'): Coach {
   const reg = ((lg as any).coaches ??= {}) as Record<string, Coach>;
-  const id = 'c' + (Object.keys(reg).length + 1);
+  const id = nextCoachId(lg);
   const r2 = (x: number) => Math.round(x * 100) / 100;
   let q: number, pot: number, bg: string;
   const yrs = 3 + Math.floor(rng.next() * 14);
