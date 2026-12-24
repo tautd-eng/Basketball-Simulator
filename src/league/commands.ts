@@ -13,7 +13,7 @@ import { setUntil, makeUntil, type Until } from './ready';
 
 export type Cmd =
   | { t: 'mgmt'; mgmt: any }                                         // rotation, positions, matchups, tactics
-  | { t: 'faOffer'; pid: string; sal: number; yrs: number }
+  | { t: 'faOffer'; pid: string; sal: number; yrs: number; opt?: 'team' | 'player' | null }
   | { t: 'faWithdraw'; pid: string }
   | { t: 'faOrder'; pids: string[] }
   | { t: 'faRenounce'; pid: string }
@@ -30,7 +30,7 @@ export type Cmd =
   | { t: 'tcVote'; id: number; yes: boolean }                         // trade committee vote
   | { t: 'setBlock'; pids: string[]; want: string[]; note: string }    // trade block
   | { t: 'askDraftPrice'; i: number }                                 // draft day: what a computer team wants for that pick
-  | { t: 'extend'; pid: string; sal: number; yrs: number }
+  | { t: 'extend'; pid: string; sal: number; yrs: number; opt?: 'team' | 'player' | null }
   | { t: 'recall'; pid: string }
   | { t: 'gameResult'; home: string; away: string; res: { home: any; away: any; ot?: number } }  // his own game, played on his screen
   | { t: 'readyUntil'; until: Until | null }  // ready for every day up to a point of the season
@@ -54,7 +54,7 @@ export function apply(lg: League, env: Envelope): Result {
     const p = 'pid' in cmd && cmd.pid ? lg.players[cmd.pid] : null;
     switch (cmd.t) {
       case 'mgmt': lg.teams[tid].mgmt = JSON.parse(JSON.stringify(cmd.mgmt)); return { ok: true, msg: '' };
-      case 'faOffer': return faOffer(lg, cmd.pid, cmd.sal, cmd.yrs);
+      case 'faOffer': return faOffer(lg, cmd.pid, cmd.sal, cmd.yrs, cmd.opt);
       case 'faWithdraw': withdrawOffer(lg, cmd.pid, tid); return { ok: true, msg: 'Offer withdrawn.' };
       case 'faOrder': setOfferOrder(lg, tid, cmd.pids); return { ok: true, msg: 'Order saved.' };
       case 'faRenounce': if (p?.bird !== tid) return no('Not your free agent.'); faRenounce(lg, cmd.pid); return { ok: true, msg: `${p.name} – you let him go.` };
@@ -89,7 +89,7 @@ export function apply(lg: League, env: Envelope): Result {
         ((lg as any).tradeBlock ??= {})[tid] = { pids, want: (cmd.want ?? []).slice(0, 10).map(String), note: String(cmd.note ?? '').slice(0, 200) };
         return { ok: true, msg: pids.length ? `Your trade block: ${pids.length} player${pids.length > 1 ? 's' : ''}.` : 'Your trade block is empty.' };
       }
-      case 'extend': if (p?.tid !== tid) return no('Not your player.'); return userExtend(lg, cmd.pid, cmd.sal, cmd.yrs);
+      case 'extend': if (p?.tid !== tid) return no('Not your player.'); return userExtend(lg, cmd.pid, cmd.sal, cmd.yrs, cmd.opt);
       case 'readyUntil': {
         const u = cmd.until;
         if (u && !['week', 'deadline', 'regular', 'season', 'next'].includes(u.k)) return no('Unknown choice.');

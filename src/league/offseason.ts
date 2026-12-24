@@ -1,4 +1,5 @@
 import { closeStaff, ensureStaff } from './coach';
+import type { OptKind } from '../types';
 import { dropStaleProposals } from './proposals';
 import { isHuman, handTo, humans } from './humans';
 import { feedSigning, pushFeed } from './feed';
@@ -22,7 +23,7 @@ import { scoutBoard } from './scouting';
 import { classFor, shiftFor, cloneBase } from './classes';
 import { resetFatigue } from './fatigue';
 import { carryInjuries } from './injuries';
-import { rookieContract, vetContract, rfaEligible, qoAmount, worthKeeping, optsOut, lockTrade } from './contracts';
+import { rookieContract, vetContract, rfaEligible, qoAmount, worthKeeping, optsOut, lockTrade, optAllowed, optMult, optsFor } from './contracts';
 import { discount, offerUtility, lengthPrice, preferredYears, reasons } from './prefs';
 import { faReason } from './fareason';
 export { faReason };
@@ -495,7 +496,7 @@ export function enterFreeAgency(lg: League) {
   const N = Y + 1;
   // extensions signed during the season replace the old contracts now
   for (const p of Object.values(lg.players)) {
-    if (p.ext && p.tid && p.contract.exp <= Y) { p.contract = { sal: p.ext.sal, exp: p.ext.exp }; addTx(p, N, `Extension with ${lg.teams[p.tid].name} kicks in: ${pct(p.ext.sal)} per season through ${p.ext.exp}`, -2); }
+    if (p.ext && p.tid && p.contract.exp <= Y) { p.contract = { sal: p.ext.sal, exp: p.ext.exp, ...(p.ext.opt ? { opts: optsFor(p.ext.opt, p.ext.exp) } : {}) }; addTx(p, N, `Extension with ${lg.teams[p.tid].name} kicks in: ${pct(p.ext.sal)} per season through ${p.ext.exp}`, -2); }
     delete p.ext;
   }
   const optLog: FreeAgency['log'] = [];
@@ -621,13 +622,13 @@ export function marketAsk(lg: League, p: Player, stage: number) {
 
 /** The salary a free agent wants from a team right now. */
 /** What he asks from this team; with `years`, for a deal of that length (see lengthPrice). */
-export function faDemand(lg: League, p: Player, tid: string, years?: number) {
+export function faDemand(lg: League, p: Player, tid: string, years?: number, opt?: OptKind | null) {
   const N = lg.season;
   const stage = lg.phase === 'freeagency' ? Math.max(1, Math.min(3, lg.fa?.stage ?? 3)) : 4;
   if (maxPlayer(p, N)) return maxSalary(p, N); // a max player asks for the max, whatever the team or the wave
   const ask = marketAsk(lg, p, stage);
   const mult = years ? lengthPrice(p, N, years, Math.min(maxSalary(p, N), askingSalary(p, N))).mult : 1;
-  return Math.max(MIN_SAL, Math.min(maxSalary(p, N), ask * (1 - discount(lg, p, tid)) * mult));
+  return Math.max(MIN_SAL, Math.min(maxSalary(p, N), ask * (1 - discount(lg, p, tid)) * mult * optMult(opt)));
 }
 
 /** Why the team cannot pay this salary, or null. Sets which exception is used. */
@@ -653,7 +654,7 @@ export function capCheck(lg: League, tid: string, p: Player, sal: number, reserv
 }
 
 /** The user offers a contract. It goes on the table: he decides at the end of the wave (in the season: the next day). */
-export function faOffer(lg: League, pid: string, sal: number, years?: number): { ok: boolean; msg: string } {
+export function faOffer(lg: League, pid: string, sal: number, years?: number, opt?: OptKind | null): { ok: boolean; msg: string } {
   const tid = lg.userTid;
   const p = lg.players[pid];
   if (!tid || !p) return { ok: false, msg: 'You have no team.' };
@@ -670,13 +671,15 @@ export function faOffer(lg: League, pid: string, sal: number, years?: number): {
   const cc = capCheck(lg, tid, p, sal);
   if (cc.err) return { ok: false, msg: cc.err };
   const yrs = Math.max(1, Math.min(5, Math.round(years ?? preferredYears(p, lg.season))));
+  if (opt && !optAllowed(lg.season, yrs)) return { ok: false, msg: lg.season < 1990 ? 'Option years came into the league in 1990.' : 'An option goes on the last year of a deal of two years or more.' };
+  if (opt && opt !== 'team' && opt !== 'player') opt = null;
   const prev = (lg.offers ?? []).find(o => o.pid === pid && o.tid === tid);
   const prio = prev?.prio ?? (lg.offers ?? []).filter(o => o.tid === tid).reduce((a, o) => Math.max(a, o.prio ?? 0), 0) + 1;
   lg.offers = (lg.offers ?? []).filter(o => !(o.pid === pid && o.tid === tid));
-  lg.offers.push({ pid, tid, sal, yrs, s: lg.season, day: lg.day, st: lg.fa?.stage, prio });
-  const need = faDemand(lg, p, tid, yrs);
+  lg.offers.push({ pid, tid, sal, yrs, s: lg.season, day: lg.day, st: lg.fa?.stage, prio, ...(opt ? { opt } : {}) });
+  const need = faDemand(lg, p, tid, yrs, opt);
   const when = lg.phase === 'freeagency' ? 'at the end of this wave' : 'tomorrow';
-  return { ok: true, msg: `Offer made: ${yrs} yr${yrs > 1 ? 's' : ''} at ${(sal * 100).toFixed(1)}% of the cap. ${p.name} decides ${when}${sal + 1e-9 < need ? ` – it is under his number (${(need * 100).toFixed(1)}%), so he may say no` : ''}.` };
+  return { ok: true, msg: `Offer made: ${yrs} yr${yrs > 1 ? 's' : ''}${opt ? ` (${opt} option on the last year)` : ''} at ${(sal * 100).toFixed(1)}% of the cap. ${p.name} decides ${when}${sal + 1e-9 < need ? ` – it is under his number (${(need * 100).toFixed(1)}%), so he may say no` : ''}.` };
 }
 
 /** The order in which a team wants its open offers to go through when the room runs short (first = most wanted). */
@@ -698,33 +701,34 @@ function humanBids(lg: League, p: Player, rng: Rng, ask: number) {
     if (reserve > 0 && capCheck(lg, o.tid, p, o.sal, reserve).err && !capCheck(lg, o.tid, p, o.sal).err) continue;
     const cc = capCheck(lg, o.tid, p, o.sal);
     if (cc.err) { lg.news.push({ s: lg.season, t: `${lg.teams[o.tid].name}: the offer to ${tagOf(p, lg.season)} no longer fits – ${cc.err}` }); withdrawOffer(lg, p.id, o.tid); continue; }
-    const need = faDemand(lg, p, o.tid, o.yrs);
+    const need = faDemand(lg, p, o.tid, o.yrs, o.opt);
     if (o.sal + 1e-9 < need && !(o.sal >= need * 0.93 && rng.chance(0.35))) continue;
-    out.push({ o, score: offerUtility(lg, p, o.tid, o.sal, ask, o.yrs) + birdEdge(p, o.tid) + 0.06 * rng.normal(), mle: !!cc.mle });
+    // an option changes what the money is worth to him (a player option more, a team option less)
+    out.push({ o, score: offerUtility(lg, p, o.tid, o.sal / optMult(o.opt), ask, o.yrs) + birdEdge(p, o.tid) + 0.06 * rng.normal(), mle: !!cc.mle });
   }
   return out.sort((a, b) => b.score - a.score);
 }
 
 /** A person's offer accepted: he signs (or, as another team's restricted free agent, signs the offer sheet). */
 function signOffer(lg: League, o: FAOfferRec, mle: boolean): boolean {
-  const p = lg.players[o.pid], tid = o.tid, sal = o.sal, yrs = o.yrs, N = lg.season;
+  const p = lg.players[o.pid], tid = o.tid, sal = o.sal, yrs = o.yrs, N = lg.season, opt = o.opt;
   const st = lg.fa?.stage ?? 4;
   lg.offers = (lg.offers ?? []).filter(x => x.pid !== o.pid);
   if (p.rfa && p.rfa !== tid && isHuman(lg, p.rfa) && lg.fa) {
-    (lg.fa.sheets ??= []).push({ pid: p.id, tid, sal, exp: N - 1 + yrs, st: lg.fa.stage });
+    (lg.fa.sheets ??= []).push({ pid: p.id, tid, sal, exp: N - 1 + yrs, st: lg.fa.stage, ...(opt ? { opt } : {}) });
     lg.news.push({ s: N, t: `${tagOf(p, N)} signed an offer sheet with the ${lg.teams[tid].name} – the ${lg.teams[p.rfa].name} can match.` });
     return true;
   }
   if (p.rfa && p.rfa !== tid && aiMatches(lg, p, p.rfa, sal)) {
     const R = p.rfa;
-    signWith(lg, p, R, sal, N - 1 + yrs);
+    signWith(lg, p, R, sal, N - 1 + yrs, undefined, opt);   // matching means the same terms, the option too
     lg.fa?.log.push({ st, kind: 'match', pid: p.id, tid: R, sal, exp: N - 1 + yrs, desc: `matched the ${lg.teams[tid].abbr} offer` });
     lg.news.push({ s: N, t: `${tagOf(p, N)} signed the ${lg.teams[tid].name} offer sheet, but the ${lg.teams[R].name} matched it – he stays with them.` });
     return true;
   }
   const from = prevTeam(p);
   p.tid = tid; addRoster(lg.teams[tid].roster, p.id);
-  p.contract = { sal, exp: N - 1 + yrs };
+  p.contract = { sal, exp: N - 1 + yrs, ...(opt ? { opts: optsFor(opt, N - 1 + yrs) } : {}) };
   lockTrade(lg, p);
   delete p.rfa; delete p.qo;
   if (mle && lg.fa) lg.fa.mle.push(tid);
@@ -734,7 +738,7 @@ function signOffer(lg: League, o: FAOfferRec, mle: boolean): boolean {
     lg.fa.pending = lg.fa.pending.filter(x => x !== p.id);
     lg.fa.log.push({ st, kind: resign ? 'resign' : 'sign', pid: p.id, tid, from, sal, exp: p.contract.exp, user: true });
   }
-  lg.news.push({ s: N, t: `The ${lg.teams[tid].name} ${resign ? 're-signed' : 'signed'} ${tagOf(p, N)}: ${yrs} yr${yrs > 1 ? 's' : ''}, ${(sal * 100).toFixed(1)}% of the cap.` });
+  lg.news.push({ s: N, t: `The ${lg.teams[tid].name} ${resign ? 're-signed' : 'signed'} ${tagOf(p, N)}: ${yrs} yr${yrs > 1 ? 's' : ''}${opt ? ` (${opt} option on the last year)` : ''}, ${(sal * 100).toFixed(1)}% of the cap.` });
   return true;
 }
 
@@ -913,9 +917,9 @@ function applyDecisions(lg: League) {
 
 const NEWS_BPM = -0.5; // every rotation-level signing makes the news
 
-function signWith(lg: League, p: Player, tid: string, sal: number, exp: number, rng?: Rng) {
+function signWith(lg: League, p: Player, tid: string, sal: number, exp: number, rng?: Rng, opt?: OptKind) {
   p.tid = tid; addRoster(lg.teams[tid].roster, p.id);
-  p.contract = rng ? vetContract(p, lg.season, sal, exp - lg.season + 1, rng) : { sal, exp };
+  p.contract = rng ? vetContract(p, lg.season, sal, exp - lg.season + 1, rng) : { sal, exp, ...(opt ? { opts: optsFor(opt, exp) } : {}) };
   lockTrade(lg, p);
   delete p.bird; delete p.rfa; delete p.qo; delete p.cut;
 }
@@ -1038,12 +1042,12 @@ export function faMatch(lg: League, pid: string, match: boolean): { ok: boolean;
   if (match && payroll(lg, tid) + sh.sal > hardCap(lg) + 1e-9) return { ok: false, msg: `Matching would put you over the hard cap (${Math.round(hardCap(lg) * 100)}% of the cap).` };
   fa.sheets = fa.sheets!.filter(x => x !== sh);
   if (match) {
-    signWith(lg, p, tid, sh.sal, sh.exp);
+    signWith(lg, p, tid, sh.sal, sh.exp, undefined, sh.opt);
     fa.log.push({ st: fa.stage, kind: 'match', pid, tid, sal: sh.sal, exp: sh.exp, desc: `you matched the ${lg.teams[sh.tid].abbr} offer`, user: true });
     lg.news.push({ s: lg.season, t: `The ${lg.teams[tid].name} matched the ${lg.teams[sh.tid].abbr} offer and keep ${tagOf(p, lg.season)}.` });
     return { ok: true, msg: `${p.name} stays: ${(sh.sal * 100).toFixed(1)}% of the cap through ${sh.exp}.` };
   }
-  signWith(lg, p, sh.tid, sh.sal, sh.exp);
+  signWith(lg, p, sh.tid, sh.sal, sh.exp, undefined, sh.opt);
   fa.log.push({ st: fa.stage, kind: 'sheet', pid, tid: sh.tid, sal: sh.sal, exp: sh.exp, desc: 'you did not match the offer' });
   lg.news.push({ s: lg.season, t: `${tagOf(p, lg.season)} joins the ${lg.teams[sh.tid].name} – ${lg.teams[tid].abbr} did not match.` });
   return { ok: true, msg: `${p.name} joins the ${lg.teams[sh.tid].name}.` };

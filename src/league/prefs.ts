@@ -207,7 +207,7 @@ export function extensionChance(lg: League, p: Player, tid: string, sal: number,
   if (sal + 1e-9 >= e.need) return { ...e, chance: 1 };
   const room = e.interest < 40 ? 0 : 0.01 + 0.06 * (e.interest - 40) / 60; // how far under his number he could go
   const x = (e.need - sal) / e.need;
-  const chance = room <= 0 ? 0 : Math.max(0, Math.pow(1 - x / room, 1.5));
+  const chance = room <= 0 ? 0 : Math.pow(Math.max(0, 1 - x / room), 1.5);   // (never NaN: far under his number is simply 0)
   return { ...e, chance };
 }
 

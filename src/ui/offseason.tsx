@@ -11,6 +11,8 @@ import { guardMove } from './guard';
 import { hash01 } from '../rng';
 import { POS_FILTER, natural, posLabel, posOk } from './positions';
 import { fmtAttr, defCols, grouped } from './grades';
+import { OptPick } from './optpick';
+import { optAllowed, optMult } from '../league/contracts';
 import { PickBoard, OnClock, useBoards, BoardsToggle, PickTicker, ClockRoster } from './pickboard';
 import { htStr, htCol, htDiff } from './units';
 import { Linkify, PL, TL, nav, setSub } from './nav';
@@ -883,7 +885,10 @@ export function FAOfferBox({ lg, p, onDone, onCancel }: any) {
   const tid = lg.userTid;
   const [years, setYears] = useState(() => preferredYears(p, N));
   const [sal, setSal] = useState<number | null>(null);
-  const need = (y: number) => faDemand(lg, p, tid, y);
+  const [opt0, setOpt] = useState<'team' | 'player' | null>(null);
+  const optOf = (y: number) => (optAllowed(N, y) ? opt0 : null);
+  const opt = optOf(years);
+  const need = (y: number) => faDemand(lg, p, tid, y, optOf(y));
   const n = need(years);
   const offer = sal ?? n;
   const max = maxSalary(p, N);
@@ -906,8 +911,9 @@ export function FAOfferBox({ lg, p, onDone, onCancel }: any) {
         <thead><tr><th className="l">Years</th>{[1, 2, 3, 4, 5].map(y => <th key={y}><button className={`small ${y === years ? 'primary' : ''}`} onClick={() => { setYears(y); setSal(null); }}>{y}</button></th>)}</tr></thead>
         <tbody><tr><td className="l dim">He signs for</td>{[1, 2, 3, 4, 5].map(y => { const v = need(y); return <td key={y} className={y === years ? 'on' : ''}>{pc(v)}{dol && <><br /><span className="dim small-t">{$(v)}</span></>}</td>; })}</tr></tbody>
       </table>
+      <OptPick N={N} years={years} value={opt} onChange={(k: any) => { setOpt(k); setSal(null); }} />
       <div className="ext-adjust">
-        <span>Your offer for <b>{years}</b> yr{years > 1 ? 's' : ''}:</span>
+        <span>Your offer for <b>{years}</b> yr{years > 1 ? 's' : ''}{opt ? ` (${opt} option)` : ''}:</span>
         <button className="small" onClick={() => bump(-0.01)} aria-label="1% of the cap less">−1%</button>
         <button className="small" onClick={() => bump(-0.0025)} aria-label="a quarter percent less">−¼</button>
         <b className="ext-amt">{(offer * 100).toFixed(2)}% {dol && <span className="dim">· {$(offer)}</span>}</b>
@@ -924,9 +930,9 @@ export function FAOfferBox({ lg, p, onDone, onCancel }: any) {
         {' '}He answers {lg.phase === 'freeagency' ? 'at the end of this wave' : 'tomorrow'}.
       </div>
       <p className="note">{others.length ? <>Also interested: <b>{others.map((t: any) => lg.teams[t].abbr).join(', ')}</b> – their offers stay secret until he signs.</> : 'No other team is interested right now.'}
-        {mineNow ? <> Your offer on the table: <b>{pc(mineNow.sal)}</b> × {mineNow.yrs} yrs{mineNow.sal + 1e-9 < faDemand(lg, p, tid, mineNow.yrs) ? ' (under his number)' : ''} <button className="small ghost" onClick={() => { run(lg, { t: 'faWithdraw', pid: p.id }); onDone({ ok: false, msg: 'Offer withdrawn.' }); }}>Withdraw</button></> : null}</p>
+        {mineNow ? <> Your offer on the table: <b>{pc(mineNow.sal)}</b> × {mineNow.yrs} yrs{mineNow.sal + 1e-9 < faDemand(lg, p, tid, mineNow.yrs, mineNow.opt) ? ' (under his number)' : ''}{mineNow.opt ? ` · ${mineNow.opt} option` : ''} <button className="small ghost" onClick={() => { run(lg, { t: 'faWithdraw', pid: p.id }); onDone({ ok: false, msg: 'Offer withdrawn.' }); }}>Withdraw</button></> : null}</p>
       <div className="def-row">
-        <button className="primary" onClick={() => onDone(run(lg, { t: 'faOffer', pid: p.id, sal: offer, yrs: years }))}>{mineNow ? 'Change offer' : 'Make offer'}: {years} yr{years > 1 ? 's' : ''} at {dol ? $(offer) : pc(offer)}</button>
+        <button className="primary" onClick={() => onDone(run(lg, { t: 'faOffer', pid: p.id, sal: offer, yrs: years, opt }))}>{mineNow ? 'Change offer' : 'Make offer'}: {years} yr{years > 1 ? 's' : ''}{opt ? ` + ${opt === 'team' ? 'TO' : 'PO'}` : ''} at {dol ? $(offer) : pc(offer)}</button>
         <button className="ghost" onClick={onCancel}>Cancel</button>
       </div>
     </div>

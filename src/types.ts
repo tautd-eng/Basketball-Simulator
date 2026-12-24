@@ -66,7 +66,7 @@ export interface Player {
   rfa?: string;          // restricted free agent: team that may match offers
   qo?: number;           // his qualifying offer (salary he gets from that team if nobody else signs him)
   noRfa?: boolean;       // option declined: unrestricted
-  ext?: { sal: number; exp: number }; // extension signed: replaces the contract when it ends
+  ext?: { sal: number; exp: number; opt?: 'team' | 'player' }; // extension signed: replaces the contract when it ends
   extNo?: number;   // turned down an extension offer: no talks before this day
   tradeLock?: { s: number; f: number }; // newly signed: not tradeable until this share of season s's regular season
   tx?: { s: number; t: string; d?: number }[]; // career transactions; d orders them within the season (-1 summer before it, game day, 999 after it)
@@ -146,7 +146,8 @@ export interface Pick { season: number; round: number; orig: string; owner: stri
 export interface PickRight { kind: 'swap' | 'worse'; season: number; round: number; a: string; b: string }
 export interface TradeAsset { pid?: string; pick?: { season: number; round: number; orig: string }; right?: PickRight }
 /** A person's contract offer to a free agent, waiting for his answer. */
-export interface FAOfferRec { pid: string; tid: string; sal: number; yrs: number; s: number; day: number; st?: number; prio?: number }
+export interface FAOfferRec { pid: string; tid: string; sal: number; yrs: number; s: number; day: number; st?: number; prio?: number; /** an option on the last year */ opt?: OptKind }
+export type OptKind = 'team' | 'player';
 /** A trade offer from one human-run team to another: from gives fromGives, to gives toGives. */
 export interface Proposal { /** a draft-day offer for the pick on the clock at this index: gone once it is made */ draftAt?: number; id: number; from: string; to: string; fromGives: TradeAsset[]; toGives: TradeAsset[]; s: number; day: number; phase: string; note?: string; /** a computer team's offer to a person */ ai?: boolean; /** (in season) the last day it stands */ exp?: number }
 export interface TradeRec { s: number; day: number; phase: string; a: string; b: string; aGets: TradeAsset[]; bGets: TradeAsset[]; user?: boolean; desc: string; info?: Record<string, [number, number]>; mv?: [number, number] }
@@ -200,7 +201,7 @@ export interface FreeAgency {
   /** stage 0: the user's contract decisions (team options, qualifying offers) with the GM's recommendation */
   decisions?: { pid: string; kind: 'team' | 'qo' | 'rookie'; rec: boolean; choice?: boolean; sal: number; tid?: string }[];
   /** offer sheets to the user's restricted free agents, waiting for match / no match */
-  sheets?: { pid: string; tid: string; sal: number; exp: number; st?: number }[];
+  sheets?: { pid: string; tid: string; sal: number; exp: number; st?: number; opt?: 'team' | 'player' }[];
   sumSeen?: boolean;                // the summary of the contract decisions was shown
   doneTeams?: string[];              // people's teams marked done with free agency: no more turns for them
   waveSeen?: Record<string, number>; // per team: the last wave whose results screen it has seen

@@ -28,6 +28,16 @@ export function rookieContract(pick: number, round: number, Y: number): Contract
   return { sal: MIN_SAL, exp: N + 1, rookie: true };
 }
 
+/**
+ * An option on the last year of a deal a team offers: a player option is worth something to the player (he can walk
+ * if the market pays more), a team option costs him security. What he asks is his number times this.
+ */
+export const OPT_PRICE: Record<'team' | 'player', number> = { player: 0.96, team: 1.06 };
+/** Can a deal of this length from season N carry an option on its last year? (veteran options from 1990, 2+ years) */
+export const optAllowed = (N: number, years: number) => rules(N).vetOptions && years >= 2;
+export const optMult = (opt?: 'team' | 'player' | null) => (opt ? OPT_PRICE[opt] : 1);
+/** The option years of a deal ending in `exp`. */
+export const optsFor = (opt: 'team' | 'player' | null | undefined, exp: number) => (opt ? [{ s: exp, k: opt }] : undefined);
 /** A veteran contract of `years` seasons from season N, sometimes with an option on the last year. */
 export function vetContract(p: Player, N: number, sal: number, years: number, rng: Rng): Contract {
   const c: Contract = { sal, exp: N - 1 + years };

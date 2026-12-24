@@ -22,6 +22,8 @@ import { ageIn } from '../players';
 import { SortTable, f1, f0, pctf, div } from './sorttable';
 import { traits, TRAIT_LABELS, reasons, extensionNeed, extensionChance, preferredYears, EXT } from '../league/prefs';
 import { extendable, userExtend, talksLeft } from '../league/extensions';
+import { OptPick } from './optpick';
+import { optAllowed, optMult } from '../league/contracts';
 import { deadlineDay } from '../ai/trades';
 import { maxSalary } from '../ai/value';
 import { seasonInfo } from '../data';
@@ -196,11 +198,17 @@ export function ExtensionBox({ lg, p, onChange, compact, openPlayer }: any) {
   const [years, setYears] = useState(() => preferredYears(p, lg.season + 1));
   const [sal, setSal] = useState<number | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [opt0, setOpt] = useState<'team' | 'player' | null>(null);
   if (!canExt) return null;
-  const est = extensionNeed(lg, p, lg.userTid, years);
+  const optOf = (y: number) => (optAllowed(N, y) ? opt0 : null);
+  const opt = optOf(years), m = optMult(opt);
+  const est0 = extensionNeed(lg, p, lg.userTid, years);
+  const est = { ...est0, need: est0.need * m };   // what he asks with this option
   const offer = sal ?? est.need;
   const max = maxSalary(p, N);
-  const ch = extensionChance(lg, p, lg.userTid, offer, years);
+  // (the option changes what the money is worth to him)
+  const ch0 = extensionChance(lg, p, lg.userTid, offer / m, years);
+  const ch = { ...ch0, need: ch0.need * m };
   const dol = showDollars(), $ = (x: number) => dollarsOf(x, lg.season + 1, true);
   const pc = (x: number) => `${(x * 100).toFixed(1)}%`;
   const bump = (dx: number) => setSal(Math.max(0.012, Math.min(max, Math.round((offer + dx) * 10000) / 10000)));
@@ -222,7 +230,8 @@ export function ExtensionBox({ lg, p, onChange, compact, openPlayer }: any) {
         <div className="th-card"><span className="th-k">His number · {years} yr{years > 1 ? 's' : ''}</span><b className="th-v">{pc(est.need)}</b><span className="th-sub">{est.parts.map((x: any) => `${x.pct < 0 ? '−' : '+'}${Math.abs(x.pct * 100).toFixed(1)}% ${x.t.split(' – ')[0]}`).join(' · ') || 'no adjustments'}</span></div>
         <div className="th-card"><span className="th-k">Max</span><b className="th-v">{pc(max)}</b><span className="th-sub">of the cap</span></div>
       </div>
-      <div className="x2-years">{[1, 2, 3, 4, 5].map(y => { const n = extensionNeed(lg, p, lg.userTid, y).need; return (
+      <OptPick N={N} years={years} value={opt} onChange={(k: any) => { setOpt(k); setSal(null); }} />
+      <div className="x2-years">{[1, 2, 3, 4, 5].map(y => { const n = extensionNeed(lg, p, lg.userTid, y).need * optMult(optOf(y)); return (
         <button key={y} className={`x2-y ${y === years ? 'on' : ''}`} onClick={() => { setYears(y); setSal(null); }}>
           <b>{y} yr{y > 1 ? 's' : ''}</b><span>{pc(n)}</span>{dol && <span className="small-t dim">{$(n)}</span>}
         </button>); })}
@@ -247,7 +256,7 @@ export function ExtensionBox({ lg, p, onChange, compact, openPlayer }: any) {
           : est.out ? <>He wants out: what he would ask to stay is more than a max contract – he is going to free agency.</>
           : <>He will not take this – {est.interest < 40 ? 'he is not sold on staying, so no discount at all.' : 'too far under his number.'}</>}
       </div>
-      <button className="primary x2-go" disabled={cooling || ch.chance <= 0} onClick={() => { const r = run(lg, { t: 'extend', pid: p.id, sal: offer, yrs: years }); setMsg(r.msg); setSal(null); onChange?.(); }}>Offer {years} yr{years > 1 ? 's' : ''} at {dol ? $(offer) : pc(offer)}</button>
+      <button className="primary x2-go" disabled={cooling || ch.chance <= 0} onClick={() => { const r = run(lg, { t: 'extend', pid: p.id, sal: offer, yrs: years, opt }); setMsg(r.msg); setSal(null); onChange?.(); }}>Offer {years} yr{years > 1 ? 's' : ''}{opt ? ` + ${opt === 'team' ? 'TO' : 'PO'}` : ''} at {dol ? $(offer) : pc(offer)}</button>
       {msg && <span className="hint" role="status">{msg}</span>}
     </div>
   );
