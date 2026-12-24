@@ -4,7 +4,7 @@
 // pays attention to money, and only agrees when the deal helps its own team.
 import { feedTrade } from '../league/feed';
 import { addRoster } from '../roster';
-import { expireAiOffers, coolingOff, declinedValue, dropStaleProposals } from '../league/proposals';
+import { expireAiOffers, coolingOff, declinedValue, dropStaleProposals, tradeClock } from '../league/proposals';
 import { tradeLocked, lockLabel } from '../league/contracts';
 import { H, seasonInfo, LAST_SEASON, ovrOf, bpmOf } from '../data';
 import { Rng, hash01 } from '../rng';
@@ -18,6 +18,7 @@ import { bucket, tagOf, ageIn } from '../players';
 import { shownOvr, K, OVR_VOLUME } from '../data';
 import { planOf, assessTeam, keeps } from './plan';
 import { isHuman } from '../league/humans';
+import { cpuBlock, BLOCK_DISCOUNT, wantFit } from './block';
 
 export const ROSTER_MIN = 13, ROSTER_MAX = 15;
 
@@ -573,6 +574,14 @@ function coreReluctance(lg: League, tid: string, out: Player[]) {
   }, 0);
 }
 const afterPay = (lg: League, tid: string, inc: Player[], out: Player[]) => payroll(lg, tid) + sal(lg, inc) - sal(lg, out);
+/** A computer team shopping a player (its trade block) lets him go for a little less than it values him. */
+function blockEase(lg: League, tid: string, out: Player[]) {
+  if (!out.length || isHuman(lg, tid)) return 0;
+  const blk = cpuBlock(lg, tid).pids;
+  if (!blk.length) return 0;
+  const h = horizonOf(lg.teams[tid]);
+  return out.reduce((a, p) => a + (blk.includes(p.id) && (p as any).treq?.tid !== tid ? BLOCK_DISCOUNT * Math.max(0, pv(lg, p, h, tid)) : 0), 0);
+}
 
 export function evaluateTrade(lg: League, a: string, b: string, aGets: TradeAsset[], bGets: TradeAsset[]): TradeEval {
   const rule = tradeRules(lg, a, b, aGets, bGets);
@@ -585,8 +594,8 @@ export function evaluateTrade(lg: League, a: string, b: string, aGets: TradeAsse
   // money weight from the payroll after the trade (taking on salary over the cap hurts more)
   const wA = Math.max(moneyWeight(lg, a), afterPay(lg, a, inA, inB) > hardCap(lg) - 0.15 ? 0.6 : 0);
   const wB = Math.max(moneyWeight(lg, b), afterPay(lg, b, inB, inA) > hardCap(lg) - 0.15 ? 0.6 : 0);
-  const gainA = teamValue(lg, A, afterA, wA) - baseValue(lg, A, baseA, wA) - coreReluctance(lg, a, inB);
-  const gainB = teamValue(lg, B, afterB, wB) - baseValue(lg, B, baseB, wB) - coreReluctance(lg, b, inA);
+  const gainA = teamValue(lg, A, afterA, wA) - baseValue(lg, A, baseA, wA) - coreReluctance(lg, a, inB) + blockEase(lg, a, inB);
+  const gainB = teamValue(lg, B, afterB, wB) - baseValue(lg, B, baseB, wB) - coreReluctance(lg, b, inA) + blockEase(lg, b, inA);
   return { ok: !rule, gainA, gainB, reason: rule ?? undefined };
 }
 
@@ -751,7 +760,12 @@ export function aiTradeRound(lg: League, rng: Rng, intensity = 1): TradeRec[] {
     const blk = (lg as any).tradeBlock?.[H.tid];
     const onBlock = new Set<string>((blk?.pids ?? []).filter((id: string) => lg.players[id]?.tid === H.tid));
     const wants: string[] = blk?.want ?? [];
-    if (pastDeadline(lg) || lg.phase === 'playoffs' || pendingTo(H.tid) >= (onBlock.size ? 4 : 3) || !rng.chance(Math.min(0.95, (onBlock.size ? 0.9 : 0.6) * intensity))) continue;
+    if (pastDeadline(lg) || lg.phase === 'playoffs') continue;
+    if (pendingTo(H.tid) >= (onBlock.size ? 4 : 3) || !rng.chance(Math.min(0.95, (onBlock.size ? 0.9 : 0.6) * intensity))) {
+      // nobody calls about his players this round – a team shopping one of its own may still call him
+      if (pendingTo(H.tid) < 3 && rng.chance(Math.min(0.6, 0.45 * intensity))) shopTo(lg, H, teams.filter(t => !busy.has(t.tid)), rng, busy);
+      continue;
+    }
     const callers = rng.shuffle(teams.filter(t => !busy.has(t.tid) && !(lg.proposals ?? []).some(pr => pr.ai && pr.from === t.tid && pr.to === H.tid))).slice(0, onBlock.size ? 16 : 8);
     let made = false, calls = 0;
     for (const A of callers) {
@@ -797,7 +811,11 @@ export function aiTradeRound(lg: League, rng: Rng, intensity = 1): TradeRec[] {
           }
           return f;
         };
-        let order = blocked && wants.length ? pk.map(g => ({ g, f: fit(g) + 0.3 * rng.next() })).sort((x, y) => y.f - x.f).map(x => x.g) : rng.shuffle(pk);
+        // the caller's own block: the players it is shopping go into the package first
+        const aBlk = cpuBlock(lg, A.tid);
+        const shopIn = (g: TradeAsset[]) => g.some(x => x.pid && aBlk.pids.includes(x.pid)) ? 1 : 0;
+        let order = (blocked && wants.length ? pk.map(g => ({ g, f: fit(g) + 0.3 * rng.next() })) : rng.shuffle(pk).map(g => ({ g, f: 0 })))
+          .map(x => ({ g: x.g, f: x.f + 0.9 * shopIn(x.g) })).sort((x, y) => y.f - x.f).map(x => x.g);
         // told no before about him: come back with the cheapest package that beats the last one (a step up, still fair)
         const prevV = declinedValue(lg, A.tid, H.tid, tg.p.id);
         if (prevV !== null) order = order.map(g => ({ g, v: marketValue(lg, g) })).filter(x => x.v > prevV * 1.05 + 0.1).sort((x, y) => x.v - y.v).map(x => x.g);
@@ -807,13 +825,69 @@ export function aiTradeRound(lg: League, rng: Rng, intensity = 1): TradeRec[] {
           if (!e.ok || e.gainA < threshold(lg, A.tid) * (blocked ? 0.5 : 1) || !looksFair(lg, want, give)) continue;
           const id = (lg.proposals ?? []).reduce((a2, x) => Math.max(a2, x.id), 0) + 1;
           (lg.proposals ??= []).push({ id, from: A.tid, to: H.tid, fromGives: give, toGives: want, s: lg.season, day: lg.day, phase: lg.phase, ai: true,
-            exp: lg.phase === 'regular' ? lg.day + 7 : undefined, note: [blocked ? `They saw ${tg.p.name} on your trade block.` : '', A.mode === 'tank' ? 'They are rebuilding.' : A.mode === 'allin' ? 'They are going all in.' : hA === 'contend' ? 'A contender looking for help.' : ''].filter(Boolean).join(' ') || undefined });
+            exp: lg.phase === 'regular' ? lg.day + 7 : undefined, note: [blocked ? `They saw ${tg.p.name} on your trade block.` : '', ...give.filter(x => x.pid && aBlk.why[x.pid]).map(x => `${lg.players[x.pid!].name} is on their block: ${aBlk.why[x.pid!]}.`), A.mode === 'tank' ? 'They are rebuilding.' : A.mode === 'allin' ? 'They are going all in.' : hA === 'contend' ? 'A contender looking for help.' : ''].filter(Boolean).join(' ') || undefined });
           busy.add(A.tid); made = true; calls++; break;
         }
       }
     }
+    // the other way round: a team shopping a player (its trade block) calls a person whose team he would help,
+    // with the player and a fair ask from that person's roster – a pitch, the person decides
+    if (!calls && pendingTo(H.tid) < 3 && rng.chance(Math.min(0.6, 0.3 * intensity))) shopTo(lg, H, teams.filter(t => !busy.has(t.tid)), rng, busy);
   }
   return done;
+}
+
+/** A computer team pitches a player from its trade block to a person's team that could use him. */
+export function shopTo(lg: League, H: Team, sellers: Team[], rng: Rng, busy: Set<string>) {
+  const S = lg.season, hH = horizonOf(H);
+  const holes = holesOf(lg, H);
+  const myTop = new Set(H.roster.map(pid => lg.players[pid]).sort((x, y) => pv(lg, y, hH, H.tid) - pv(lg, x, hH, H.tid)).slice(0, 2).map(p => p.id));
+  const theirs = [
+    ...H.roster.map(pid => lg.players[pid]).filter(p => !myTop.has(p.id) && !tradeLocked(lg, p) && !justTraded(lg, p)).map(p => ({ x: { pid: p.id } as TradeAsset })),
+    ...(lg.picks ?? []).filter(p => p.owner === H.tid && !pickUsed(lg, p) && !pickTied(lg, p)).map(p => ({ x: { pick: { season: p.season, round: p.round, orig: p.orig } } as TradeAsset })),
+  ].map(o => ({ ...o, v: neutralValue(lg, [o.x]) })).filter(o => o.v > 0.05);
+  // who is shopping whom, best fits for this person first
+  const pitches: { A: Team; p: Player; score: number }[] = [];
+  for (const A of sellers) {
+    const blk = cpuBlock(lg, A.tid);
+    for (const pid of blk.pids) {
+      const p = lg.players[pid];
+      if (!p || p.tid !== A.tid) continue;
+      // told no about him lately, or already on the table: not again
+      if (((lg as any).tradeCool ?? []).some((x: any) => x.from === A.tid && x.to === H.tid && (x.gives ?? []).includes('p:' + pid) && x.until > tradeClock(lg))) continue;
+      if ((lg.proposals ?? []).some(pr => pr.from === A.tid && pr.to === H.tid && pr.fromGives.some(x => x.pid === pid))) continue;
+      const fills = (holes.big && natural(p) >= 4) || (holes.c && /C/.test(posLabel(p))) || (holes.guard && natural(p) <= 2);
+      const edge = pv(lg, p, hH, H.tid) - pv(lg, p, 'middle');
+      if (!fills && edge < 0) continue;
+      if (hH === 'tank' && ageIn(p, S) > 25) continue;
+      pitches.push({ A, p, score: edge + (fills ? 1.5 : 0) + rng.next() });
+    }
+  }
+  pitches.sort((x, y) => y.score - x.score);
+  for (const { A, p } of pitches.slice(0, 4)) {
+    const blk = cpuBlock(lg, A.tid);
+    const mv = neutralValue(lg, [{ pid: p.id }]);
+    if (mv < 0.3) continue;
+    const pk: TradeAsset[][] = [];
+    for (const o of theirs) if (o.v >= mv * 0.75 && o.v <= mv * 1.15) pk.push([o.x]);
+    const top = [...theirs].sort((x, y) => y.v - x.v).slice(0, 12);
+    for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) { const v = top[i].v + top[j].v; if (v >= mv * 0.8 && v <= mv * 1.1) pk.push([top[i].x, top[j].x]); }
+    // what they are after first, then the cheapest
+    const order = pk.map(g => ({ g, f: wantFit(lg, blk.want, g as any) - 0.3 * marketValue(lg, g) + 0.3 * rng.next() })).sort((x, y) => y.f - x.f).map(x => x.g);
+    for (const want of order.slice(0, 12)) {
+      const give: TradeAsset[] = [{ pid: p.id }];
+      if (want.some(x => x.pid && coolingOff(lg, A.tid, H.tid, x.pid, give))) continue;
+      const e = evaluateTrade(lg, A.tid, H.tid, want, give);
+      if (!e.ok || e.gainA < threshold(lg, A.tid) * 0.6 || !looksFair(lg, want, give)) continue;
+      const id = (lg.proposals ?? []).reduce((a2, x) => Math.max(a2, x.id), 0) + 1;
+      (lg.proposals ??= []).push({ id, from: A.tid, to: H.tid, fromGives: give, toGives: want, s: S, day: lg.day, phase: lg.phase, ai: true,
+        exp: lg.phase === 'regular' ? lg.day + 7 : undefined,
+        note: `They are shopping ${p.name}: ${blk.why[p.id]}.${blk.want.length ? ` They are after ${blk.want.join(', ').toLowerCase()}.` : ''}` });
+      busy.add(A.tid);
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -901,7 +975,9 @@ export function findDeal(lg: League, A: Team, others: Team[], rng: Rng) {
       const gain = hA === 'allin' || hA === 'contend' || A.mode === 'retool' || hole ? Math.max(fit(p), hole ? va : -Infinity) : va;
       // all-in teams hunt stars first, not just any value gap
       const star = hA === 'allin' ? 0.6 * Math.max(0, bpmOf(p.z) - 2) : 0;
-      targets.push({ p, B, edge: gain - vb + star + rng.normal() * 1.5 + (hB === 'tank' ? 1 : 0) + (hole ? 2.2 : 0) });
+      // a player on his team's block: known to be available, so teams call about him first
+      const shop = !isHuman(lg, B.tid) && cpuBlock(lg, B.tid).pids.includes(p.id) ? 1.2 : 0;
+      targets.push({ p, B, edge: gain - vb + star + rng.normal() * 1.5 + (hB === 'tank' ? 1 : 0) + (hole ? 2.2 : 0) + shop });
     }
   }
   targets.sort((x, y) => y.edge - x.edge);
@@ -1127,7 +1203,10 @@ export function aiResponse(lg: League, a: string, b: string, aGets: TradeAsset[]
   if (fresh_.length) return { accept: false, e, text: `${t.name} decline: they only just traded for ${fresh_.join(' and ')} and are not moving ${fresh_.length > 1 ? 'them' : 'him'} on this season.` };
   // the AI does not give away clearly more market value than it gets, however well the package fits its plans
   if (marketValue(lg, aGets) > Math.max(0, marketValue(lg, bGets)) * 1.2 + 0.3) return { accept: false, e, text: `${t.name} decline: on the open market they would be giving away far more than they get.` };
-  if (e.gainB >= th) return { accept: true, e, text: `${t.name} accept.` };
+  const blk = cpuBlock(lg, b);
+  const shopped = aGets.filter(x => x.pid && blk.pids.includes(x.pid)).map(x => lg.players[x.pid!].name);
+  const shopNote = shopped.length ? ` ${shopped.join(' and ')} ${shopped.length > 1 ? 'were' : 'was'} on their trade block.` : '';
+  if (e.gainB >= th) return { accept: true, e, text: `${t.name} accept.${shopNote}` };
   // an offer they can't refuse: far more on the open market than what they give, however it fits their plans
   if (refuseMargin(lg, b, aGets, bGets) >= 0) return { accept: true, e, overpay: true, text: `${t.name} accept – an offer they can't refuse. On the open market you are paying far more than he is worth.` };
   const gap = th - e.gainB;
@@ -1138,7 +1217,8 @@ export function aiResponse(lg: League, a: string, b: string, aGets: TradeAsset[]
   if (afterPay(lg, b, inB, outB) > hardCap(lg) - 0.03 && sal(lg, inB) > sal(lg, outB)) why.push('getting close to the hard cap');
   if (inB.length >= 2 && outB.length === 1) why.push('several average players don\'t replace one good one');
   const strat = t.mode === 'capclear' ? 'They are near the hard cap – every dollar saved matters.' : t.mode === 'retool' ? 'They are stuck in the middle and open to side moves – a better fit matters more to them than raw value.' : t.mode === 'rising' ? 'A young rising team – they won\'t part with youth and want players who fit a few years out.' : t.mode === 'allin' ? 'They are all-in – only what helps them win now matters.' : t.mode === 'tank' ? 'They are tanking – wins don\'t matter this season, picks and youth do.' : t.strategy === 'rebuild' ? 'They are rebuilding, so they value young players and picks more.' : t.strategy === 'contend' ? 'They are contending and don\'t want to weaken the current roster.' : '';
-  return { accept: false, e, text: `${t.name} decline: ${gap < 3 ? 'close, but they need a little more' : gap < 10 ? 'not enough value' : 'the offer is far from acceptable'}${why.length ? ` (${why.join('; ')})` : ''}. ${strat}`.trim() };
+  const after = blk.want.length ? ` They are after: ${blk.want.join(', ').toLowerCase()} (${blk.wantWhy}).` : '';
+  return { accept: false, e, text: `${t.name} decline: ${gap < 3 ? 'close, but they need a little more' : gap < 10 ? 'not enough value' : 'the offer is far from acceptable'}${why.length ? ` (${why.join('; ')})` : ''}.${shopNote} ${strat}${after}`.trim() };
 }
 
 /**

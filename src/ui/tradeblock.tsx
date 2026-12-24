@@ -14,6 +14,7 @@ import { TL } from './nav';
 import { ownerName } from './pickboard';
 import { PotOf } from './potgrade';
 import { tradeValue } from '../ai/tradevalue';
+import { cpuBlock, wantFit } from '../ai/block';
 
 /** This season's line (or last season's regular-season one before the games start). */
 function lineOf(lg: any, p: any) {
@@ -59,15 +60,7 @@ function BlockTable({ lg, tid, picked, toggle, openPlayer }: any) {
 
 export const WANTS = ['Young players', 'Draft picks', 'Cap space', 'Win-now help', 'A star', 'Guards', 'Wings', 'Bigs', 'Shooting', 'Defense'];
 
-/** What a computer team would put on the block: players outside its core and young pieces, best first. */
-function aiBlock(lg: any, tid: string) {
-  const t = lg.teams[tid], pl = planOf(lg, tid);
-  const pids = t.roster.map((id: string) => lg.players[id]).filter((p: any) => !keeps(lg, tid, p) && shownOvr(p.z, p.id) >= 72)
-    .sort((a: any, b: any) => shownOvr(b.z, b.id) - shownOvr(a.z, a.id)).slice(0, 3).map((p: any) => p.id);
-  const want = !pl ? [] : pl.stage === 'rebuild' || pl.stage === 'build' ? ['Young players', 'Draft picks', 'Cap space'] : ['Win-now help', ...(pl.stage === 'contend' ? ['A star'] : [])];
-  return { pids, want, note: '' };
-}
-export const blockOf = (lg: any, tid: string) => (isHuman(lg, tid) ? lg.tradeBlock?.[tid] : aiBlock(lg, tid)) ?? null;
+export const blockOf = (lg: any, tid: string) => (isHuman(lg, tid) ? lg.tradeBlock?.[tid] : cpuBlock(lg, tid)) ?? null;
 
 export function TradeBlock({ lg, openPlayer, offer, onDone }: any) {
   const me = lg.userTid;
@@ -76,20 +69,26 @@ export function TradeBlock({ lg, openPlayer, offer, onDone }: any) {
   const [pids, setPids] = useState<string[]>(mine.pids);
   const [want, setWant] = useState<string[]>(mine.want);
   const [note, setNote] = useState<string>(mine.note ?? '');
-  const [showAi, setShowAi] = useState(false);
+  const [showAi, setShowAi] = useState(true);
   const [msg, setMsg] = useState('');
   const save = () => { const r = run(lg, { t: 'setBlock', pids, want, note: note.slice(0, 200) }); setMsg(r.msg); setEdit(false); onDone(); };
   const teams = (Object.values(lg.teams) as any[]).filter(t => t.active && t.tid !== me);
   const people = teams.filter(t => isHuman(lg, t.tid) && lg.tradeBlock?.[t.tid]?.pids?.length);
-  const cpu = showAi ? teams.filter(t => !isHuman(lg, t.tid)).map(t => ({ t, b: aiBlock(lg, t.tid) })).filter(x => x.b.pids.length) : [];
-  const Player = ({ pid, tid }: any) => { const p = lg.players[pid]; if (!p || p.tid !== tid) return null; return (
+  const cpu = showAi ? teams.filter(t => !isHuman(lg, t.tid)).map(t => ({ t, b: cpuBlock(lg, t.tid) })).filter(x => x.b.pids.length) : [];
+  // which of my players fit what a team is after (not my best two: those are not what a block is about)
+  const myRos = me ? lg.teams[me].roster.map((id: string) => lg.players[id]).filter(Boolean) : [];
+  const myTop = new Set([...myRos].sort((a: any, b: any) => shownOvr(b.z, b.id) - shownOvr(a.z, a.id)).slice(0, 2).map((p: any) => p.id));
+  const fitsFor = (b: any) => myRos.filter((p: any) => !myTop.has(p.id)).map((p: any) => ({ p, f: wantFit(lg, b.want, [{ pid: p.id }]) })).filter((x: any) => x.f >= 0.9).sort((x: any, y: any) => y.f - x.f || shownOvr(y.p.z, y.p.id) - shownOvr(x.p.z, x.p.id)).slice(0, 3).map((x: any) => x.p);
+  const Player = ({ pid, tid, why }: any) => { const p = lg.players[pid]; if (!p || p.tid !== tid) return null; return (
     <li><button className="link" onClick={() => openPlayer(pid)}>{p.name}</button> <span className="dim">{posLabel(p)} · OVR {shownOvr(p.z, p.id)} · pot. </span><PotOf p={p} s={lg.season} /><span className="dim"> · age {ageIn(p, lg.season)} · {money(p.contract.sal, lg.season)} through ’{String(p.contract.exp).slice(2)}{(() => { const x = lineOf(lg, p); return x ? ` · ${f1(x.l.pts / x.l.gp)} pts, ${f1((x.l.orb + x.l.drb) / x.l.gp)} reb, ${f1(x.l.ast / x.l.gp)} ast${x.last ? ' last season' : ''}` : ''; })()}</span>
-      {tid !== me && me && <> <button className="small" onClick={() => offer(tid, pid)}>Make an offer</button></>}</li>); };
+      {tid !== me && me && <> <button className="small" onClick={() => offer(tid, pid)}>Make an offer</button></>}
+      {why && <div className="block-why">Why: {why}</div>}</li>); };
   const Card = ({ t, b, who }: any) => (
     <div className="block-card">
       <div className="team-head"><h3><TL tid={t.tid} /></h3><span className="dim">{who}</span></div>
-      <ul className="pop-assets">{b.pids.map((pid: string) => <Player key={pid} pid={pid} tid={t.tid} />)}</ul>
-      {b.want?.length > 0 && <p className="small-t">Looking for: {b.want.map((w: string) => <span key={w} className="chip tiny">{w}</span>)}</p>}
+      <ul className="pop-assets">{b.pids.map((pid: string) => <Player key={pid} pid={pid} tid={t.tid} why={b.why?.[pid]} />)}</ul>
+      {b.want?.length > 0 && <p className="small-t">Looking for: {b.want.map((w: string) => <span key={w} className="chip tiny">{w}</span>)}{b.wantWhy && <span className="dim"> – {b.wantWhy}</span>}</p>}
+      {b.why && me && (() => { const f = fitsFor(b); return f.length ? <p className="small-t dim">From your team that fits: {f.map((p: any, i: number) => <span key={p.id}>{i ? ', ' : ''}<button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button></span>)}</p> : null; })()}
       {b.note && <p className="note">“{b.note}”</p>}
     </div>
   );
@@ -112,7 +111,7 @@ export function TradeBlock({ lg, openPlayer, offer, onDone }: any) {
       </div>)}
       {people.map(t => <Card key={t.tid} t={t} b={lg.tradeBlock[t.tid]} who={ownerName(lg, t.tid) ?? ''} />)}
       {!people.length && <p className="note">{(lg.humans?.length ?? 0) > 1 ? 'Nobody else has put players on the block yet.' : ''}</p>}
-      <label className="chk"><input type="checkbox" checked={showAi} onChange={e => setShowAi(e.target.checked)} /> Show what computer teams would move (players outside their core)</label>
+      <label className="chk"><input type="checkbox" checked={showAi} onChange={e => setShowAi(e.target.checked)} /> Show computer teams' blocks (who they are shopping and why)</label>
       {cpu.map(({ t, b }) => <Card key={t.tid} t={t} b={b} who="CPU" />)}
       {msg && <p className="ok-msg">{msg}</p>}
     </div>

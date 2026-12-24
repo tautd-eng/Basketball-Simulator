@@ -2155,3 +2155,5 @@ main select option { background: var(--surface); color: var(--ink); }
 .finder-tbl tr.lowball td { opacity: 0.85; }
 
 .opt-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+
+.block-why { font-size: .82em; opacity: .8; margin: 2px 0 6px 2px; font-style: italic; }
