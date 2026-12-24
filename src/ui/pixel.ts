@@ -1444,6 +1444,13 @@ export class PixelCourt {
       }
       case 'steal': {
         this.halfcourt(def);
+        // where steals happen: out on the floor, a jumped passing lane or a strip between the arc and half court –
+        // not next to the man he guarded in the corner (from there the first pass looked like an inbound)
+        const st = this.P(h.pid);
+        if (st) {
+          const rel = Math.max(19, Math.min(32, (st.tx - O.x) * s + 8));
+          st.tx = O.x + s * rel; st.td = Math.max(12, Math.min(38, 25 + (st.td - 25) * 0.5)); st.beh = { k: 'spot' };
+        }
         this.give(h.pid);
         return;
       }
