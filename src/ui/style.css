@@ -2151,3 +2151,5 @@ main select option { background: var(--surface); color: var(--ink); }
 .spoiler-bar .sp-h { font-weight: 600; }
 .spoiler-bar .sp-item { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ready-wait { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+.finder-tbl tr.lowball td { opacity: 0.85; }

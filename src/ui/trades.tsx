@@ -264,7 +264,7 @@ export function Trades({ lg, openPlayer, onDone, seed }: any) {
         </div>
         <div className="finder">
           <h3>Trade finder</h3>
-          <p className="note">Tick what {lg.teams[a].abbr} would give, what {lg.teams[a].abbr} want, or both – the finder looks for deals the other GM accepts and that are worth about as much as what you put in. When you want someone, it also shows what it would take if you are willing to overpay. “Any return” can be narrowed to young players, picks, win-now players or cap relief – the GMs judge your players the same either way. “Load” puts the deal into the proposal above.</p>
+          <p className="note">Tick what {lg.teams[a].abbr} would give, what {lg.teams[a].abbr} want, or both – the finder looks for deals the other GM accepts and that are worth about as much as what you put in. When you want someone, it also shows what it would take if you are willing to overpay. When nobody pays a fair price for what you offer, you still see what teams would really do: a <b>Lowball</b> (the most they would give) or a <b>Salary dump</b> (what it costs to move a contract nobody wants). “Any return” can be narrowed to young players, picks, win-now players or cap relief – the GMs judge your players the same either way. “Load” puts the deal into the proposal above.</p>
           <div className="def-row">
             <select aria-label="Where to look" value={scope} onChange={e => setScope(e.target.value as any)} disabled={bGives.length > 0}>
               <option value="all">All teams</option>
@@ -282,8 +282,8 @@ export function Trades({ lg, openPlayer, onDone, seed }: any) {
           {found && found.length > 0 && <div className="def-row"><span className="dim">Players you get at:</span><PosFilter value={fPos} onChange={setFPos} /></div>}
           {shown && (shown.length ? <div className="tbl-wrap"><table className="tbl finder-tbl">
             <thead><tr><th className="l">Partner</th><th className="l" title="Each player: position, age, OVR, potential (scouts), salary, contract">{lg.teams[a].abbr} get <span className="dim small-t">pos · age · OVR · pot. · salary · contract</span></th><th className="l">{lg.teams[a].abbr} give</th><th title="Market value received vs given">Value</th><th></th></tr></thead>
-            <tbody>{shown.map((r: any, i: number) => <tr key={i} className={r.overpay ? 'overpay' : ''}>
-              <td className="l"><TL tid={r.tid} abbr />{r.overpay && <div><span className="chip tiny warn" title="They would take it – but you give far more than the market says it is worth. Sometimes that is the price of getting your man.">Overpay</span></div>}</td>
+            <tbody>{shown.map((r: any, i: number) => <tr key={i} className={r.overpay ? 'overpay' : r.lowball || r.dump ? 'lowball' : ''}>
+              <td className="l"><TL tid={r.tid} abbr />{r.lowball && <div><span className="chip tiny warn" title="Nobody pays what he is worth – this is the most this team would really give. Yours to take or leave.">Lowball</span></div>}{r.dump && <div><span className="chip tiny" title="Nobody wants this contract as it is: they take him only with a sweetener (the cheapest that works).">Salary dump</span></div>}{r.overpay && <div><span className="chip tiny warn" title="They would take it – but you give far more than the market says it is worth. Sometimes that is the price of getting your man.">Overpay</span></div>}</td>
               <td className="l"><Pkg lg={lg} xs={r.gets} openPlayer={openPlayer} compact /></td>
               <td className="l"><Pkg lg={lg} xs={r.gives} openPlayer={openPlayer} compact /></td>
               <td>{r.getV.toFixed(1)} / {r.giveV.toFixed(1)}</td>

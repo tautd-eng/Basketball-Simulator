@@ -1345,7 +1345,7 @@ export function aiDraftOffers(lg: League, rng: Rng): number {
 }
 
 // ------------------------------------------------------------ trade finder
-export interface FoundTrade { tid: string; gets: TradeAsset[]; gives: TradeAsset[]; gain: number; getV: number; giveV: number; text: string; overpay?: boolean }
+export interface FoundTrade { tid: string; gets: TradeAsset[]; gives: TradeAsset[]; gain: number; getV: number; giveV: number; text: string; overpay?: boolean; lowball?: boolean; dump?: boolean }
 /**
  * Deals an AI team would accept around what the user puts on the table: the user's offered assets (`give`)
  * for something of similar worth from them, or what it takes to land `want`. Ranked by how much they
@@ -1373,6 +1373,7 @@ export function findTrades(lg: League, me: string, give: TradeAsset[], want: Tra
   const teams = (wantOwner ? [wantOwner] : partner ? [partner] : Object.values(lg.teams).filter(t => t.active && t.tid !== me).map(t => t.tid))
     .filter((t): t is string => !!t && t !== me && !isHuman(lg, t));
   const out: FoundTrade[] = [];
+  const extra: FoundTrade[] = [];   // lowballs and salary dumps (only where no team pays a fair price)
   const combos = (pool: { x: TradeAsset; v: number }[], target: number, n: number, deep = false) => {
     const lo = target < 1 ? -Infinity : target * 0.6, hi = target < 1 ? target + 2 : target * (deep ? 1.8 : 1.5);
     const res: { xs: TradeAsset[]; v: number }[] = [];
@@ -1414,6 +1415,20 @@ export function findTrades(lg: League, me: string, give: TradeAsset[], want: Tra
     if (give.length && !want.length) {
       const pool = assetsOf(tid, new Set()).filter(a => kindOk(lg, kind, a.x) && (kind !== 'cap' || !a.x.pid || (lg.players[a.x.pid].contract?.sal ?? 0) < salOf(give) * 0.7));
       for (const c of combos(pool, neutralValue(lg, give), kind === 'any' ? 24 : 40, kind !== 'any')) tryDeal(c.xs, give);
+      // nobody pays a fair price: what this team WOULD give anyway (a lowball – shown, the user decides), and for a
+      // contract nobody wants, what it takes to move it (a sweetener)
+      if (!found.length) {
+        const lb = lowball(lg, me, tid, give, pool, kind);
+        if (lb) extra.push(lb);
+        else if (kind === 'any') {
+          // a sweetener, not a fire sale: picks and small pieces only, about a first-round pick's worth at most
+          const cheapD = cheapestSweetener(lg, me, tid, give);
+          const ds = [...(cheapD ? [cheapD] : []), ...overpays(lg, me, tid, [], give, true)].map(d => ({ d, add: d.gives.filter(x => !give.some(g => aKey(g) === aKey(x))) }))
+            .filter(({ add }) => add.length && neutralValue(lg, add) <= DUMP_MAX && add.every(x => !x.pid || neutralValue(lg, [x]) < 1.5))
+            .sort((u, v) => neutralValue(lg, u.add) - neutralValue(lg, v.add));
+          for (const { d, add } of ds.slice(0, 1)) extra.push({ ...d, overpay: false, dump: true, text: `${lg.teams[tid].abbr} take ${describeAssets(lg, give)} if you add ${describeAssets(lg, add)}` });
+        }
+      }
     } else if (want.length && !give.length) {
       for (const c of combos(assetsOf(me, new Set()), neutralValue(lg, want), 30)) tryDeal(want, c.xs);
     } else {
@@ -1434,7 +1449,37 @@ export function findTrades(lg: League, me: string, give: TradeAsset[], want: Tra
   }
   const fair = out.filter(o => !o.overpay).sort((a, b) => (b.getV - b.giveV) - (a.getV - a.giveV));
   const ovs = out.filter(o => o.overpay).sort((a, b) => a.giveV - b.giveV).slice(0, 3);
-  return [...fair.slice(0, Math.max(0, limit - ovs.length)), ...ovs];
+  // few fair offers: the low ones too (the best of them first), then what it costs to move a contract nobody wants
+  for (const o of extra) if ((o as any).fairish) { delete (o as any).fairish; fair.push(o); }
+  fair.sort((a, b) => (b.getV - b.giveV) - (a.getV - a.giveV));
+  const lows = extra.filter(o => o.lowball).sort((a, b) => b.getV - a.getV);
+  const dumps = extra.filter(o => o.dump).sort((a, b) => a.giveV - b.giveV);
+  const room = Math.max(0, limit - ovs.length);
+  const tail = fair.length >= 4 ? [] : [...lows.slice(0, Math.max(4, room - fair.length)), ...(lows.length < 3 ? dumps.slice(0, 3) : [])];
+  return [...fair.slice(0, room), ...tail, ...ovs];
+}
+
+/**
+ * The best a team would really give for these assets when it will not pay what they are worth: cheaper pieces of
+ * its own (one or two), or nothing at all – just taking the contract into its cap room.
+ */
+function lowball(lg: League, me: string, tid: string, give: TradeAsset[], pool: { x: TradeAsset; v: number }[], kind: FindKind): FoundTrade | null {
+  const target = neutralValue(lg, give);
+  const cheap = pool.filter(a => a.v < Math.max(0.6, target * 0.8)).sort((a, b) => b.v - a.v).slice(0, 12);
+  const tries: TradeAsset[][] = [...cheap.map(a => [a.x])];
+  for (let i = 0; i < Math.min(8, cheap.length); i++) for (let j = i + 1; j < Math.min(8, cheap.length); j++) tries.push([cheap[i].x, cheap[j].x]);
+  if (kind === 'any' || kind === 'cap') tries.push([]);
+  let best: { gets: TradeAsset[]; v: number } | null = null;
+  for (const gets of tries) {
+    const v = neutralValue(lg, gets);
+    if (best && v <= best.v) continue;
+    if (!aiResponse(lg, me, tid, gets, give).accept) continue;
+    best = { gets, v };
+  }
+  if (!best) return null;
+  const r = aiResponse(lg, me, tid, best.gets, give);
+  return { tid, gets: best.gets, gives: give, gain: r.e.gainA, getV: best.v, giveV: target, lowball: best.v < target * 0.75 - 0.3, fairish: best.v >= target * 0.75 - 0.3,
+    text: `${lg.teams[me].abbr} get ${best.gets.length ? describeAssets(lg, best.gets) : 'nothing (cap room)'}; ${lg.teams[tid].abbr} get ${describeAssets(lg, give)}` };
 }
 
 const aKey = (x: TradeAsset) => x.pid ? 'p' + x.pid : x.pick ? 'k' + pkKey(x.pick) : 'r' + JSON.stringify(x.right);
@@ -1445,7 +1490,27 @@ const sameSet = (a: TradeAsset[], b: TradeAsset[]) => a.length === b.length && a
  * moves the GM's verdict most (fixing cap or roster rules first), until he accepts or the package hits its limit.
  * Three tries: anything goes, keep the user's two best players, and picks first.
  */
-function overpays(lg: League, me: string, tid: string, want: TradeAsset[], give: TradeAsset[]): FoundTrade[] {
+/** The smallest sweetener that moves a contract: the user's cheapest picks and small pieces, one, then two. */
+function cheapestSweetener(lg: League, me: string, tid: string, give: TradeAsset[]): FoundTrade | null {
+  const skip = new Set(give.map(aKey));
+  const c = [
+    ...(lg.picks ?? []).filter(p => p.owner === me && !pickUsed(lg, p) && !pickTied(lg, p)).map(p => ({ pick: { season: p.season, round: p.round, orig: p.orig } } as TradeAsset)),
+    ...lg.teams[me].roster.map(pid => lg.players[pid]).filter(p => !tradeLocked(lg, p)).map(p => ({ pid: p.id } as TradeAsset)),
+  ].filter(x => !skip.has(aKey(x))).map(x => ({ x, v: neutralValue(lg, [x]) })).filter(a => a.v > 0.02 && a.v < 1.5).sort((a, b) => a.v - b.v).slice(0, 10);
+  const tries: TradeAsset[][] = [...c.map(a => [a.x])];
+  for (let i = 0; i < Math.min(6, c.length); i++) for (let j = i + 1; j < Math.min(6, c.length); j++) tries.push([c[i].x, c[j].x]);
+  tries.sort((a, b) => neutralValue(lg, a) - neutralValue(lg, b));
+  for (const add of tries) {
+    const pkg = [...give, ...add];
+    if (!aiResponse(lg, me, tid, [], pkg).accept) continue;
+    const r = aiResponse(lg, me, tid, [], pkg);
+    return { tid, gets: [], gives: pkg, gain: r.e.gainA, getV: 0, giveV: neutralValue(lg, pkg), text: '' };
+  }
+  return null;
+}
+/** most a salary dump costs in sweeteners (neutral value: about one first-round pick) */
+const DUMP_MAX = 3;
+function overpays(lg: League, me: string, tid: string, want: TradeAsset[], give: TradeAsset[], sweetOnly = false): FoundTrade[] {
   const mv = (x: TradeAsset) => neutralValue(lg, [x]);
   const skip = new Set([...want, ...give].map(aKey));
   const mine: { x: TradeAsset; v: number; sal: number; isPick: boolean }[] = [
@@ -1453,6 +1518,7 @@ function overpays(lg: League, me: string, tid: string, want: TradeAsset[], give:
     ...(lg.picks ?? []).filter(p => p.owner === me && !pickUsed(lg, p) && !pickTied(lg, p)).map(p => ({ x: { pick: { season: p.season, round: p.round, orig: p.orig } } as TradeAsset, v: 0, sal: 0, isPick: true })),
   ].filter(c => !skip.has(aKey(c.x)));
   for (const c of mine) c.v = mv(c.x);
+  if (sweetOnly) for (let i = mine.length - 1; i >= 0; i--) if (!mine[i].isPick && mine[i].v >= 1.5) mine.splice(i, 1);
   const best2 = new Set(mine.filter(c => !c.isPick).sort((a, b) => b.v - a.v).slice(0, 2).map(c => aKey(c.x)));
   const wantV = neutralValue(lg, want);
   const res: FoundTrade[] = [];
