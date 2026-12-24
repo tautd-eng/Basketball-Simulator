@@ -570,9 +570,10 @@ const seasonLabelOf = (s: number) => `${s - 1}–${String(s).slice(2)}`;
 /**
  * The team with his Bird rights can offer more than anyone else (a year more, bigger raises) – worth about a tenth of
  * the deal to him; together with knowing the place it keeps most good players at home unless another team is clearly
- * better for him. The same edge for people's teams and the computer's.
+ * better for him. The same edge for people's teams and the computer's. (Worth 0.07: at 0.1 nearly every good free
+ * agent who reached the market went home.)
  */
-const birdEdge = (p: Player, tid: string) => (p.bird === tid ? 0.1 : 0);
+const birdEdge = (p: Player, tid: string) => (p.bird === tid ? 0.07 : 0);
 /** How far a thin market can bring a free agent's expectation down in each wave (share of his value). */
 const MKT_FLOOR = [1, 0.85, 0.75, 0.6];
 export function readMarket(lg: League) {

@@ -278,7 +278,7 @@ function Extensions({ lg, openPlayer, onChange }: any) {
             <PFace lg={lg} p={p} size={56} />
             <b className="ext-n">{p.name}</b>
             <span className="small-t dim">{posLabel(p)} · {ageIn(p, lg.season)} yrs · now {pc(p.contract.sal)}</span>
-            <span className="ext-ask">{n ? (n.out ? <span className="neg">wants out</span> : <>asks <b>{pc(n.need)}</b></>) : '–'}</span>
+            <span className="ext-ask">{n ? (n.tests ? <span className="neg">tests free agency</span> : n.out ? <span className="neg">wants out</span> : <>asks <b>{pc(n.need)}</b></>) : '–'}</span>
             <span className="ext-meter" title={`Wants to stay: ${stay}/100`}><i style={{ width: `${stay}%`, background: stay >= 60 ? 'var(--pos, #3fb565)' : stay >= 40 ? '#e0b84f' : 'var(--neg, #e05a5a)' }} /></span>
             <span className="small-t dim">{stay >= 60 ? 'wants to stay' : stay >= 40 ? 'open to it' : 'not keen'}</span>
             <span className="ext-go">{open === p.id ? 'Close ▴' : 'Negotiate ▾'}</span>

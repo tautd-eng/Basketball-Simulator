@@ -134,7 +134,17 @@ export const TRAIT_LABELS: [keyof Traits, string][] = [['money', 'Money'], ['win
  * Beyond money: how this season goes for him and the team, security for
  * veterans, and young players who expect to improve betting on themselves.
  */
-export interface ExtNeed { need: number; why: string[]; interest: number; ask: number; parts: { t: string; pct: number }[]; out?: boolean }
+export interface ExtNeed { need: number; why: string[]; interest: number; ask: number; parts: { t: string; pct: number }[]; out?: boolean; tests?: boolean }
+/** willing: the chance a player signs an extension in his contract year (before likes and dislikes) */
+export const EXT = { willing: 0.25, rethinkAt: 30 };
+function wantsMarket(p: Player, season: number, tr: Traits, d: number, age: number, phase = 0) {
+  let w = EXT.willing + 1.8 * d + 0.25 * (tr.loyal - 0.4) - 0.2 * (tr.money - 0.5) + (age >= 32 ? 0.2 : age >= 30 ? 0.1 : age <= 25 ? -0.05 : 0);
+  w = Math.max(0.08, Math.min(0.9, w));
+  // a fixed draw for this player and season
+  let h = 2166136261;
+  for (const c of p.id + ':' + season + ':' + phase) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return ((h >>> 0) % 10000) / 10000 >= w;
+}
 export function extensionNeed(lg: League, p: Player, tid: string, years: number): ExtNeed {
   const N = lg.season + 1;
   const tr = traits(p, lg.season);
@@ -175,7 +185,15 @@ export function extensionNeed(lg: League, p: Player, tid: string, years: number)
     { t: 'priced on his expected growth (long deal, young)', pct: young - 1 },
   ].filter(x => Math.abs(x.pct) >= 0.005);
   // he wants more than any team may pay: no extension – he goes to free agency
-  return { need, why, interest, ask, parts, out: raw > max * 1.0001 && stay < 0 };
+  let out = raw > max * 1.0001 && stay < 0;
+  // many good players want to see what the market says before they commit (decided once a season, so asking again
+  // does not change it): the more he likes it here and the older he is, the likelier he signs now
+  // he thinks it over once early in the season and again after about 30 games, when he sees how the year is going
+  const tgp = lg.teams[tid] ? lg.teams[tid].w + lg.teams[tid].l : 0;
+  const later = tgp >= EXT.rethinkAt;
+  const tests = !out && wantsMarket(p, lg.season, tr, d, age, later ? 1 : 0);
+  if (tests) { out = true; why.unshift(later ? 'wants to test free agency' : `wants to test free agency – may think again after ${EXT.rethinkAt} games`); }
+  return { need, why, interest, ask, parts, out, tests };
 }
 
 /**

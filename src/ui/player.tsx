@@ -20,7 +20,7 @@ import { todayIndex } from '../league/league';
 import { RATING_LABELS, ratingOf, shownOvr as ovrOf, shownFromRaw, histShown, shownFromBpm, perD, rimD, postD, attrOf } from '../data';
 import { ageIn } from '../players';
 import { SortTable, f1, f0, pctf, div } from './sorttable';
-import { traits, TRAIT_LABELS, reasons, extensionNeed, extensionChance, preferredYears } from '../league/prefs';
+import { traits, TRAIT_LABELS, reasons, extensionNeed, extensionChance, preferredYears, EXT } from '../league/prefs';
 import { extendable, userExtend, talksLeft } from '../league/extensions';
 import { deadlineDay } from '../ai/trades';
 import { maxSalary } from '../ai/value';
@@ -243,6 +243,7 @@ export function ExtensionBox({ lg, p, onChange, compact, openPlayer }: any) {
         {cooling ? (talks === 'wait' ? <>He turned down your offer – he will listen once more on deadline day (day {deadlineDay(lg) + 1}).</> : <>He turned down your offers – no more extension talks this season; he goes to free agency.</>)
           : ch.chance >= 1 ? <>He signs – this is his number{offer > ch.need + 1e-4 ? ` (you are paying ${((offer - ch.need) * 100).toFixed(2)}% more than you need to)` : ''}.</>
           : ch.chance > 0 ? <>A gamble: he takes {((1 - offer / ch.need) * 100).toFixed(1)}% less than his number only if he wants to stay. A no before the deadline leaves you one last try on deadline day; a second no and he goes to free agency.</>
+          : est.tests ? <>He wants to see what the market says first{(lg.teams[lg.userTid].w + lg.teams[lg.userTid].l) < EXT.rethinkAt ? <> – he may think again after {EXT.rethinkAt} games, once he sees how the season goes</> : <>: no extension this season – he goes to free agency (you keep his Bird rights and can bid for him there)</>}.</>
           : est.out ? <>He wants out: what he would ask to stay is more than a max contract – he is going to free agency.</>
           : <>He will not take this – {est.interest < 40 ? 'he is not sold on staying, so no discount at all.' : 'too far under his number.'}</>}
       </div>

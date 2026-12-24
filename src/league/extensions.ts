@@ -89,7 +89,9 @@ export function aiExtensions(lg: League, rng: Rng, chance = 0.12) {
       // a rebuilding team does not extend veterans – unless he is one of the players it builds around
       if (t.strategy === 'rebuild' && ageIn(p, N) >= 30 && !keeps(lg, t.tid, p)) continue;
       const years = contractYears(p, N, () => rng.next());
-      const { need } = extensionNeed(lg, p, t.tid, years);
+      const e = extensionNeed(lg, p, t.tid, years);
+      if (e.out) continue;   // he will not sign now (wants more than anyone may pay, or to test free agency)
+      const need = e.need;
       const worth = playerValue(p, N, t.strategy) / Math.max(MIN_SAL, need);
       if (worth < 12) continue;
       // the team offers a little under his number and meets him if he insists
