@@ -475,7 +475,7 @@ export class PixelCourt {
       const q = p && !p.leaving ? (head ? head(p) : proj(p.x, p.d, f.at.z)) : proj(f.at.x, f.at.d, f.at.z);
       let x = Math.max(minX, Math.min(maxX, q.x)), y = Math.max(minY, q.y - lift - u * rise);
       // stack: move up past any call it would touch (by the size of the lettering, as drawn)
-      const box = (o: Floater) => { const e = o as any; if (e.bw) return { w: e.bw as number, h: e.bh as number }; const h = (o.big ? (this.arena ? 11 : 12) : 7) * 1.12 / this.z; return { w: o.text.length * h * 0.33 + 1, h: h * 1.08 }; };
+      const box = (o: Floater) => { const e = o as any; if (e.bw) return { w: e.bw as number, h: e.bh as number }; const h = (o.big ? (this.arena ? 11 : 12) : 7) * 1.12 / this.z; return { w: o.text.length * h * 0.33 + 1, h: h * 1.24 }; };
       const me = box(f), touch = (o: { f: Floater; x: number; y: number }) => { const b = box(o.f); return Math.abs(o.x - x) < me.w + b.w && Math.abs(o.y - y) < (me.h + b.h) / 2 - 0.01; };
       for (let it = 0; it < 6; it++) { const hit = out.find(touch); if (!hit) break; y = hit.y - (me.h + box(hit.f).h) / 2; }
       // no room above (he is at the top of the picture): under the calls already there
@@ -1271,6 +1271,7 @@ export class PixelCourt {
     const o = this.dRing; if (!o || o.rim || o.v !== 'beaten' || o.rel === undefined || this.v < o.from || this.v > o.rel + 0.15) return;
     const a = this.P(o.pid); if (!a) return;
     for (const q of this.on(other(a.side))) {
+      if (q.pid === this.blkPid) continue;
       const R = q.pid === o.dm ? (this.v > o.rel - 0.25 ? 4.6 : 6) : 7.5;
       const tx = q.tx - a.x, td = q.td - a.d, l = hyp(tx, td), now = hyp(q.x - a.x, q.d - a.d);
       if (l >= R && now >= R) continue;
@@ -1369,7 +1370,7 @@ export class PixelCourt {
         (p as any).away = go;
         want = go || this.ball.holder === pid ? (Math.abs(p.vx) > Math.abs(p.vd) * 0.4 ? toward(p.vx, 3) : pf) : spd < 9 ? toward(bp.x - p.x, 4) : pf;
       }
-      if (want !== p.face && (p.ft > 0.6 || (Math.abs(p.vx) > 11 && p.ft > 0.22))) { p.face = want; p.ft = 0; }
+      if (want !== p.face && (p.ft > ((p as any).turned && watching ? 0.3 : 0.6) || (Math.abs(p.vx) > 11 && p.ft > 0.22))) { p.face = want; p.ft = 0; }
 
       if (p.pose === 'screen' && p.pt > 0) {
         const late = (p as any).scrT ?? 0;
@@ -1728,7 +1729,7 @@ export class PixelCourt {
         if (!p) return;
         this.go(p, this.ball.x, this.ball.d, JOG);
         const bx = this.ball.x, bd = this.ball.d;
-        add(Math.min(L - 0.1, 0.2 + hyp(p.x - bx, p.d - bd) / JOG + 0.2), () => { if (!this.ball.holder && !this.ball.fly) this.give(p.pid); });
+        add(Math.min(L - 0.1, 0.2 + hyp(p.x - bx, p.d - bd) / JOG + 0.2), () => { if (this.ball.holder || this.ball.fly) return; if (hyp(p.x - this.ball.x, p.d - this.ball.d) < 3) this.give(p.pid); else this.pickup = { pid: p.pid }; });
       });
       if (k === 0) add(0, () => this.setupTip());
     }
@@ -2099,6 +2100,7 @@ export class PixelCourt {
           let sideL = r() < 0.5;
           add(at, () => { if (Math.abs(w.d - 25) > 4) sideL = w.d < 25; this.act = new Set([w.pid, scr.pid]); });
           add(at, () => { const q = this.spot(off, sideL ? 'lb' : 'rb'); this.go(w, q.x, q.d + (sideL ? -3 : 3), JOG); const q2 = this.spot(off, sideL ? 'le' : 're'); this.go(scr, q2.x, q2.d, JOG); });
+          add(at + 0.05, () => { const h = this.P(vh0); if (h && this.ball.holder === vh0 && (Math.sign(h.d - 25) === (sideL ? -1 : 1) || (B.x - h.x) * s < 19)) { const q = this.spot(off, sideL ? 'rs' : 'ls', 2, r); this.go(h, q.x, q.d, RUN * 0.8); } });
           add(at + 0.9, () => this.setPose(scr, 'screen', 0.9));
           add(at + 1.0, () => { const q = this.spot(off, sideL ? 'lw' : 'rw'); this.go(w, q.x, q.d, SPRINT); if (this.scheme === 'switch' && this.switchOn(w.pid, scr.pid)) return; const d = this.defOf(w.pid); if (d) d.beh = { k: 'follow', pid: w.pid, dx: -s * 1.5, dd: sideL ? 2 : -2 }; });
           add(at + 1.7, () => this.pass(w.pid));
@@ -4750,7 +4752,7 @@ export class PixelCourt {
     if (this.label2 && this.label2.pid !== this.label?.pid) { const p = this.players.get(this.label2.pid); if (p) { const q = this.proj(p.x, p.d); this.tagAt(surname(this.o.names[p.pid] ?? ''), q.x, q.y + 4.4, '#e9edf5', this.tc(p.side)[0], 0.9); } }
     for (const o of this.placeFloaters((x, d, z) => this.proj(x, d, Math.min(z, 9)), 6, 6, this.camX + 22, this.camX + VW / this.z - 30, this.camY + 22, 8, p => { const t = topOf(p); return { x: t.x, y: t.y - 4 }; })) this.text(o.f.text, o.x, o.y, o.f.color, o.f.big ? 11 : 7, true, o.alpha);
     // the big calls in the middle of the picture, one under the other
-    { let y = 0; for (const f of this.floaters) if (!f.at) { const u = f.t / f.dur, h = f.big ? 16 : 8; this.text(f.text, VW / 2, Math.max(y, (f.big ? 70 : 84) - u * 10), f.color, h, true, 1 - Math.max(0, u - 0.7) / 0.3, true); y = Math.max(y, (f.big ? 70 : 84) - u * 10) + h * 1.25; } }
+    { let y = 0; for (const f of this.floaters) if (!f.at) { const u = f.t / f.dur, h = f.big ? 16 : 8; this.text(f.text, VW / 2, Math.max(y, (f.big ? 70 : 20) - u * (f.big ? 10 : 4)), f.color, h, true, 1 - Math.max(0, u - 0.7) / 0.3, true); y = Math.max(y, (f.big ? 70 : 20) - u * (f.big ? 10 : 4)) + h * 1.25; } }
   }
 
   // ---------------------------------------------------------------- broadcast look
