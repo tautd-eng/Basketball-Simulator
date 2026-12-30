@@ -12,7 +12,7 @@ import { hash01 } from '../rng';
 import { Timeline } from './timeline';
 import { emblemURL, eraColors } from './emblem';
 import { drawAthleteOutlined as drawAthlete, shrinkAthleteBuffers, shade, Body, Hands, AthPose } from './athlete';
-import { AZ, AXC, AFX, AFY, AYF, VZ, aproj, depthScale, renderCourt, renderStands, Layer } from './arena';
+import { AZ, AXC, AFX, AFY, AYF, VZ, AFONT, aproj, depthScale, renderCourt, floorTexture, renderStands, renderGloss, ballPic, softShadow, Layer, Stands } from './arena';
 
 export const VW = 320, VH = 180;
 const BAR_H = 40;   // the broadcast bar along the bottom (score, clock, the play call), in screen pixels
@@ -183,7 +183,9 @@ export class PixelCourt {
   courtL: Layer | null = null;
   private emblemImg: HTMLImageElement | null = null;
   private emblemOk = false;
-  standsL: (Layer & { cheer: HTMLCanvasElement }) | null = null;
+  standsL: Stands | null = null;
+  private glossL: (Layer & { w: number; h: number }) | null = null;
+  private sideL: Layer | null = null;   // chairs, the scorer's table, the courtside seats
   shake = 0;
   hot = new Map<string, boolean>(); // players on fire (three makes in a row)
   streak = new Map<string, number>();
@@ -250,7 +252,7 @@ export class PixelCourt {
     // the arena scene is drawn at the canvas' full resolution: faces, numbers and shoes keep their detail
     const Rw = this.arena && !this.toon ? Q : 1; // the cartoon look is real pixel art: drawn small, scaled up crisp
     this.canvas.style.imageRendering = this.toon ? 'pixelated' : 'auto';
-    if (Rw !== this.Rw) { this.Rw = Rw; this.buf = null; this.courtL = null; this.standsL = null; }
+    if (Rw !== this.Rw) { this.Rw = Rw; this.buf = null; this.courtL = null; this.standsL = null; this.sideL = null; }
     if (R !== this.R || this.canvas.width !== VW * S * R) {
       this.R = R;
       this.canvas.width = VW * S * R; this.canvas.height = VH * S * R;
@@ -259,7 +261,7 @@ export class PixelCourt {
     this.z = this.arena ? AZ : BZ;
     this.camY = this.arena ? AYF - 32 : 0;
     this.camX = this.arena ? AXC - VW / this.z / 2 : 0;
-    this.boardL = null;
+    this.boardL = null; this.coachPic = {};
     this.benchCache.clear();
   }
 
@@ -459,7 +461,8 @@ export class PixelCourt {
         if (!hit) break;
         y = hit.y - lineH;
       }
-      if (y < minY) y = minY;
+      // no room above (he is at the top of the picture): under the calls already there
+      if (y < minY) { y = minY; for (let it = 0; it < 6; it++) { const hit = out.find(o => Math.abs(o.x - x) < 34 && Math.abs(o.y - y) < lineH * 0.98); if (!hit) break; y = hit.y + lineH; } }
       out.push({ f, x, y, alpha });
     }
     return out;
@@ -3347,8 +3350,8 @@ export class PixelCourt {
     const ctx = this.ctx;
     ctx.setTransform(this.R, 0, 0, this.R, 0, 0);
     const x = VW * S - 52, y = 17 * S + 6;
-    ctx.fillStyle = c.shot <= 5 ? '#7a1010' : 'rgba(10,13,19,0.85)'; ctx.fillRect(x, y, 44, 26);
-    ctx.fillStyle = c.shot <= 5 ? '#ffffff' : '#ff9a3c'; ctx.font = `18px ${this.font}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = c.shot <= 5 ? '#b3141b' : 'rgba(10,13,19,0.85)'; this.round(ctx, x, y, 44, 26, 6); ctx.fill();
+    ctx.fillStyle = c.shot <= 5 ? '#ffffff' : '#ff9a3c'; ctx.font = `800 17px "IBM Plex Sans", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(String(Math.ceil(c.shot - 1e-6)), x + 22, y + 14);
   }
 
@@ -3461,39 +3464,20 @@ export class PixelCourt {
     const g = c.getContext('2d')!, k = KZ;
     g.setTransform(k, 0, 0, k, 0, 0);
     const [prim, sec] = this.tc('h');
-    // surroundings, then the hardwood in long planks
-    g.fillStyle = '#161b24'; g.fillRect(0, 0, VW, VH);
-    const X0 = BOX, Y0 = BOY, W = LEN * BSC, Hh = WID * BSC;
-    g.fillStyle = shade(prim, 0.42); g.fillRect(X0 - 4, Y0 - 4, W + 8, Hh + 8);   // the apron in the team's colour
-    g.fillStyle = '#d6a468'; g.fillRect(X0, Y0, W, Hh);
-    for (let i = 0; i < 60; i++) {
-      const y = Y0 + i * Hh / 60;
-      g.fillStyle = i % 2 ? 'rgba(120,70,20,0.035)' : 'rgba(255,240,210,0.03)'; g.fillRect(X0, y, W, Hh / 60);
-      for (let j = 0; j < 4; j++) { const x = X0 + ((i * 37 + j * 71) % 94) * BSC; g.fillStyle = 'rgba(90,50,15,0.07)'; g.fillRect(x, y, 0.2, Hh / 60); }
-    }
+    // the same floor as in the arena, seen straight from above
+    this.loadEmblem();
+    g.fillStyle = '#10141c'; g.fillRect(0, 0, VW, VH);
+    const X0 = BOX, Y0 = BOY, W = LEN * BSC, Hh = WID * BSC, ppf = Math.ceil(BSC * k);
+    const nm = (this.o.homeName ?? this.o.home.abbr).split(' ').slice(-1)[0];
+    const fl = floorTexture(ppf, ppf, { primary: prim, secondary: sec, abbr: this.o.home.abbr, name: nm, season: this.o.season ?? 2000, emblem: this.emblemOk ? this.emblemImg : null, parquet: this.o.home.tid === 'BOS', board: true });
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(fl.T, X0 - fl.MX * BSC, Y0 - fl.MD * BSC, fl.FW * BSC, fl.FD * BSC); fl.T.width = 1;
+    // the light: pools of it down the middle, the corners in shade
+    for (const x of [0.2, 0.5, 0.8]) { const lx = X0 + W * x, ly = Y0 + Hh * 0.46, gr = g.createRadialGradient(lx, ly, 0, lx, ly, 62); gr.addColorStop(0, 'rgba(255,248,228,0.20)'); gr.addColorStop(1, 'rgba(255,248,228,0)'); g.fillStyle = gr; g.fillRect(lx - 62, ly - 62, 124, 124); }
+    { const cx = X0 + W / 2, cy = Y0 + Hh / 2; g.save(); g.translate(cx, cy); g.scale(1, 0.62); const gr = g.createRadialGradient(0, 0, 70, 0, 0, 185); gr.addColorStop(0, 'rgba(30,14,4,0)'); gr.addColorStop(1, 'rgba(30,14,4,0.36)'); g.fillStyle = gr; g.fillRect(-200, -200, 400, 400); g.restore(); }
     const P = (x: number, d: number) => [X0 + x * BSC, Y0 + d * BSC] as const;
-    // the paint in the home colour, the centre circle too
     for (const side of ['h', 'a'] as const) {
-      const B = this.basket(side), s = this.dir(side), base = B.x + s * 5.25;
-      const [ax, ay] = P(Math.min(base, base - s * 19), 17), [bx, by] = P(Math.max(base, base - s * 19), 33);
-      g.fillStyle = shade(prim, 0.9); g.globalAlpha = 0.85; g.fillRect(ax, ay, bx - ax, by - ay); g.globalAlpha = 1;
-    }
-    { const [cx, cy] = P(47, 25); g.fillStyle = shade(prim, 0.9); g.globalAlpha = 0.85; g.beginPath(); g.arc(cx, cy, 6 * BSC, 0, 7); g.fill(); g.globalAlpha = 1;
-      g.fillStyle = sec; g.beginPath(); g.arc(cx, cy, 2 * BSC, 0, 7); g.fill(); }
-    // lines
-    g.strokeStyle = 'rgba(255,255,255,0.92)'; g.lineWidth = 0.55;
-    g.strokeRect(X0, Y0, W, Hh);
-    const line = (pts: (readonly [number, number])[]) => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
-    line([P(47, 0), P(47, WID)]);
-    { const [cx, cy] = P(47, 25); g.beginPath(); g.arc(cx, cy, 6 * BSC, 0, 7); g.stroke(); }
-    for (const side of ['h', 'a'] as const) {
-      const B = this.basket(side), s = this.dir(side), base = B.x + s * 5.25, ft = base - s * 19;
-      line([P(base, 17), P(ft, 17), P(ft, 33), P(base, 33)]);
-      { const [cx, cy] = P(ft, 25); g.beginPath(); g.arc(cx, cy, 6 * BSC, 0, 7); g.stroke(); }
-      const a0 = Math.asin(22 / 23.75), pts: (readonly [number, number])[] = [P(base, 3), P(base - s * 14, 3)];
-      for (let i = 0; i <= 40; i++) { const a = -a0 + 2 * a0 * i / 40; pts.push(P(B.x - s * 23.75 * Math.cos(a), 25 - 23.75 * Math.sin(a))); }
-      pts.push(P(base - s * 14, 47), P(base, 47)); line(pts);
-      { const [cx, cy] = P(B.x, 25); g.beginPath(); g.arc(cx, cy, 4 * BSC, s > 0 ? Math.PI / 2 : -Math.PI / 2, s > 0 ? Math.PI * 1.5 : Math.PI / 2); g.stroke(); }   // restricted area
+      const B = this.basket(side), s = this.dir(side);
       // the backboard and the stanchion behind it
       const [bx0, by0] = P(B.x + s * 1.25, 22), [, by1] = P(B.x + s * 1.25, 28);
       g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(bx0 + s * 0.6 - 0.6, by0 + 1.2, 1.2, by1 - by0);
@@ -3501,10 +3485,6 @@ export class PixelCourt {
       const [sx, sy] = P(B.x + s * 4.2, 25); g.fillStyle = '#2b2f38'; g.fillRect(sx - 1.4, sy - 2.2, 2.8, 4.4);
       g.fillStyle = '#c9cdd6'; g.fillRect(Math.min(bx0, sx), sy - 0.35, Math.abs(sx - bx0), 0.7);
     }
-    // the home team's name along both baselines' aprons, the abbreviation at centre court
-    g.fillStyle = 'rgba(255,255,255,0.85)'; g.font = `bold 5px ${this.font}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const name = (this.o.homeName ?? this.o.home.abbr).toUpperCase();
-    g.fillText(name, X0 + W * 0.25, Y0 + Hh + 2.3); g.fillText(name, X0 + W * 0.75, Y0 + Hh + 2.3);
     this.boardL = c;
     return c;
   }
@@ -3568,7 +3548,7 @@ export class PixelCourt {
     const TW = 5 * BSC;   // a bust is about five feet wide on the floor
     for (const p of list) {
       const g0 = this.proj(p.x, p.d), lift = Math.min(1, p.z / 3.5);
-      ctx.fillStyle = `rgba(0,0,0,${0.3 - lift * 0.12})`; ctx.beginPath(); ctx.ellipse(g0.x, g0.y + 0.4, TW * 0.42 * (1 - lift * 0.25), TW * 0.16 * (1 - lift * 0.25), 0, 0, 7); ctx.fill();
+      { const w = TW * (1.25 + lift * 0.3), h = TW * 0.52; ctx.globalAlpha = 0.6 - lift * 0.25; ctx.drawImage(softShadow(), g0.x - w / 2 + 0.6, g0.y - h * 0.42, w, h); ctx.globalAlpha = 1; }
     }
     { const g0 = this.proj(b.x, b.d); if (!b.holder || b.fly) { ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(g0.x, g0.y, 1.1 * (1 - Math.min(0.5, b.z / 30)), 0.5, 0, 0, 7); ctx.fill(); } }
     let ballDrawn = false;
@@ -3599,12 +3579,8 @@ export class PixelCourt {
 
   private boardBall(x: number, y: number, r: number, time: number) {
     const ctx = this.ctx;
-    ctx.fillStyle = '#e8762c'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
-    ctx.strokeStyle = 'rgba(60,25,5,0.85)'; ctx.lineWidth = r * 0.16;
-    const a = time * 3;
-    ctx.beginPath(); ctx.moveTo(x - r * Math.cos(a), y - r * Math.sin(a)); ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)); ctx.stroke();
-    ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
-    ctx.fillStyle = 'rgba(255,220,180,0.45)'; ctx.beginPath(); ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.3, 0, 7); ctx.fill();
+    const k = this.canvas.width / VW * this.z, pic = ballPic(Math.min(40, r * k * 1.05), time * 3), w = pic.width / k, h = pic.height / k;   // (drawn at the screen's sharpness)
+    ctx.drawImage(pic, x - w / 2, y - h / 2, w, h);
   }
 
   /** one player: a bust standing on a pill with his number (gold ring around the man with the ball) */
@@ -3669,23 +3645,79 @@ export class PixelCourt {
   // ------------------------------------------------------------ arena mode
   /** buffer pixels per view unit */
   private get K() { return this.z * S * this.Rw; }
-  private layers() {
-    if (this.courtL || typeof document === 'undefined') return;
-    const [p, s2] = this.tc('h');
-    const name = (this.o.homeName ?? this.o.home.abbr).split(' ').slice(-1)[0];
-    // the home team's emblem on the centre circle (an SVG image: redraw the floor once it has loaded)
+  private loadEmblem() {
+    // the home team's emblem for the centre circle and the boards (an SVG image: the floor waits a moment for it)
     if (!this.emblemImg && typeof Image !== 'undefined') {
       const im = new Image();
-      im.onload = () => { this.emblemOk = true; this.courtL = null; };
+      im.onload = () => { this.emblemOk = true; this.courtL = null; this.standsL = null; this.boardL = null; };
       im.src = emblemURL(this.o.home.tid, this.o.home.abbr, this.o.homeName ?? this.o.home.abbr, this.tc('h'));
       this.emblemImg = im;
+      // the lettering's typeface: painted again once it is there
+      const f = (document as any).fonts;
+      try { if (f && !f.check(`700 20px "Barlow Condensed"`)) f.load(`700 20px "Barlow Condensed"`).then((r: any[]) => { if (r?.length) { this.courtL = null; this.standsL = null; this.sideL = null; this.boardL = null; } }).catch(() => {}); } catch { /* optional */ }
     }
-    this.courtL = renderCourt(this.K, { primary: p, secondary: s2, abbr: this.o.home.abbr, name, season: this.o.season ?? 2000, font: this.font, emblem: this.emblemOk ? this.emblemImg : null });
-    this.standsL = renderStands(this.K, { primary: p, secondary: s2, font: this.font, label: name.toUpperCase() });
+  }
+  private layers() {
+    if (typeof document === 'undefined') return;
+    const [p, s2] = this.tc('h');
+    const name = (this.o.homeName ?? this.o.home.abbr).split(' ').slice(-1)[0];
+    this.loadEmblem();
+    const em = this.emblemOk ? this.emblemImg : null;
+    if (!this.courtL) this.courtL = renderCourt(this.K, { primary: p, secondary: s2, abbr: this.o.home.abbr, name, season: this.o.season ?? 2000, emblem: em, parquet: this.o.home.tid === 'BOS' });
+    if (!this.standsL) this.standsL = renderStands(this.K, { primary: p, secondary: s2, label: name.toUpperCase(), abbr: this.o.home.abbr, emblem: em });
+    if (!this.glossL) this.glossL = renderGloss(p);
+    if (!this.sideL) this.sideL = this.renderCourtside();
   }
   private drawLayer(L: { img: HTMLCanvasElement; x0: number; y0: number }, img = L.img) {
     const K = this.K;
     this.ctx.drawImage(img, Math.round((L.x0 - this.camX) * K), Math.round((L.y0 - this.camY) * K));
+  }
+
+  /** The LED boards along the far side: pages in turn, sliding over one another; one for a loud house. */
+  private drawBoards(time: number) {
+    const L = this.standsL; if (!L) return;
+    const g = this.ctx, K = this.K, x = Math.round((L.x0 - this.camX) * K), y = Math.round((L.ledY - this.camY) * K), h = L.led[0].height;
+    const loud = this.cheer > 0.35 && this.cheerSide !== 'a' && !this.ff;
+    if (loud) { g.drawImage(L.led[2], x, y); if (Math.sin(time * 16) > 0.2) { g.globalAlpha = 0.16; g.fillStyle = '#ffffff'; g.fillRect(0, y, this.buf!.width, h); g.globalAlpha = 1; } return; }
+    const D = 13, n = Math.floor(time / D) % 2, u = Math.min(1, (time % D) / 0.7), e = u * u * (3 - 2 * u);
+    if (e >= 1) { g.drawImage(L.led[n], x, y); return; }
+    g.save(); g.beginPath(); g.rect(0, y, this.buf!.width, h); g.clip();
+    g.drawImage(L.led[1 - n], x, y - Math.round(e * h)); g.drawImage(L.led[n], x, y + h - Math.round(e * h));
+    g.restore();
+  }
+
+  private spr = new Map<string, { c: HTMLCanvasElement; x: CanvasRenderingContext2D; ox: number; oy: number; X: number; Y: number; feet?: { x: number; y: number }[]; at: number }>();
+  private frameN = 0;
+  private coachPic: Partial<Record<Side, { c: HTMLCanvasElement; x: CanvasRenderingContext2D; w: number; h: number; at: number }>> = {};
+  /** Every player drawn once a frame on his own little canvas (with the ball in his hands), so the same picture
+   *  can stand on the floor and be mirrored in it. */
+  private spriteOf(p: PSprite, time: number) {
+    const lk = this.looksOf(p.pid), H = this.heightPx(lk, p.d), q = this.proj(p.x, p.d), P = this.toCanvas(q.x, q.y);
+    const W = Math.ceil(H * 2.1), Hh = Math.ceil(H * 1.56 + 7 * VZ * depthScale(p.d) * this.K);
+    let s = this.spr.get(p.pid);
+    if (!s) { const c = document.createElement('canvas'); s = { c, x: c.getContext('2d')!, ox: 0, oy: 0, X: 0, Y: 0, at: -9 }; this.spr.set(p.pid, s); }
+    // a man off the ball with both feet on the floor is redrawn every other frame (he still moves on every one)
+    s.X = Math.round(P.X); s.Y = Math.round(P.Y);
+    if (this.frameN - s.at < 2 && this.frameN > s.at && s.c.width >= W && s.c.height >= Hh && p.z < 0.05 && this.ball.holder !== p.pid && !(p.spin && p.spin > 0)) return s;
+    s.at = this.frameN + (s.at === -9 ? -(this.spr.size % 2) : 0);
+    if (s.c.width < W || s.c.height < Hh) { s.c.width = Math.ceil(W * 1.08); s.c.height = Math.ceil(Hh * 1.08); }
+    const foot = Math.ceil(H * 0.1);
+    s.ox = Math.round(s.c.width / 2); s.oy = s.c.height - foot;
+    const main = this.ctx;
+    s.x.setTransform(1, 0, 0, 1, 0, 0); s.x.globalAlpha = 1; s.x.clearRect(0, 0, s.c.width, s.c.height);
+    s.x.setTransform(1, 0, 0, 1, s.ox - s.X, s.oy - s.Y);
+    this.ctx = s.x;
+    try { this.drawArenaPlayer(p, time); } finally { this.ctx = main; }
+    s.feet = ((p as any).feet as { x: number; y: number }[] | undefined)?.map(f => ({ x: f.x - s!.X, y: f.y - s!.Y }));
+    return s;
+  }
+  /** His mirror image in the varnish: upside down from his feet, fading within a few feet. */
+  private drawReflection(p: PSprite) {
+    const s = this.spr.get(p.pid); if (!s) return;
+    const g = this.ctx, n = 7, h = Math.max(4, Math.round(s.c.height * 0.055)), foot = s.c.height - s.oy;
+    g.save(); g.translate(s.X, s.Y); g.scale(1, -1);
+    for (let i = 0; i < n; i++) { g.globalAlpha = 0.24 * Math.pow(1 - i / n, 1.4); g.drawImage(s.c, 0, s.oy - (i + 1) * h, s.c.width, h, -s.ox, -(i + 1) * h, s.c.width, h); }
+    g.restore(); void foot;
   }
 
   private drawArena(time: number) {
@@ -3696,34 +3728,46 @@ export class PixelCourt {
     }
     if (!this.buf) return;
     const g = this.buf.getContext('2d')!;
-    g.imageSmoothingEnabled = false;
+    g.imageSmoothingEnabled = true;
     this.ctx = g;
     try {
       this.layers();
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.fillStyle = '#0a0d14'; g.fillRect(0, 0, this.buf.width, this.buf.height);
-      // stands (cheering fans bob in waves), courtside, floor
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1;
+      g.fillStyle = '#05070c'; g.fillRect(0, 0, this.buf.width, this.buf.height);
+      const K = this.K;
+      // stands: seated, or on their feet in waves (two frames of it, each block of seats in its own time)
       if (this.standsL) {
+        const L = this.standsL;
         if (this.cheer > 0.15) {
-          const L = this.standsL, K = this.K, cols = 24, w = Math.ceil(L.img.width / cols);
+          const cols = 40, w = Math.ceil(L.img.width / cols), x0 = Math.round((L.x0 - this.camX) * K), y0 = Math.round((L.y0 - this.camY) * K);
           for (let i = 0; i < cols; i++) {
-            const up = Math.sin(time * 9 + i * 1.7) > -0.2;
-            g.drawImage(up ? L.cheer : L.img, i * w, 0, w, L.img.height, Math.round((L.x0 - this.camX) * K) + i * w, Math.round((L.y0 - this.camY) * K) - (up ? 1 : 0), w, L.img.height);
+            if (x0 + (i + 1) * w < 0 || x0 + i * w > this.buf.width) continue;
+            const ph = Math.sin(time * 8.5 + i * 1.9), img = this.cheer < 0.4 && ph < 0 ? L.img : ph > 0 ? L.cheer : L.cheer2;
+            const sw = Math.min(w, L.img.width - i * w); if (sw <= 0) continue;
+            g.drawImage(img, i * w, 0, sw, L.img.height, x0 + i * w, y0, sw, L.img.height);
           }
-        } else this.drawLayer(this.standsL);
+        } else this.drawLayer(L);
       }
       if (this.courtL) this.drawLayer(this.courtL);
+      this.drawBoards(time);
+      // the varnish: lights mirrored in the floor, sliding against it as the camera pans
+      if (this.glossL) { const L = this.glossL; g.drawImage(L.img, (L.x0 - this.camX * 0.72 - 22) * K, (L.y0 - this.camY) * K, L.w * K, L.h * K); }
       this.drawCourtside(time);
-      // recent shots on the floor
+      // recent shots on the floor: a ring for a make, a cross for a miss, painted flat
       for (const m of this.marks) {
-        const q = this.proj(m.x, m.d), P = this.toCanvas(q.x, q.y), r = Math.max(2, Math.round(this.K * 0.9));
-        g.globalAlpha = Math.max(0, 1 - m.t / 9) * 0.9;
-        if (m.made) { g.fillStyle = '#0b0d12'; g.fillRect(Math.round(P.X - r - 1), Math.round(P.Y - r * 0.6 - 1), 2 * r + 2, Math.round(r * 1.2) + 2); g.fillStyle = '#3ddc6e'; g.fillRect(Math.round(P.X - r), Math.round(P.Y - r * 0.6), 2 * r, Math.round(r * 1.2)); }
-        else { g.fillStyle = '#e02828'; for (let i = -r; i <= r; i++) { g.fillRect(Math.round(P.X + i), Math.round(P.Y + i * 0.6), 1, 1); g.fillRect(Math.round(P.X + i), Math.round(P.Y - i * 0.6), 1, 1); } }
-        g.globalAlpha = 1;
+        const q = this.proj(m.x, m.d), P = this.toCanvas(q.x, q.y), r = K * 1.15 * q.sc;
+        g.save(); g.globalAlpha = Math.max(0, 1 - m.t / 9) * 0.85; g.translate(P.X, P.Y); g.scale(1, 0.42); g.lineWidth = K * 0.42; g.lineCap = 'round';
+        g.strokeStyle = 'rgba(10,12,16,0.55)'; const mark = () => { g.beginPath(); if (m.made) g.arc(0, 0, r, 0, Math.PI * 2); else { g.moveTo(-r, -r); g.lineTo(r, r); g.moveTo(r, -r); g.lineTo(-r, r); } g.stroke(); };
+        g.lineWidth = K * 0.72; mark(); g.lineWidth = K * 0.4; g.strokeStyle = m.made ? '#37e07a' : '#ff4a4a'; mark(); g.restore();
       }
-      // shadows first, then everything by depth (the basket's back half, players, the ball, the front of the rim)
+      // every player once; his mirror image and his shadow on the floor, then everything by depth (the basket's back
+      // half, players, the ball, the front of the rim)
+      if (this.spr.size > 16) for (const k of [...this.spr.keys()]) if (!this.players.has(k)) this.spr.delete(k);
+      this.frameN++;
+      for (const p of this.players.values()) this.spriteOf(p, time);
+      for (const p of this.players.values()) this.drawReflection(p);
       for (const p of this.players.values()) this.drawShadow(p);
+      this.drawFloorRings(time);
       this.drawBallShadow();
       const items: { d: number; f: () => void }[] = [];
       for (const side of ['a', 'h'] as const) {
@@ -3742,25 +3786,31 @@ export class PixelCourt {
             items.push({ d: p.d - 0.001, f: () => this.drawGhost(p, snap, al, time) });
           }
         } else if (p.hist) p.hist = undefined;
-        items.push({ d: p.d, f: () => this.drawArenaPlayer(p, time) });
+        items.push({ d: p.d, f: () => { const s = this.spr.get(p.pid); if (s) g.drawImage(s.c, s.X - s.ox, s.Y - s.oy); } });
       }
       const b = this.ball;
-      if (!(b.holder && !b.fly)) items.push({ d: b.d + 0.01, f: () => this.drawBallArena() });
+      if (!(b.holder && !b.fly)) items.push({ d: b.d + 0.01, f: () => this.drawBallArena(time) });
       items.sort((a, c) => a.d - c.d);
       for (const it of items) it.f();
-      // shot trail and rim feedback
-      for (const q of this.trail) { const P = this.toCanvas(q.x, q.y); g.globalAlpha = Math.max(0, 0.55 - q.t * 1.2); g.fillStyle = '#ffd9a8'; g.fillRect(Math.round(P.X), Math.round(P.Y), 2, 2); }
-      g.globalAlpha = 1;
-      if (this.rimFx && !this.rimFx.made && Math.floor(this.rimFx.t * 12) % 2 === 0) {
-        const B = this.basket(this.rimFx.side), r = this.proj(B.x, B.d, 10), P = this.toCanvas(r.x, r.y);
-        g.fillStyle = '#ff4d4d'; g.fillRect(Math.round(P.X - 3 * this.K * 0.6), Math.round(P.Y - 2), Math.round(6 * this.K * 0.6), 3);
+      // the shot's trail: a comet's tail
+      const tr = this.trail;
+      if (tr.length > 1) {
+        g.save(); g.lineCap = 'round'; g.strokeStyle = '#ffc58a';
+        for (let i = 1; i < tr.length; i++) { const A = this.toCanvas(tr[i - 1].x, tr[i - 1].y), C = this.toCanvas(tr[i].x, tr[i].y); if (Math.hypot(A.X - C.X, A.Y - C.Y) > K * 14) continue; g.globalAlpha = Math.max(0, 0.42 - tr[i].t * 0.9); g.lineWidth = K * 0.75 * Math.max(0.2, 1 - tr[i].t * 1.7); g.beginPath(); g.moveTo(A.X, A.Y); g.lineTo(C.X, C.Y); g.stroke(); }
+        g.restore();
+      }
+      if (this.rimFx) {
+        const B = this.basket(this.rimFx.side), r = this.proj(B.x, B.d, 10), P = this.toCanvas(r.x, r.y), u = this.rimFx.t / 0.7;
+        g.save(); g.globalAlpha = (1 - u) * 0.9; g.strokeStyle = this.rimFx.made ? '#8dffb0' : '#ff5a4a'; g.lineWidth = K * 0.4 * (1 - u * 0.6);
+        g.beginPath(); g.ellipse(P.X, P.Y, K * (2.6 + u * 4.5), K * (0.8 + u * 1.5), 0, 0, Math.PI * 2); g.stroke(); g.restore();
       }
     } finally { this.ctx = main; }
-    // scale the pixel buffer up, then crisp overlays on top
+    // the scene, then the light, then crisp overlays on top
     main.setTransform(1, 0, 0, 1, 0, 0);
     main.imageSmoothingEnabled = false;
     const shake = this.shake > 0 ? Math.round(Math.sin(time * 70) * this.shake * 6) : 0;
     main.drawImage(this.buf, 0, shake, this.canvas.width, this.canvas.height);
+    main.imageSmoothingEnabled = true;
     this.drawLighting(time);
     const kk = S * this.z * this.R;
     main.setTransform(kk, 0, 0, kk, -this.camX * kk, -this.camY * kk);
@@ -3787,11 +3837,14 @@ export class PixelCourt {
       const line = `${ln.pts ?? 0} PTS · ${reb} REB · ${ln.ast ?? 0} AST · ${ln.fgm ?? 0}/${ln.fga ?? 0} FG`;
       const a = fade(this.lower.t, 3.6), slide = (1 - Math.min(1, this.lower.t * 4)) * 40;
       g.globalAlpha = a;
-      const x = 16 - slide, y = VH * S - BAR_H - 58, w = 330, h = 50;
-      g.fillStyle = 'rgba(10,13,19,0.9)'; g.fillRect(x, y, w, h);
-      g.fillStyle = col; g.fillRect(x, y, 6, h);
-      g.fillStyle = '#ffd34d'; g.font = font('700', 15); g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(name, x + 16, y + 16);
-      g.fillStyle = '#e8edf6'; g.font = font('500', 13); g.fillText(line, x + 16, y + 35);
+      // a narrow plate in the corner: it must not hide the play
+      const h = 38, x = 12 - slide, y = VH * S - BAR_H - h - 8, n1 = font('800', 13), n2 = font('600', 11);
+      g.font = n1; const w1 = g.measureText(name).width; g.font = n2; const w = Math.max(w1, g.measureText(line).width) + 28;
+      const bg = g.createLinearGradient(x, 0, x + w, 0); bg.addColorStop(0, 'rgba(10,13,21,0.92)'); bg.addColorStop(1, 'rgba(10,13,21,0.66)');
+      g.fillStyle = bg; this.round(g, x, y, w, h, 5); g.fill();
+      g.fillStyle = col; this.round(g, x, y, 5, h, 2.5); g.fill();
+      g.fillStyle = '#ffd34d'; g.font = n1; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(name, x + 14, y + 13);
+      g.fillStyle = '#e8edf6'; g.font = n2; g.fillText(line, x + 14, y + 27);
       g.globalAlpha = 1;
     }
     if (this.card) {
@@ -3911,28 +3964,67 @@ export class PixelCourt {
     const x = 14, y = 50;
     g.fillStyle = 'rgba(10,13,19,0.88)'; g.fillRect(x, y, 112, 26);
     g.fillStyle = Math.floor(time * 2) % 2 ? '#ff3b3b' : '#7a1010'; g.beginPath(); g.arc(x + 14, y + 13, 6, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#ffffff'; g.font = `16px ${this.font}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('REPLAY', x + 28, y + 14);
+    g.fillStyle = '#ffffff'; g.font = `800 14px "IBM Plex Sans", system-ui, sans-serif`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText('REPLAY', x + 28, y + 14);
   }
 
-  /** benches, scorer's table and the camera crews along the far sideline */
+  /** What stands along the far sideline and never moves: the scorer's table with its crew, the chairs of both
+   *  benches, and the courtside seats beyond them. Drawn once. */
+  private renderCourtside(): Layer {
+    const K = this.K, x0 = -30, x1 = 350, y0 = AYF - 24, c = document.createElement('canvas');
+    c.width = Math.ceil((x1 - x0) * K); c.height = Math.ceil(26 * K);
+    const g = c.getContext('2d')!, [p1, p2] = this.tc('h'), X = (v: number) => (v - x0) * K, Y = (v: number) => (v - y0) * K;
+    const rr = (x: number, y: number, w: number, h: number, r: number, col: string | CanvasGradient) => { g.fillStyle = col; this.round(g, x, y, w, h, Math.min(r, w / 2, h / 2)); g.fill(); };
+    const pad = (vx: number, vy: number, w: number) => { g.globalAlpha = 0.5; g.drawImage(softShadow(), X(vx - w * 0.75), Y(vy) - 1.1 * K, w * 1.5 * K, 2.2 * K); g.globalAlpha = 1; };
+    const chair = (vx: number, vy: number, col: string, mark = '') => {
+      const w = 5.5, bx = X(vx - w / 2), by = Y(vy - 8.6), gr = g.createLinearGradient(bx, 0, bx + w * K, 0);
+      gr.addColorStop(0, shade(col, 0.95)); gr.addColorStop(0.35, shade(col, 1.12)); gr.addColorStop(1, shade(col, 0.62));
+      pad(vx, vy, w);
+      g.fillStyle = '#4c5361'; for (const q of [0.7, w - 1.1]) g.fillRect(bx + q * K, Y(vy - 3.2), 0.4 * K, 3.1 * K);
+      rr(bx, by, w * K, 5.4 * K, 0.9 * K, gr);
+      rr(bx + 0.25 * K, Y(vy - 3.9), (w - 0.5) * K, 1.3 * K, 0.5 * K, shade(col, 0.55));
+      if (mark) { g.fillStyle = 'rgba(255,255,255,0.8)'; g.font = `700 ${Math.round(1.5 * K)}px ${AFONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(mark, X(vx), by + 1.4 * K); }
+    };
+    // courtside seats: people in their own clothes
+    const SH = ['#2b3040', '#7a2f35', '#e7e2d6', '#3a5a7c', '#8a8f98', '#1c1e24', '#a77b45', '#4d6b57', '#c9c4bb', '#5b4a78'], LG = ['#26314a', '#1b1c20', '#6b6355', '#33415f', '#8b8577'];
+    for (const [from, n] of [[-22, 11], [262, 11]] as const) for (let i = 0; i < n; i++) {
+      const id = `vip${from}|${i}`, h = (q: string) => hash01(id + q), vx = from + i * 7.5, vy = AYF - 4.6, sh = h('own') < 0.3 ? p1 : SH[Math.floor(h('s') * SH.length)];
+      chair(vx, vy, '#23283a');
+      if (h('e') < 0.08) continue;
+      const suit = h('su') < 0.3, body: Look = { skin: SKIN[Math.floor(h('k') * SKIN.length)], hair: ['short', 'fade', 'bald', 'parted', 'curly', 'mop', 'short'][Math.floor(h('h') * 7)], hairColor: ['#1b1410', '#2a1d14', '#4a3020', '#8a8a8a', '#9c7748'][Math.floor(h('hc') * 5)], facial: h('f') < 0.25 ? 'beard' : 'none', band: false, num: 0, ht: 66 + h('ht') * 9, build: 0.35 + h('b') * 0.5, tee: sh, shoe: h('sho') < 0.5 ? '#1a1a1a' : '#f0f0ee', tights: LG[Math.floor(h('l') * LG.length)] };
+      const H = this.heightPx({ ...body, ht: 76 + (body.ht - 70) * 0.3 }, -6) * 0.88, leg = body.tights!;
+      drawAthlete(g, Math.round(X(vx)), Math.round(Y(vy + 0.6)), { H, light: true, headU: this.headU(-6) * 0.9, face: h('fc') < 0.5 ? 1 : -1, pose: 'sit', ph: 0, amp: 0, air: false, kit: { jersey: suit ? '#ece8df' : sh, trim: suit ? '#8c2f39' : shade(sh, 0.85), trim2: '#000000', shorts: leg }, body, shorts: 1, font: this.font, num: false, view: 'front', suit: suit ? SH[Math.floor(h('sc') * SH.length)] : undefined });
+    }
+    // the benches' chairs
+    for (const side of ['h', 'a'] as Side[]) { const col = this.tc(side)[0], b0 = side === 'h' ? AXC - 96 : AXC + 36; for (let i = 0; i < 8; i++) chair(b0 + i * 7.4 + 2, AYF - 4, col, ''); }
+    // the scorer's table: its crew behind it, screens on it, the boards on its front
+    const tx0 = AXC - 23, tw = 46, ty0 = AYF - 9.4, tb = AYF - 2.6;
+    for (let i = 0; i < 5; i++) {
+      const h = (q: string) => hash01(`off${i}|${this.o.home.tid}${q}`), vx = tx0 + 5 + i * 9;
+      const body: Look = { skin: SKIN[Math.floor(h('k') * SKIN.length)], hair: h('h') < 0.25 ? 'bald' : 'short', hairColor: h('g') < 0.4 ? '#8a8a8a' : '#2a1d14', facial: 'none', band: false, num: 0, ht: 74, build: 0.5 };
+      drawAthlete(g, Math.round(X(vx)), Math.round(Y(AYF - 6)), { H: this.heightPx({ ...body, ht: 77 }, -6) * 0.86, light: true, headU: this.headU(-6) * 0.88, face: 1, pose: 'sit', ph: 0, amp: 0, air: false, kit: { jersey: '#e9e9e9', trim: '#1c1c22', trim2: '#000000', shorts: '#23262e' }, body, shorts: 1, font: this.font, num: false, view: 'front', suit: '#262a35' });
+    }
+    pad(AXC, tb, tw * 0.9);
+    rr(X(tx0 - 0.6), Y(ty0), (tw + 1.2) * K, 1.1 * K, 0.3 * K, '#d8dbe2'); rr(X(tx0 - 0.6), Y(ty0 + 0.8), (tw + 1.2) * K, 0.5 * K, 0.2 * K, '#7d8494');
+    for (let i = 0; i < 4; i++) { const mx = X(tx0 + 8.2 + i * 9); rr(mx, Y(ty0 - 2.7), 3.6 * K, 2.4 * K, 0.25 * K, '#14171f'); g.fillStyle = 'rgba(120,150,210,0.25)'; g.fillRect(mx + 0.3 * K, Y(ty0 - 2.4), 3 * K, 0.2 * K); g.fillStyle = '#14171f'; g.fillRect(mx + 1.5 * K, Y(ty0 - 0.4), 0.6 * K, 0.5 * K); }
+    { const fx = X(tx0), fy = Y(ty0 + 1.2), fw = tw * K, fh = (tb - ty0 - 1.2) * K, gr = g.createLinearGradient(fx, 0, fx + fw, 0);
+      gr.addColorStop(0, shade(p1, 0.55)); gr.addColorStop(0.5, p1); gr.addColorStop(1, shade(p1, 0.55)); g.fillStyle = gr; g.fillRect(fx, fy, fw, fh);
+      g.fillStyle = '#ffffff'; g.font = `700 ${Math.round(3.3 * K)}px ${AFONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText((this.o.homeName ?? this.o.home.abbr).toUpperCase(), fx + fw / 2, fy + fh * 0.53, fw * 0.8);
+      g.fillStyle = 'rgba(0,0,0,0.14)'; for (let y = 0; y < fh; y += 3) g.fillRect(fx, fy + y, fw, 1);
+      g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(fx, fy, fw, Math.max(1, 0.15 * K)); g.fillStyle = p2; g.fillRect(fx, fy + fh - 0.35 * K, fw, 0.35 * K); }
+    return { img: c, x0, y0 };
+  }
+
   private drawCourtside(time: number) {
-    const g = this.ctx, K = this.K;
-    const [hc1, hc2] = this.tc('h');
-    const T = (vx: number, vy: number) => this.toCanvas(vx, vy);
-    // scorer's table
-    const a = T(AXC - 22, AYF - 8.2), b = T(AXC + 22, AYF - 3.2);
-    g.fillStyle = '#0d111c'; g.fillRect(Math.round(a.X), Math.round(a.Y), Math.round(b.X - a.X), Math.round(b.Y - a.Y));
-    g.fillStyle = hc1; g.fillRect(Math.round(a.X), Math.round(a.Y), Math.round(b.X - a.X), Math.max(2, Math.round(0.8 * K)));
-    g.fillStyle = '#1f3a8a'; g.fillRect(Math.round(a.X + 2 * K), Math.round(a.Y + 1.6 * K), Math.round(b.X - a.X - 4 * K), Math.round(2 * K));
-    g.font = `${Math.round(1.7 * K)}px ${this.font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = hc2 === '#111111' ? '#ffffff' : hc2;
-    g.fillText(this.o.home.abbr + ' · ' + this.o.away.abbr, Math.round((a.X + b.X) / 2), Math.round(a.Y + 2.7 * K));
-    // benches
+    const g = this.ctx;
+    if (this.sideL) this.drawLayer(this.sideL);
     this.drawBench('h', AXC - 96, time); this.drawBench('a', AXC + 36, time);
     // subs crouched at the table, waiting to come in
     for (const w of this.waiting) {
       const at = this.tableSpot(w.side, w.i), q = this.proj(at.x, at.d), P = this.toCanvas(q.x, q.y);
       const lk = this.looksOf(w.pid);
-      drawAthlete(g, Math.round(P.X), Math.round(P.Y), { H: this.heightPx(lk, at.d), crisp: this.toon, headU: this.headU(at.d), face: w.side === 'h' ? 1 : -1, pose: 'rest', ph: 0, amp: 0, air: false, kit: this.kitOf(w.side), body: lk, shorts: this.shortsLen(), font: this.font, view: 'side' });
+      g.globalAlpha = 0.5; const sw = this.heightPx(lk, at.d) * 0.5; g.drawImage(softShadow(), P.X - sw / 2, P.Y - sw * 0.14, sw, sw * 0.28); g.globalAlpha = 1;
+      drawAthlete(g, Math.round(P.X), Math.round(P.Y), { H: this.heightPx(lk, at.d), light: true, headU: this.headU(at.d), face: w.side === 'h' ? 1 : -1, pose: 'rest', ph: 0, amp: 0, air: false, kit: this.kitOf(w.side), body: lk, shorts: this.shortsLen(), font: this.font, view: 'side' });
     }
   }
 
@@ -3941,9 +4033,6 @@ export class PixelCourt {
     const g = this.ctx, K = this.K;
     const pids = Object.keys(this.o.side).filter(pid => this.o.side[pid] === side && !this.players.has(pid) && !this.waiting.some(w => w.pid === pid)).slice(0, 8);
     const n = Math.max(5, pids.length), gap = 7.4;
-    const a = this.toCanvas(x0 - 3, AYF - 5.2), b = this.toCanvas(x0 + n * gap, AYF - 3.6);
-    g.fillStyle = '#3a2a1c'; g.fillRect(Math.round(a.X), Math.round(a.Y), Math.round(b.X - a.X), Math.round(b.Y - a.Y));
-    g.fillStyle = this.tc(side)[0]; g.fillRect(Math.round(a.X), Math.round(a.Y), Math.round(b.X - a.X), Math.max(1, Math.round(0.5 * K)));
     pids.forEach((pid, i) => {
       const { X, Y } = this.toCanvas(x0 + i * gap + 2, AYF - 4.2);
       const lk = this.looksOf(pid);
@@ -3953,7 +4042,7 @@ export class PixelCourt {
       let img = this.benchCache.get(key);
       if (!img && typeof document !== 'undefined') {
         const c = document.createElement('canvas'); c.width = Math.ceil(H * 1.5); c.height = Math.ceil(H * 1.5);
-        drawAthlete(c.getContext('2d')!, c.width / 2, c.height - 4, { H, crisp: this.toon, headU: this.headU(-6) * 0.92, face: hash01(pid + 'f') < 0.5 ? 1 : -1, pose, ph: 0, amp: 0, air: false, kit: this.kitOf(side), body: lk, shorts: this.shortsLen(), font: this.font, num: false, view: 'front' });
+        drawAthlete(c.getContext('2d')!, c.width / 2, c.height - 4, { H, light: true, headU: this.headU(-6) * 0.92, face: hash01(pid + 'f') < 0.5 ? 1 : -1, pose, ph: 0, amp: 0, air: false, kit: this.kitOf(side), body: lk, shorts: this.shortsLen(), font: this.font, num: false, view: 'front' });
         this.benchCache.set(key, img = c);
       }
       if (img) g.drawImage(img, Math.round(X - img.width / 2), Math.round(Y - img.height + 4));
@@ -3967,7 +4056,12 @@ export class PixelCourt {
     const pose: AthPose = mood && mood.t > 0 ? mood.pose : Math.abs(Math.cos(time * 0.35 + ch('p') * 6)) > 0.25 ? 'run' : 'stand';
     const body: Look = { skin: SKIN[Math.floor(ch('s') * SKIN.length)], hair: ch('h') < 0.35 ? 'bald' : 'short', hairColor: ch('g') < 0.4 ? '#9a9a9a' : '#2a1d14', facial: ch('f') < 0.3 ? 'goatee' : 'none', band: false, num: 0, ht: 76, build: 0.65, shoe: '#151515', socks: '#151515' } as any;
     const H = this.heightPx(body, -2);
-    drawAthlete(g, Math.round(X), Math.round(Y), { H, crisp: this.toon, headU: this.headU(-2), face: side === 'h' ? 1 : -1, pose, ph: time * 4, amp: pose === 'run' ? 0.18 : 0, air: false, kit: { jersey: ch('c') < 0.5 ? '#23262e' : '#3a3f4a', trim: '#e9e9e9', trim2: '#9b2335', shorts: ch('c') < 0.5 ? '#23262e' : '#3a3f4a' }, body, shorts: 0.9, font: this.font, num: false, view: 'side', suit: ch('c') < 0.5 ? '#23262e' : '#3a3f4a' });
+    { const sw = H * 0.5; g.globalAlpha = 0.5; g.drawImage(softShadow(), X - sw / 2, Y - sw * 0.14, sw, sw * 0.28); g.globalAlpha = 1; }
+    let co = this.coachPic[side];
+    if (!co) { const c = document.createElement('canvas'); c.width = Math.ceil(H * 1.7); c.height = Math.ceil(H * 1.4); co = this.coachPic[side] = { c, x: c.getContext('2d')!, w: Math.round(c.width / 2) * 2, h: c.height, at: -9 }; }
+    if (Math.abs(time - co.at) > 0.08) { co.at = time; co.x.clearRect(0, 0, co.c.width, co.c.height);
+      drawAthlete(co.x, co.w / 2, co.h - 6, { H, light: true, headU: this.headU(-2), face: side === 'h' ? 1 : -1, pose, ph: time * 4, amp: pose === 'run' ? 0.18 : 0, air: false, kit: { jersey: ch('c') < 0.5 ? '#23262e' : '#3a3f4a', trim: '#e9e9e9', trim2: '#9b2335', shorts: ch('c') < 0.5 ? '#23262e' : '#3a3f4a' }, body, shorts: 0.9, font: this.font, num: false, view: 'side', suit: ch('c') < 0.5 ? '#23262e' : '#3a3f4a' }); }
+    g.drawImage(co.c, Math.round(X) - co.w / 2, Math.round(Y) - co.h + 6);
   }
 
   private looksOf(pid: string): Look {
@@ -4118,31 +4212,51 @@ export class PixelCourt {
   /** view units → buffer pixels */
   private toCanvas(wx: number, wy: number) { const k = this.K; return { X: (wx - this.camX) * k, Y: (wy - this.camY) * k }; }
 
+  /** On the floor under him: a wide soft shadow from the rig above and a dark one where each shoe touches the boards. */
   private drawShadow(p: PSprite) {
-    const g = this.ctx;
-    const q = this.proj(p.x, p.d), { X, Y } = this.toCanvas(q.x, q.y);
-    const H = this.heightPx(this.looksOf(p.pid), p.d);
-    const sh = Math.max(0.45, 1 - p.z / 6);
-    if (this.toon) {
-      g.globalAlpha = 0.32 * sh; g.fillStyle = '#1a0d04';
-      g.beginPath(); g.ellipse(Math.round(X), Math.round(Y), H * 0.2 * sh, H * 0.05 * sh, 0, 0, Math.PI * 2); g.fill();
-      g.globalAlpha = 1;
-    } else {
-      // a soft contact shadow: dark under the feet, fading out (a radial gradient squashed onto the floor)
-      const rx = H * 0.26 * sh, ry = H * 0.065 * sh;
-      g.save(); g.translate(X, Y); g.scale(1, ry / rx);
-      const rg = g.createRadialGradient(0, 0, 0, 0, 0, rx); rg.addColorStop(0, `rgba(26,13,4,${0.42 * sh})`); rg.addColorStop(0.55, `rgba(26,13,4,${0.24 * sh})`); rg.addColorStop(1, 'rgba(26,13,4,0)');
-      g.fillStyle = rg; g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill(); g.restore();
+    const g = this.ctx, sp = this.spr.get(p.pid); if (!sp) return;
+    const X = sp.X, Y = sp.Y, H = this.heightPx(this.looksOf(p.pid), p.d), pic = softShadow();
+    const far = Math.max(0, Math.min(1, p.z / 5)), feet = sp.feet?.map(f => ({ x: f.x + sp.X, y: f.y + sp.Y }));
+    const mid = feet ? (feet[0].x + feet[1].x) / 2 : X, spread = feet ? Math.abs(feet[0].x - feet[1].x) : 0;
+    const w = H * 0.46 + spread * 0.9 + far * H * 0.16, h = H * 0.125;
+    g.globalAlpha = 0.40 * (1 - far * 0.55); g.drawImage(pic, mid - w / 2 + H * 0.03, Y - h * 0.5, w, h);
+    g.globalAlpha = 0.17 * (1 - far); g.drawImage(pic, mid - w * 0.35, Y - h * 0.35, w * 1.5, h * 1.25);   // the long one, away from the brightest lamps
+    if (feet && far < 0.35) for (const f of feet) {
+      const lift = Math.max(0, Y - f.y) / (H * 0.12); if (lift > 1) continue;
+      const fw = H * 0.17, fh = H * 0.05; g.globalAlpha = 0.72 * (1 - lift) * (1 - far * 2.4); g.drawImage(pic, f.x - fw / 2, Math.min(Y, f.y) - fh * 0.42, fw, fh);
     }
-    if (this.hl?.pid === p.pid) { g.strokeStyle = '#ffd34d'; g.lineWidth = 2; g.beginPath(); g.ellipse(Math.round(X), Math.round(Y), H * 0.26, H * 0.075, 0, 0, Math.PI * 2); g.stroke(); }
-    const star = this.starOf(p.pid);
-    if (star > 0 && this.hl?.pid !== p.pid) { g.globalAlpha = 0.18 + 0.1 * star; g.strokeStyle = '#ffd34d'; g.lineWidth = 1; g.beginPath(); g.ellipse(Math.round(X), Math.round(Y), H * 0.23, H * 0.062, 0, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1; }
+    g.globalAlpha = 1;
+  }
+  /** Light on the floor: a star's ring, the man to watch. */
+  private drawFloorRings(time: number) {
+    const g = this.ctx, K = this.K;
+    const ring = (X: number, Y: number, r: number, col: string, a: number, w: number) => {
+      g.save(); g.translate(X, Y); g.scale(1, 0.3);
+      const gl = g.createRadialGradient(0, 0, r * 0.55, 0, 0, r * 1.25); gl.addColorStop(0, col + '00'); gl.addColorStop(0.62, col + '55'); gl.addColorStop(1, col + '00');
+      g.globalAlpha = a; g.fillStyle = gl; g.fillRect(-r * 1.3, -r * 1.3, r * 2.6, r * 2.6);
+      g.strokeStyle = col; g.lineWidth = w; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke(); g.restore();
+    };
+    for (const p of this.players.values()) {
+      if (p.leaving) continue;
+      const sp = this.spr.get(p.pid); if (!sp) continue;
+      const st = this.starOf(p.pid), r = 4.6 * depthScale(p.d) * K;
+      if (this.hl?.pid === p.pid) ring(sp.X, sp.Y, r * 1.12, '#ffe27a', 0.95, K * 0.42);
+      else if (st > 0) {
+        ring(sp.X, sp.Y, r, '#ffcf4a', st >= 2 ? 0.85 : 0.6, K * (st >= 2 ? 0.34 : 0.24));
+        if (st >= 2) { // a superstar: a glint running round the ring
+          g.save(); g.translate(sp.X, sp.Y); g.scale(1, 0.3); g.strokeStyle = '#fff6d0'; g.lineWidth = K * 0.5; g.lineCap = 'round'; g.globalAlpha = 0.9; const a = time * 1.6 + hash01(p.pid) * 6;
+          for (const q of [0, Math.PI]) { g.beginPath(); g.arc(0, 0, r, a + q, a + q + 0.7); g.stroke(); } g.restore();
+        }
+      }
+    }
   }
   private drawBallShadow() {
     const b = this.ball; if (b.holder && !b.fly) return;
     const g = this.ctx, q = this.proj(b.x, b.d), { X, Y } = this.toCanvas(q.x, q.y);
-    const r = this.heightPx({ ht: 79 } as Look, b.d) * 0.06 * Math.max(0.5, 1 - b.z / 25);
-    g.globalAlpha = 0.3; g.fillStyle = '#1a0d04'; g.beginPath(); g.ellipse(Math.round(X), Math.round(Y), r * 1.1, r * 0.4, 0, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+    const hi = Math.min(1, b.z / 16), w = this.heightPx({ ht: 79 } as Look, b.d) * (0.19 + hi * 0.14);
+    g.globalAlpha = 0.55 * (1 - hi * 0.7); g.drawImage(softShadow(), X - w / 2, Y - w * 0.16, w, w * 0.32); g.globalAlpha = 1;
+    // its image in the varnish
+    if (b.z < 7) { const r = this.heightPx({ ht: 79 } as Look, b.d) * 0.062, zz = b.z * VZ * q.sc * this.K; g.globalAlpha = 0.18 * (1 - b.z / 7); const c = ballPic(r, 0); g.drawImage(c, X - c.width / 2, Y + zz + r - c.height / 2); g.globalAlpha = 1; }
   }
 
   /** One afterimage: the player drawn where (and how) he was a few frames ago, faint and tinted in his team's colour. */
@@ -4191,15 +4305,17 @@ export class PixelCourt {
       const tgt = ap === 'run' || ap === 'dribble' || ap === 'stand' || ap === 'ready' ? Math.max(-0.26, Math.min(0.2, acc * 0.012)) : 0;
       (p as any).tilt = ((p as any).tilt ?? 0) + (tgt - ((p as any).tilt ?? 0)) * Math.min(1, dt * 9); (p as any).lastSp = sp; (p as any).tiltT = time; }
     const hands = drawAthlete(g, Math.round(X), Math.round(Y - lift), { H, crisp: this.toon, light: !this.toon, headU: this.headU(p.d), face: spinFace ? -face : face, pose: ap, ph: ap === 'shimmy' ? time * 7 : ap === 'protect' || ap === 'backdown' ? time * 3.2 : ap === 'stand' || ap === 'ready' || ap === 'hips' || (ap === 'stance' && sp < 2) ? time * 2.6 + hash01(p.pid) * 6 : p.ph, amp: Math.min(1, sp / 15), air: lift > 2, kit: this.kitOf(p.side), body: lk, shorts: this.shortsLen(), font: this.font, view, name: nm, hand: p.hand ?? 1, t: p.pt > 0 ? p.pt : 0, from: blend < 1 ? p.fromPose : undefined, blend, tilt: (p as any).tilt });
+    (p as any).feet = hands.feet;
     if (this.ball.holder === p.pid && !this.ball.fly) this.drawHeldBall(p, hands, Y, pose, H);
-    // on fire: a flicker of flames around a hot shooter
+    // on fire: embers rising off a hot shooter
     if (this.hot.get(p.pid) && !this.ff) {
-      g.globalAlpha = 0.55;
-      for (let i = 0; i < 6; i++) {
-        const fx = X + Math.sin(time * 7 + i * 2.1) * H * 0.18, fy = Y - lift - H * (0.15 + 0.13 * i) + Math.sin(time * 13 + i) * 2;
-        g.fillStyle = i % 2 ? '#ff9a2e' : '#ffd34d'; g.fillRect(Math.round(fx), Math.round(fy), 2, 3);
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 9; i++) {
+        const u = (time * 0.9 + i * 0.37 + hash01(p.pid + i)) % 1, fx = X + Math.sin(time * 3 + i * 2.1) * H * (0.1 + 0.1 * u) + (hash01(p.pid + 'e' + i) - 0.5) * H * 0.3, fy = Y - lift - H * (0.1 + 0.95 * u), r = H * 0.022 * (1 - u * 0.7);
+        const gl = g.createRadialGradient(fx, fy, 0, fx, fy, r * 2.6); gl.addColorStop(0, `rgba(255,226,140,${0.9 * (1 - u)})`); gl.addColorStop(0.4, `rgba(255,130,40,${0.55 * (1 - u)})`); gl.addColorStop(1, 'rgba(255,80,10,0)');
+        g.fillStyle = gl; g.fillRect(fx - r * 3, fy - r * 3, r * 6, r * 6);
       }
-      g.globalAlpha = 1;
+      g.restore();
     }
   }
 
@@ -4224,80 +4340,101 @@ export class PixelCourt {
     else if (pose === 'chin') { x = (h.front.x + h.back.x) / 2; y = (h.front.y + h.back.y) / 2 + r * 0.3; }
     else if (pose === 'shootlow') { x = (h.front.x + h.back.x) / 2; y = Math.min(h.front.y, h.back.y) - r * 0.6; }   // two hands, in front of his face   // the ball rides the sweeping hand
     else if (pose === 'gather') { x = (h.front.x + h.back.x) / 2; y = (h.front.y + h.back.y) / 2 - r * 0.2; }
-    this.ballHD(x, y, r);
+    this.ballHD(x, y, r, pose === 'dribble' || pose === 'run' || pose === 'protect' ? (p.dph ?? this.v * 7.5) * 0.5 * (p.face || 1) : 0.4);
     // remember where the ball really is in his hands, so a pass or a shot leaves from there
     if (!this.ff) {
       const s0 = depthScale(p.d), vx = x / this.K + this.camX, vy = y / this.K + this.camY, fy = this.proj(p.x, p.d).y;
       this.heldAt = { pid: p.pid, x: 47 + (vx - AXC) / (AFX * s0), z: Math.max(0.3, (fy - vy) / (VZ * s0)), v: this.v };
     }
   }
-  private ballHD(x: number, y: number, r: number) {
-    const g = this.ctx;
-    r = Math.max(2, r);
-    x = Math.round(x); y = Math.round(y);
-    g.fillStyle = '#4a1c06'; g.beginPath(); g.arc(x, y, r + 1, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#e8762c'; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#f7a35e'; g.fillRect(Math.round(x - r * 0.55), Math.round(y - r * 0.6), Math.max(1, Math.round(r * 0.5)), Math.max(1, Math.round(r * 0.45)));
-    g.fillStyle = '#5a2208'; g.fillRect(Math.round(x - r), y, Math.round(2 * r), 1); g.fillRect(x, Math.round(y - r), 1, Math.round(2 * r));
+  private ballHD(x: number, y: number, r: number, rot = 0) {
+    const c = ballPic(r, rot); this.ctx.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height / 2));
   }
   /** loose or flying ball (arena) */
-  private drawBallArena() {
-    const b = this.ball;
-    const p = this.proj(b.x, b.d, b.z);
-    const P = this.toCanvas(p.x, p.y);
+  private drawBallArena(time: number) {
+    const b = this.ball, p = this.proj(b.x, b.d, b.z), P = this.toCanvas(p.x, p.y);
     const r = this.heightPx({ ht: 79 } as Look, b.d) * 0.062;
-    this.ballHD(P.X, P.Y - r, r);
+    this.ballHD(P.X, P.Y - r, r, b.fly ? -this.v * 9 * (b.fly.x1 >= b.fly.x0 ? 1 : -1) : b.x * 1.6); void time;
   }
 
-  /** The hoop seen from the side: stanchion, backboard, rim (back half before the ball, front half and net after). */
+  /** The basket: a padded base behind the baseline, two arms reaching over it, the glass, the shot clock on top of it,
+   *  the rim (its back half before the ball, its front half and the net after). */
   private drawHoop(side: 'h' | 'a', time: number, front: boolean) {
     const g = this.ctx, K = this.K;
     const B = this.basket(side), s = this.dir(side);
     const C = (x: number, d: number, z: number) => { const q = this.proj(x, d, z); return this.toCanvas(q.x, q.y); };
-    const rr = 0.75; // rim radius, feet
+    const e0 = C(B.x + s * 1.5, 25, 10); if (e0.X < -30 * K || e0.X > this.buf!.width + 30 * K) return;   // out of the picture
+    const rr = 0.78, sc = depthScale(25), F = VZ * sc * K;   // rim radius in feet; pixels per foot of height
+    const poly = (pts: { X: number; Y: number }[], fill?: string | CanvasGradient, stroke?: string, w = 1) => { g.beginPath(); pts.forEach((v, i) => (i ? g.lineTo(v.X, v.Y) : g.moveTo(v.X, v.Y))); g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = w; g.stroke(); } };
+    const bx = B.x + s * 1.3;   // the plane of the glass
     if (!front) {
-      // stanchion: padded base out of bounds, pole, arm
-      const bx = B.x + s * 8.6;
-      const b0 = C(bx - s * 1.3, 25, 0), b1 = C(bx + s * 1.3, 25, 0), bt = C(bx, 25, 2.6);
       const [pc] = this.tc('h');
-      const bw = Math.round(Math.abs(b1.X - b0.X)), bxl = Math.round(Math.min(b0.X, b1.X));
-      g.fillStyle = '#262b36'; g.fillRect(bxl, Math.round(bt.Y), bw, Math.round(b0.Y - bt.Y));
-      g.fillStyle = pc; g.fillRect(bxl, Math.round(bt.Y), bw, Math.max(2, Math.round(0.45 * K)));
-      g.fillStyle = 'rgba(0,0,0,0.3)'; g.fillRect(bxl, Math.round(b0.Y) - 2, bw, 2);
-      const p0 = C(bx, 25, 3.2), p1 = C(bx, 25, 12.6);
-      const pw = Math.max(3, Math.round(0.35 * K));
-      g.fillStyle = '#4d5462'; g.fillRect(Math.round(p0.X - pw / 2), Math.round(p1.Y), pw, Math.round(p0.Y - p1.Y));
-      g.fillStyle = '#6c7586'; g.fillRect(Math.round(p0.X - pw / 2), Math.round(p1.Y), 1, Math.round(p0.Y - p1.Y));
-      // arm to the backboard
-      const a0 = C(bx, 25, 12.4), a1 = C(B.x + s * 1.4, 25, 11.6);
-      g.strokeStyle = '#4d5462'; g.lineWidth = Math.max(2, Math.round(0.3 * K)); g.beginPath(); g.moveTo(Math.round(a0.X), Math.round(a0.Y)); g.lineTo(Math.round(a1.X), Math.round(a1.Y)); g.stroke();
-      // backboard: glass edge-on, frame, the shooter's square
-      const bb = (d: number, z: number) => C(B.x + s * 1.25, d, z);
-      const q = [bb(22, 13.5), bb(28, 13.5), bb(28, 10), bb(22, 10)];
-      g.fillStyle = 'rgba(210,230,255,0.35)'; g.beginPath(); q.forEach((v, i) => (i ? g.lineTo(v.X, v.Y) : g.moveTo(v.X, v.Y))); g.closePath(); g.fill();
-      g.strokeStyle = '#f2f5fa'; g.lineWidth = Math.max(1, Math.round(0.18 * K)); g.stroke();
-      const sq = [bb(24, 11.5), bb(26, 11.5), bb(26, 10), bb(24, 10)];
-      g.strokeStyle = '#e03b3b'; g.lineWidth = 1; g.beginPath(); sq.forEach((v, i) => (i ? g.lineTo(v.X, v.Y) : g.moveTo(v.X, v.Y))); g.closePath(); g.stroke();
-      // back half of the rim
-      g.fillStyle = '#c94f12';
-      for (let i = 0; i <= 24; i++) { const a = Math.PI + Math.PI * i / 24; const v = C(B.x + Math.cos(a) * rr, 25 + Math.sin(a) * rr, 10); g.fillRect(Math.round(v.X - 1), Math.round(v.Y), 2, 2); }
+      const X0 = B.x + s * 9.2, X1 = B.x + s * 15, z1 = 3.5, d0 = 22.4, d1 = 27.6;
+      // shadow and base: its top, the face toward the floor, the face toward the camera
+      { const m = C((X0 + X1) / 2, 25.4, 0), w = 11 * AFX * K; g.globalAlpha = 0.5; g.drawImage(softShadow(), m.X - w / 2, m.Y - w * 0.13, w, w * 0.26); g.globalAlpha = 1; }
+      const face = g.createLinearGradient(0, C(X0, d1, z1).Y, 0, C(X0, d1, 0).Y); face.addColorStop(0, shade(pc, 1.05)); face.addColorStop(1, shade(pc, 0.52));
+      poly([C(X0, d0, z1), C(X0, d1, z1), C(X0, d1, 0), C(X0, d0, 0)], shade(pc, 0.62));
+      poly([C(X0, d1, z1), C(X1, d1, z1), C(X1, d1, 0), C(X0, d1, 0)], face);
+      poly([C(X0, d0, z1), C(X1, d0, z1), C(X1, d1, z1), C(X0, d1, z1)], shade(pc, 1.22));
+      { const m = C(X0 + s * 2.6, d1, 1.8); g.save(); g.translate(m.X, m.Y); g.fillStyle = 'rgba(255,255,255,0.88)'; g.font = `700 ${Math.round(1.7 * F)}px ${AFONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(this.o.home.abbr, 0, 0); g.restore(); }
+      // the arms: thick steel, padded underneath where a man could run into it
+      const beam = (pts: [number, number][], w: number, a: string, hi: string) => {
+        g.lineJoin = 'round'; g.lineCap = 'round';
+        for (const [col, ww, off] of [['rgba(12,14,20,0.9)', w + 0.16, 0], [a, w, 0], [hi, w * 0.24, -0.27 * w]] as [string, number, number][]) { g.strokeStyle = col; g.lineWidth = ww * F; g.beginPath(); pts.forEach(([x, z], i) => { const v = C(B.x + s * x, 25, z); i ? g.lineTo(v.X, v.Y + off * F) : g.moveTo(v.X, v.Y + off * F); }); g.stroke(); }
+      };
+      beam([[12.6, 3.4], [9.6, 9.8], [2.2, 12.1]], 0.42, '#5a6273', '#a5aec0');
+      beam([[11, 3.4], [7.4, 8.4], [2.2, 10.6]], 0.62, '#3d4453', '#8690a4');
+      beam([[10.9, 3.7], [7.5, 8.3]], 0.86, shade(pc, 0.9), shade(pc, 1.4));
+      beam([[2.3, 9.9], [2.3, 12.5]], 0.36, '#5a6273', '#a5aec0');
+      // the glass: the stands show through it, a sheen across it, a steel frame, the target, padding along the bottom
+      const bb = (d: number, z: number) => C(bx, d, z), Q = [bb(22, 13), bb(28, 13), bb(28, 9.5), bb(22, 9.5)];
+      const th = 0.22, back = (d: number, z: number) => C(bx + s * th, d, z);
+      poly([back(22, 13), back(28, 13), bb(28, 13), bb(22, 13)], '#dfe5ef');
+      const gl = g.createLinearGradient(Q[0].X, Q[0].Y, Q[2].X, Q[2].Y); gl.addColorStop(0, 'rgba(214,232,255,0.40)'); gl.addColorStop(0.45, 'rgba(190,214,248,0.18)'); gl.addColorStop(0.55, 'rgba(235,244,255,0.42)'); gl.addColorStop(0.7, 'rgba(190,214,248,0.16)'); gl.addColorStop(1, 'rgba(200,222,250,0.26)');
+      poly(Q, gl, 'rgba(20,26,38,0.55)', 0.34 * F); poly(Q, undefined, '#f3f6fb', 0.2 * F);
+      poly([bb(24, 11.5), bb(26, 11.5), bb(26, 10), bb(24, 10)], undefined, '#ffffff', 0.15 * F);
+      { const a = bb(22, 9.5), b2 = bb(28, 9.5); g.lineCap = 'round'; g.strokeStyle = shade(pc, 0.6); g.lineWidth = 0.42 * F; g.beginPath(); g.moveTo(a.X, a.Y); g.lineTo(b2.X, b2.Y); g.stroke(); g.strokeStyle = pc; g.lineWidth = 0.24 * F; g.beginPath(); g.moveTo(a.X, a.Y - 0.06 * F); g.lineTo(b2.X, b2.Y - 0.06 * F); g.stroke(); }
+      // the shot clock on top; the board's edge lights up red when a clock runs out
+      const ck = this.tl && this.tl.items.length ? this.tl.clockAt(this.v) : null, sv = ck?.shot != null ? Math.ceil(ck.shot - 1e-6) : null, out = !!ck && (ck.left <= 0.05 || sv === 0);
+      poly([bb(23.5, 15.5), bb(26.5, 15.5), bb(26.5, 13.4), bb(23.5, 13.4)], '#0b0d12', '#2a3040', 0.12 * F);
+      if (sv != null) {
+        // the digits lie in the plane of the glass
+        const o0 = bb(25, 14.45), ud = bb(26, 14.45), ux = ud.X - o0.X, uy = ud.Y - o0.Y;
+        g.save(); g.transform(ux / 30, uy / 30, 0, F / 30, o0.X, o0.Y); g.font = `700 54px ${AFONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.shadowColor = '#ff3020'; g.shadowBlur = 6; g.fillStyle = sv <= 5 ? '#ff4a36' : '#ffb03a'; g.fillText(String(sv), 0, 2, 78); g.restore();
+      }
+      if (out) { g.save(); g.shadowColor = '#ff2a1a'; g.shadowBlur = 2.4 * K; poly(Q, 'rgba(255,40,20,0.12)', '#ff3b28', 0.26 * F); g.restore(); }
+      // the rim's bracket and its back half
+      poly([C(bx, 24.6, 10.25), C(bx, 25.4, 10.25), C(B.x + s * rr * 0.9, 25.25, 10), C(B.x + s * rr * 0.9, 24.75, 10)], '#b9430f');
+      const c0 = C(B.x, 25, 10), rx = rr * AFX * sc * K, ry = rr * AFY * sc * K;
+      g.strokeStyle = '#a53a0c'; g.lineWidth = 0.24 * F; g.beginPath(); g.ellipse(c0.X, c0.Y, rx, ry, 0, Math.PI, Math.PI * 2); g.stroke();
+      this.drawNet(side, time, true);
       return;
     }
-    // net: strings from the rim to a narrower ring, swaying after a make
-    const sway = this.net[side] > 0 ? Math.sin(time * 38) * this.net[side] * 2.2 : 0;
-    const drop = this.net[side] > 0 ? this.net[side] * 0.8 : 0;
-    g.fillStyle = 'rgba(245,245,245,0.92)';
-    for (let i = 0; i < 12; i++) {
-      const a = Math.PI * 2 * i / 12;
-      const top = C(B.x + Math.cos(a) * rr, 25 + Math.sin(a) * rr, 10);
-      const bot = C(B.x + Math.cos(a) * rr * 0.55, 25 + Math.sin(a) * rr * 0.55, 8.2 - drop);
-      const n = Math.max(3, Math.round(Math.abs(bot.Y - top.Y)));
-      for (let j = 0; j <= n; j++) { const u = j / n; g.fillRect(Math.round(top.X + (bot.X - top.X) * u + sway * u), Math.round(top.Y + (bot.Y - top.Y) * u), 1, 1); }
+    this.drawNet(side, time, false);
+    const c0 = C(B.x, 25, 10), rx = rr * AFX * sc * K, ry = rr * AFY * sc * K;
+    g.lineCap = 'round';
+    g.strokeStyle = '#7d2a06'; g.lineWidth = 0.30 * F; g.beginPath(); g.ellipse(c0.X, c0.Y + 0.05 * F, rx, ry, 0, 0, Math.PI); g.stroke();
+    g.strokeStyle = '#ff6a1f'; g.lineWidth = 0.22 * F; g.beginPath(); g.ellipse(c0.X, c0.Y, rx, ry, 0, 0, Math.PI); g.stroke();
+    g.strokeStyle = 'rgba(255,214,170,0.9)'; g.lineWidth = 0.07 * F; g.beginPath(); g.ellipse(c0.X, c0.Y - 0.06 * F, rx, ry, 0, 0.5, 1.7); g.stroke();
+  }
+  /** The net: cords knotted into diamonds, hanging from the rim; the ball bellies it out on its way through, then it whips. */
+  private drawNet(side: 'h' | 'a', time: number, back: boolean) {
+    const g = this.ctx, K = this.K, B = this.basket(side), n = 10, lv = 5;
+    const live = this.net[side], u = live > 0 ? 1 - live / 0.8 : 1, sway = live > 0 ? Math.sin(time * 30) * live * 0.55 : Math.sin(time * 1.3 + B.x) * 0.012;
+    const R = [0.76, 0.66, 0.56, 0.48, 0.44, 0.47], node = (l: number, i: number) => {
+      const bulge = live > 0 ? 0.42 * Math.exp(-Math.pow(l - u * 9, 2) / 1.6) : 0, a = (i + (l % 2) * 0.5) / n * Math.PI * 2, r = R[l] * (1 + bulge);
+      const flick = live > 0 && u > 0.5 ? Math.sin((u - 0.5) * 9) * 0.22 * (l / lv) * live : 0;
+      const q = this.proj(B.x + Math.cos(a) * r + sway * (l / lv) * (l / lv), 25 + Math.sin(a) * r, 10 - l * 0.36 + flick), P = this.toCanvas(q.x, q.y);
+      return { X: P.X, Y: P.Y, back: Math.sin(a) < 0 };
+    };
+    g.save(); g.lineCap = 'round'; g.lineWidth = Math.max(1, 0.15 * K); g.strokeStyle = back ? 'rgba(196,200,208,0.62)' : 'rgba(255,255,255,0.95)';
+    g.beginPath();
+    for (let l = 0; l < lv; l++) for (let i = 0; i < n; i++) {
+      const a = node(l, i);
+      for (const j of [l % 2 ? i : i - 1, l % 2 ? i + 1 : i]) { const b = node(l + 1, (j + n) % n); if ((a.back && b.back) !== back) continue; g.moveTo(a.X, a.Y); g.lineTo(b.X, b.Y); }
     }
-    for (const zz of [9.4, 8.8]) for (let i = 0; i < 16; i++) { const a = Math.PI * 2 * i / 16, f = zz > 9 ? 0.8 : 0.66; const v = C(B.x + Math.cos(a) * rr * f, 25 + Math.sin(a) * rr * f, zz - drop * (10 - zz) / 1.8); g.fillRect(Math.round(v.X + sway * (10 - zz) / 1.8), Math.round(v.Y), 1, 1); }
-    // front half of the rim
-    g.fillStyle = '#ff6a1a';
-    for (let i = 0; i <= 24; i++) { const a = Math.PI * i / 24; const v = C(B.x + Math.cos(a) * rr, 25 + Math.sin(a) * rr, 10); g.fillRect(Math.round(v.X - 1), Math.round(v.Y), 2, 2); }
+    g.stroke(); g.restore();
   }
 
   /** crisp overlays drawn at full resolution: the ball handler's name, labels, floaters */
@@ -4315,7 +4452,7 @@ export class PixelCourt {
     const spark = (x: number, y: number) => {
       // a small five-pointed star
       g0.save(); g0.fillStyle = '#ffd34d'; g0.strokeStyle = '#7a5a00'; g0.lineWidth = 0.25; g0.beginPath();
-      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? 0.75 : 1.8; g0.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad); }
+      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? 0.55 : 1.25; g0.lineTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad); }
       g0.closePath(); g0.fill(); g0.stroke(); g0.restore();
     };
     // a skill comes alive (as Madden's X-factors): a glowing ring at his feet, the skill's icon rising from it and its name
@@ -4338,11 +4475,8 @@ export class PixelCourt {
     for (const p of this.players.values()) {
       if (p.leaving) continue;
       const st = this.starOf(p.pid); if (!st) continue;
-      const q = this.proj(p.x, p.d), rr = 3.4 * depthScale(p.d);
-      ring(q, rr, st >= 2 ? '#ffd34d' : '#e8c36a', 0.45);
-      if (st >= 2) ring(q, rr * 1.2, '#ffd34d', 0.35, 0.7);
-      const fy = q.y + rr * 0.55 + 0.8;
-      if (st >= 2) { spark(q.x - 2.1, fy); spark(q.x + 2.1, fy); } else spark(q.x, fy);
+      const q = this.proj(p.x, p.d), rr = 4.6 * depthScale(p.d), fy = q.y + rr * 0.3 + 0.1;
+      if (st >= 2) { spark(q.x - 1.5, fy); spark(q.x + 1.5, fy); } else spark(q.x, fy);
     }
     // the shooter: a ring at his feet in the colour of the look he got (green open, yellow contested, red smothered)
     const dr = this.dRing;
@@ -4351,8 +4485,10 @@ export class PixelCourt {
       if (p) {
         const q = this.proj(p.x, p.d), c = dr.v === 'beaten' ? '#5dff8a' : dr.v === 'on' ? '#ff5a4a' : '#ffd34d', rr = 4.6 * depthScale(p.d);
         // a glowing disc and ring in the colour of the look
-        g0.save(); g0.globalAlpha = 0.28; g0.fillStyle = c; g0.beginPath(); g0.ellipse(q.x, q.y, rr * 1.6, rr * 0.55, 0, 0, Math.PI * 2); g0.fill(); g0.restore();
-        ring(q, rr, c, 0.7, 1);
+        g0.save(); g0.translate(q.x, q.y); g0.scale(1.6, 0.52); g0.globalAlpha = 0.5;
+        const gl = g0.createRadialGradient(0, 0, rr * 0.2, 0, 0, rr); gl.addColorStop(0, c + '00'); gl.addColorStop(0.75, c + '66'); gl.addColorStop(1, c + 'cc');
+        g0.fillStyle = gl; g0.beginPath(); g0.arc(0, 0, rr, 0, Math.PI * 2); g0.fill(); g0.restore();
+        ring(q, rr, c, 0.42, 1);
       }
     }
     if (this.tag) {
@@ -4365,18 +4501,20 @@ export class PixelCourt {
       const p = this.players.get(b.holder);
       if (p) {
         const t = topOf(p);
-        const yy = t.y - 3 + Math.round(Math.sin(time * 6) * 0.6);
-        this.px(t.x - 1.5, yy, 3, 1, '#ffd34d'); this.px(t.x - 0.5, yy + 1, 1, 1, '#ffd34d');
-        if (this.label?.pid !== p.pid) this.text(surname(this.o.names[p.pid] ?? ''), t.x, yy - 3.5, this.starOf(p.pid) > 0 ? '#ffd34d' : '#ffffff', 5, true);
+        const yy = t.y - 2.2 + Math.sin(time * 5) * 0.3;
+        g0.save(); g0.fillStyle = '#ffd34d'; g0.strokeStyle = 'rgba(8,10,16,0.75)'; g0.lineWidth = 0.35; g0.lineJoin = 'round';
+        g0.beginPath(); g0.moveTo(t.x - 1.5, yy - 0.9); g0.lineTo(t.x + 1.5, yy - 0.9); g0.lineTo(t.x, yy + 0.8); g0.closePath(); g0.stroke(); g0.fill(); g0.restore();
+        if (this.label?.pid !== p.pid) this.tagAt(surname(this.o.names[p.pid] ?? ''), t.x, yy - 3.6, this.starOf(p.pid) > 0 ? '#ffd34d' : '#ffffff', this.tc(p.side)[0]);
       }
     }
-    if (this.label) { const p = this.players.get(this.label.pid); if (p) { const t = topOf(p); this.text(surname(this.o.names[p.pid] ?? ''), t.x, t.y - 5, '#ffffff', 6, true); } }
-    if (this.label2 && this.label2.pid !== this.label?.pid) { const p = this.players.get(this.label2.pid); if (p) { const q = this.proj(p.x, p.d); this.text(surname(this.o.names[p.pid] ?? ''), q.x, q.y + 4, '#ffb0b0', 5, true); } }
+    if (this.label) { const p = this.players.get(this.label.pid); if (p) { const t = topOf(p); this.tagAt(surname(this.o.names[p.pid] ?? ''), t.x, t.y - 5, '#ffffff', this.tc(p.side)[0], 1.15); } }
+    if (this.label2 && this.label2.pid !== this.label?.pid) { const p = this.players.get(this.label2.pid); if (p) { const q = this.proj(p.x, p.d); this.tagAt(surname(this.o.names[p.pid] ?? ''), q.x, q.y + 4.4, '#e9edf5', this.tc(p.side)[0], 0.9); } }
     for (const o of this.placeFloaters((x, d, z) => this.proj(x, d, Math.min(z, 9)), 6, 6, this.camX + 22, this.camX + VW / this.z - 30, this.camY + 22, 8, p => { const t = topOf(p); return { x: t.x, y: t.y - 4 }; })) this.text(o.f.text, o.x, o.y, o.f.color, o.f.big ? 11 : 7, true, o.alpha);
     for (const f of this.floaters) if (!f.at) { const u = f.t / f.dur; this.text(f.text, VW / 2, (f.big ? 70 : 84) - u * 10, f.color, f.big ? 16 : 8, true, 1 - Math.max(0, u - 0.7) / 0.3, true); }
   }
 
   // ---------------------------------------------------------------- broadcast look
+  private lightC: HTMLCanvasElement | null = null;
   private introT = -1;   // the intro card's own clock (real time), from the start of a broadcast that begins at the tip
 
   /** Arena lights: the court lit from above, the stands in the dark, a soft vignette. */
@@ -4384,25 +4522,21 @@ export class PixelCourt {
     const g = this.ctx;
     g.setTransform(this.R, 0, 0, this.R, 0, 0);
     const W = VW * S, H = VH * S;
-    // stands and the far end fade into the dark
-    const top = g.createLinearGradient(0, 0, 0, H * 0.42);
-    top.addColorStop(0, 'rgba(4,6,12,0.55)'); top.addColorStop(1, 'rgba(4,6,12,0)');
-    g.fillStyle = top; g.fillRect(0, 0, W, H * 0.42);
-    // the lights over the floor
-    const c = g.createRadialGradient(W * 0.5, H * 0.62, 20, W * 0.5, H * 0.62, W * 0.62);
-    c.addColorStop(0, 'rgba(255,236,200,0.10)'); c.addColorStop(0.55, 'rgba(255,236,200,0.03)'); c.addColorStop(1, 'rgba(255,236,200,0)');
-    g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = c; g.fillRect(0, 0, W, H); g.restore();
-    // vignette
-    const v = g.createRadialGradient(W / 2, H * 0.55, H * 0.45, W / 2, H * 0.55, W * 0.75);
-    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.45)');
-    g.fillStyle = v; g.fillRect(0, 0, W, H);
+    // out of the lamps' reach the picture falls off toward its corners (one picture, kept)
+    if (!this.lightC) {
+      const c = document.createElement('canvas'); c.width = 320; c.height = 180; const x = c.getContext('2d')!; x.scale(320 / W, 180 / H);
+      const v = x.createRadialGradient(W / 2, H * 0.56, H * 0.42, W / 2, H * 0.56, W * 0.66);
+      v.addColorStop(0, 'rgba(4,5,12,0)'); v.addColorStop(0.7, 'rgba(4,5,12,0.16)'); v.addColorStop(1, 'rgba(4,5,12,0.5)');
+      x.fillStyle = v; x.fillRect(0, 0, W, H); this.lightC = c;
+    }
+    g.drawImage(this.lightC, 0, 0, W, H);
     // camera flashes in the stands after a big play
     if (this.cheer > 0.3 && !this.ff) for (let i = 0; i < 5; i++) {
       const h1 = hash01(`fl${Math.floor(time * 6)}|${i}`);
       if (h1 > 0.35) continue;
       const fx = hash01(`fx${Math.floor(time * 6)}|${i}`) * W, fy = 8 + hash01(`fy${Math.floor(time * 6)}|${i}`) * H * 0.2;
-      const f = g.createRadialGradient(fx, fy, 0, fx, fy, 7); f.addColorStop(0, 'rgba(255,255,255,0.9)'); f.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = f; g.fillRect(fx - 7, fy - 7, 14, 14);
+      const f = g.createRadialGradient(fx, fy, 0, fx, fy, 13); f.addColorStop(0, 'rgba(255,255,255,1)'); f.addColorStop(0.18, 'rgba(235,242,255,0.65)'); f.addColorStop(1, 'rgba(220,232,255,0)');
+      g.fillStyle = f; g.fillRect(fx - 13, fy - 13, 26, 26);
     }
   }
 
@@ -4525,11 +4659,27 @@ export class PixelCourt {
     else seg(414, 56, '#1d2433', '', '#ffffff');
   }
 
+  /** A player's name on a small dark plate with an edge in his team's colour. */
+  private tagAt(t: string, x: number, y: number, color: string, team: string, k = 1) {
+    const g = this.ctx; g.save(); g.setTransform(this.R, 0, 0, this.R, 0, 0);
+    const px = 11 * k; g.font = `700 ${px}px "IBM Plex Sans", system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const X = (x - this.camX) * this.z * S, Y = (y - this.camY) * this.z * S, w = g.measureText(t).width + 12 * k, h = 15 * k;
+    g.fillStyle = 'rgba(9,12,19,0.78)'; this.round(g, X - w / 2, Y - h / 2, w, h, 3.5 * k); g.fill();
+    g.fillStyle = team; g.fillRect(X - w / 2 + 2, Y + h / 2 - 1.6, w - 4, 1.6);
+    g.fillStyle = color; g.fillText(t, X, Y + 0.2); g.restore();
+  }
   private text(t: string, x: number, y: number, color: string, size: number, outline: boolean, alpha = 1, screen = false) {
     const ctx = this.ctx;
     ctx.save();
     ctx.setTransform(this.R, 0, 0, this.R, 0, 0);
     ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+    if (this.arena || BOARD) {
+      // broadcast lettering: heavy, slanted, a dark edge and a soft shadow under it
+      ctx.font = `italic 800 ${size * S * 1.12}px "IBM Plex Sans", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      const X = screen ? x * S : (x - this.camX) * this.z * S, Y = screen ? y * S : (y - this.camY) * this.z * S;
+      if (outline) { ctx.strokeStyle = 'rgba(7,9,15,0.35)'; ctx.lineWidth = size * 0.75; ctx.strokeText(t, X, Y + size * 0.16); ctx.strokeStyle = 'rgba(7,9,15,0.92)'; ctx.lineWidth = size * 0.42; ctx.strokeText(t, X, Y); }
+      ctx.fillStyle = color; ctx.fillText(t, X, Y); ctx.restore(); return;
+    }
     ctx.font = `${size * S}px ${this.font}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

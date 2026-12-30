@@ -45,7 +45,7 @@ export interface AthOpts {
   tilt?: number;      // extra lean from speeding up (+, into it) or putting on the brakes (−, sitting back)
   light?: boolean;    // arena light from above: the head and shoulders catch it, the legs fall into shade
 }
-export interface Hands { front: { x: number; y: number }; back: { x: number; y: number }; head: { x: number; y: number } }
+export interface Hands { front: { x: number; y: number }; back: { x: number; y: number }; head: { x: number; y: number }; feet?: { x: number; y: number }[] }
 
 export const shade = (hex: string, f: number) => {
   if (!hex.startsWith('#')) return hex;
@@ -54,6 +54,17 @@ export const shade = (hex: string, f: number) => {
   return `#${c(n >> 16)}${c((n >> 8) & 255)}${c(n & 255)}`;
 };
 
+const lumHex = (h: string) => { const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+/** a colour in shade (f < 1: darker, but keeping its warmth) or in the light (f > 1: toward the lamps' warm white) */
+const toneMemo = new Map<string, string>();
+const tone = (hex: string, f: number) => {
+  if (!hex.startsWith('#')) return hex;
+  const key = hex + f; let v = toneMemo.get(key); if (v) return v;
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, c = (x: number) => Math.max(0, Math.min(255, Math.round(x))).toString(16).padStart(2, '0');
+  if (f <= 1) v = `#${c(r * Math.pow(f, 0.86))}${c(g * f)}${c(b * Math.pow(f, 1.02))}`;
+  else { const t = f - 1; v = `#${c(r + (255 - r) * t)}${c(g + (240 - g) * t)}${c(b + (216 - b) * t)}`; }
+  if (toneMemo.size > 4000) toneMemo.clear(); toneMemo.set(key, v); return v;
+};
 type Ctx = CanvasRenderingContext2D;
 const R = Math.round;
 function rect(ctx: Ctx, x: number, y: number, w: number, h: number, c: string) {
@@ -145,9 +156,10 @@ function smoothLimb(ctx: Ctx, p: [number, number, number][], c: string, lit = 1)
   const off = (k: number) => p.map((q, i) => { let [nx, ny] = N[i]; if (nx * 0.8 + ny * 0.6 < 0) { nx = -nx; ny = -ny; } return [q[0] + nx * q[2] * k, q[1] + ny * q[2] * k] as [number, number]; });
   const stroke = (pts: [number, number][], width: number, col: string, a: number) => { ctx.globalAlpha = a; ctx.strokeStyle = col; ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke(); };
   const wAvg = p.reduce((a, q) => a + q[2], 0) / n;
-  stroke(off(0.42), wAvg * 0.55, shade(c, 0.74), 0.9);
-  stroke(off(0.3), wAvg * 0.3, shade(c, 0.86), 0.6);
-  if (lit) stroke(off(-0.24), wAvg * 0.16, shade(c, 1.12), 0.55);
+  stroke(off(0.46), wAvg * 0.74, tone(c, 0.6), 0.26);
+  stroke(off(0.44), wAvg * 0.5, tone(c, 0.56), 0.34);
+  stroke(off(0.46), wAvg * 0.26, tone(c, 0.5), 0.34);
+  if (lit) { stroke(off(-0.16), wAvg * 0.42, tone(c, 1.12), 0.3); stroke(off(-0.22), wAvg * 0.2, tone(c, 1.24), 0.42); }
   ctx.restore();
 }
 /** filled polygon */
@@ -451,7 +463,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   const hipC = { x: hx, y: (LA.h.y + LB.h.y) / 2 };
   const leanX = Math.sin(lean) * torso * f * sx;
   const sh = { x: hipC.x + leanX, y: hipC.y - Math.cos(lean) * torso };
-  const shW = (17.5 + 5 * build) * u * (side ? 0.92 : 1.16), hipW = (12 + 2 * build) * u * (side ? 1 : 1.15);
+  const shW = (18.6 + 5.4 * build) * u * (side ? 0.96 : 1.16), hipW = (11.6 + 2 * build) * u * (side ? 1 : 1.15);
   const lw = 1.0 + 0.28 * build;
   const shoulder = (s: number) => side ? { x: sh.x + s * shW * 0.42 * f, y: sh.y + 1.5 * u } : { x: sh.x + s * shW * 0.47 * (view === 'back' ? -1 : 1), y: sh.y + 1.5 * u };
   const arm = (s: number, ua: number, fa: number, spread: number) => {
@@ -551,20 +563,40 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   const drawShorts = (L: typeof LA, back: boolean) => {
     const t = o.shorts;
     const ex = L.h.x + (L.kn.x - L.h.x) * t, ey = L.h.y + (L.kn.y - L.h.y) * t;
-    const col = back ? shade(k.shorts, 0.82) : k.shorts;
-    const w1 = (9.2 + 1.6 * t) * u * lw;
-    // a leg of the shorts: square at the hem, a little flare, not a sack
-    if (o.suit) limb(ctx, L.h.x, L.h.y - 1 * u, ex, ey, 9.6 * u * lw, w1, col);
-    else { vquad(ctx, L.h.x, L.h.y - 2.2 * u, ex, ey, 10.2 * u * lw, w1, col, back ? 0 : 1); }
-    if (o.suit) { limb(ctx, L.h.x, L.h.y, L.kn.x, L.kn.y, 6.4 * u * lw, 5.6 * u * lw, col); limb(ctx, L.kn.x, L.kn.y, L.an.x, L.an.y + 1.4 * u, 5.6 * u * lw, 5.2 * u * lw, col); return; }
+    const col = back ? tone(k.shorts, 0.8) : k.shorts;
+    const w1 = (9.6 + 2.2 * t) * u * lw;
+    if (o.suit) { limb(ctx, L.h.x, L.h.y - 1 * u, ex, ey, 9.6 * u * lw, w1, col); limb(ctx, L.h.x, L.h.y, L.kn.x, L.kn.y, 6.4 * u * lw, 5.6 * u * lw, col); limb(ctx, L.kn.x, L.kn.y, L.an.x, L.an.y + 1.4 * u, 5.6 * u * lw, 5.2 * u * lw, col); return; }
+    const l = Math.hypot(ex - L.h.x, ey - L.h.y) || 1, bx = (ex - L.h.x) / l, by = (ey - L.h.y) / l;
+    let nx = -by, ny = bx; if (nx > 0) { nx = -nx; ny = -ny; }            // n points to the lit side (left on the screen)
+    const w0 = 10.4 * u * lw, hang = Math.abs(bx) * 2.4 * u, tY = L.h.y - 2.6 * u;
+    const P = (q: number, side2: number, w: number, dn = 0): [number, number] => [L.h.x + bx * l * q + nx * side2 * w / 2, L.h.y + by * l * q + ny * side2 * w / 2 + dn];
+    const A: [number, number] = [L.h.x - w0 / 2, tY], D: [number, number] = [L.h.x + w0 / 2, tY];
+    const lowR = ny < 0 ? hang : 0, lowL = ny > 0 ? hang : 0;                // the underside of a raised thigh: the cloth falls away from it
+    const B = P(1, 1, w1, lowL * 0.7), C = P(1, -1, w1, lowR * 0.7), mL = P(0.5, 1, (w0 + w1) / 2 + 1.1 * u, lowL * 0.6), mR = P(0.5, -1, (w0 + w1) / 2 + 1.1 * u, lowR * 0.6), hm = P(1, 0, 0);
+    const path = () => { ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.quadraticCurveTo(mL[0], mL[1], B[0], B[1]); ctx.quadraticCurveTo(hm[0] + bx * 1.5 * u, hm[1] + by * 1.5 * u + hang * 0.4, C[0], C[1]); ctx.quadraticCurveTo(mR[0], mR[1], D[0], D[1]); ctx.closePath(); };
+    path();
+    if (FLAT) { ctx.fillStyle = col; ctx.fill(); return; }
+    const m = P(0.55, 0, 0), gr = ctx.createLinearGradient(m[0] + nx * w1 * 0.55, m[1] + ny * w1 * 0.55, m[0] - nx * w1 * 0.55, m[1] - ny * w1 * 0.55);
+    gr.addColorStop(0, back ? col : tone(col, 1.07)); gr.addColorStop(0.42, col); gr.addColorStop(1, tone(col, 0.7));
+    ctx.fillStyle = gr; ctx.fill();
+    ctx.save(); path(); ctx.clip(); ctx.lineCap = 'round';
+    const curve = (a: [number, number], c: [number, number], b2: [number, number], w: number, cl: string, al: number) => { ctx.globalAlpha = al; ctx.strokeStyle = cl; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo(c[0], c[1], b2[0], b2[1]); ctx.stroke(); };
+    // the side panel, widening toward the hem, with a fine edge
+    const so = side ? (f > 0 ? 0.24 : -0.24) : (L === LA ? -0.72 : 0.72) * (view === 'back' ? -1 : 1);
     if (!back) {
-      // side stripe, hem and a fold
-      const ox = (side ? -f : (L === LA ? 1 : -1)) * w1 * 0.36;
-      limb(ctx, L.h.x + ox, L.h.y, ex + ox, ey - 0.6 * u, 1.5 * u, 1.5 * u, k.trim);
-      { const dl = Math.hypot(ex - L.h.x, ey - L.h.y) || 1, nx = -(ey - L.h.y) / dl, ny = (ex - L.h.x) / dl, bx = (ex - L.h.x) / dl, by = (ey - L.h.y) / dl;
-        limb(ctx, ex + nx * w1 * 0.46 - bx * 0.6 * u, ey + ny * w1 * 0.46 - by * 0.6 * u, ex - nx * w1 * 0.46 - bx * 0.6 * u, ey - ny * w1 * 0.46 - by * 0.6 * u, 0.9 * u, 0.9 * u, shade(k.shorts, 0.72)); }   // the hem
-      limb(ctx, L.h.x - ox * 0.4, L.h.y + 3 * u, ex - ox * 0.3, ey - 1.5 * u, 0.7 * u, 0.7 * u, shade(k.shorts, 0.86));
+      curve(P(-0.2, so, w0), P(0.5, so, (w0 + w1) / 2), P(1.05, so * 1.05, w1), 2.5 * u, k.trim, 1);
+      curve(P(-0.2, so - 0.24, w0), P(0.5, so - 0.24, (w0 + w1) / 2), P(1.05, (so - 0.24) * 1.05, w1), 0.5 * u, k.trim, 0.9);
     }
+    // folds falling from the hip and gathering at the crease of the leg
+    const dk = tone(k.shorts, 0.5), lt = tone(k.shorts, 1.18);
+    curve(P(0.02, -0.75, w0), P(0.45, -0.1, w1), P(1.0, -0.2, w1), 1.5 * u, dk, 0.16);
+    curve(P(0.05, 0.85, w0), P(0.5, 0.35, w1), P(1.0, 0.5, w1), 1.3 * u, dk, 0.13);
+    curve(P(0.15, 0.45, w0), P(0.55, 0.7, w1), P(1.0, 0.78, w1), 1.2 * u, lt, back ? 0.1 : 0.3);
+    if (Math.abs(bx) > 0.35) curve(P(-0.05, 0.9, w0), P(0.12, 0, w0), P(0.02, -0.95, w0), 1.4 * u, dk, 0.24);
+    // the hem: a band in the trim's colour over a stitched edge
+    curve(P(0.955, 1.1, w1, lowL * 0.7), P(1.0, 0, 0, hang * 0.35), P(0.955, -1.1, w1, lowR * 0.7), 1.5 * u, k.trim, back ? 0.55 : 0.95);
+    curve(P(1.0, 1.1, w1, lowL * 0.7), P(1.05, 0, 0, hang * 0.4), P(1.0, -1.1, w1, lowR * 0.7), 0.8 * u, dk, 0.5);
+    ctx.restore();
   };
   const drawArm = (A: typeof AA, back: boolean) => {
     const sk = back ? skinD : skin;
@@ -612,6 +644,13 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     if (!back) E(A.ha.x + dx * 2.6 * u * HS, A.ha.y + dy * 2.6 * u * HS, 1.2 * u * HS, 1.0 * u * HS, shade(skin, 0.93));
     if (b.fingerTape && !back) E(hx2 + dx * 0.4 * u, hy2 + dy * 0.4 * u, 1.0 * u, 0.5 * u, '#f2f2f2');
   };
+  // the waistband: over the shorts, under the jersey's tail
+  const waist = () => {
+    if (o.suit) return;
+    const y = hipC.y - 1.2 * u, x0 = hipC.x - hipW / 2 - 0.5 * u, x1 = hipC.x + hipW / 2 + 0.5 * u;
+    ctx.lineCap = 'round';
+    for (const [w, c, dy] of [[2.9, tone(k.shorts, 0.86), 0.9], [1.9, k.shorts, 0.8], [0.7, k.trim, 1.0]] as [number, string, number][]) { ctx.strokeStyle = c; ctx.lineWidth = w * u; ctx.beginPath(); ctx.moveTo(x0 + 1 * u, y + dy * u); ctx.quadraticCurveTo(hipC.x, y + (dy + 1.1) * u, x1 - 1 * u, y + dy * u); ctx.stroke(); }
+  };
   const drawTorso = () => {
     const s1 = shoulder(1), s2 = shoulder(-1);
     const lit = side ? (f > 0 ? s2 : s1) : (s1.x < s2.x ? s1 : s2);
@@ -628,23 +667,30 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     const al = { x: sh.x - shW / 2 + 1.2 * u, y: sh.y + 7.5 * u }, ar = { x: sh.x + shW / 2 - 1.2 * u, y: sh.y + 7.5 * u };
     // the jersey lit from the upper left: a soft gradient across the chest (flat in the floor reflection)
     if (!FLAT) {
-      const gx = ctx.createLinearGradient(sh.x - shW / 2, sh.y, sh.x + shW / 2, hipC.y);
-      gx.addColorStop(0, shade(k.jersey, 1.07)); gx.addColorStop(0.55, k.jersey); gx.addColorStop(1, shade(k.jersey, 0.86));
-      // the jersey: straps over the shoulders, armholes cut in a curve, the sides falling straight from the lats
-      ctx.fillStyle = gx; ctx.beginPath();
-      ctx.moveTo(tl.x, tl.y); ctx.lineTo(tr.x, tr.y);
-      ctx.quadraticCurveTo(tr.x - 0.6 * u, ar.y - 2.4 * u, ar.x, ar.y);
-      ctx.quadraticCurveTo(ar.x + 0.3 * u, (ar.y + wr.y) / 2, wr.x + 0.6 * u, wr.y + 1.5 * u);
-      ctx.lineTo(wl.x - 0.6 * u, wl.y + 1.5 * u);
-      ctx.quadraticCurveTo(al.x - 0.3 * u, (al.y + wl.y) / 2, al.x, al.y);
-      ctx.quadraticCurveTo(tl.x + 0.6 * u, al.y - 2.4 * u, tl.x, tl.y);
-      ctx.closePath(); ctx.fill();
+      const gx = ctx.createLinearGradient(sh.x - shW / 2, sh.y + 6 * u, sh.x + shW / 2, sh.y + 14 * u);
+      gx.addColorStop(0, tone(k.jersey, 1.08)); gx.addColorStop(0.4, k.jersey); gx.addColorStop(0.72, tone(k.jersey, 0.9)); gx.addColorStop(1, tone(k.jersey, 0.64));
+      // the jersey: straps over the shoulders, armholes cut in a curve, the sides tapering from the lats to the waist
+      const body = () => {
+        ctx.beginPath(); ctx.moveTo(tl.x, tl.y); ctx.lineTo(tr.x, tr.y);
+        ctx.quadraticCurveTo(tr.x - 0.6 * u, ar.y - 2.4 * u, ar.x, ar.y);
+        ctx.quadraticCurveTo(ar.x + 0.9 * u, ar.y + 7 * u, wr.x + 0.5 * u, wr.y + 1.5 * u);
+        ctx.lineTo(wl.x - 0.5 * u, wl.y + 1.5 * u);
+        ctx.quadraticCurveTo(al.x - 0.9 * u, al.y + 7 * u, al.x, al.y);
+        ctx.quadraticCurveTo(tl.x + 0.6 * u, al.y - 2.4 * u, tl.x, tl.y); ctx.closePath();
+      };
+      body(); ctx.fillStyle = gx; ctx.fill();
+      ctx.save(); body(); ctx.clip(); ctx.lineCap = 'round';
+      const cv = (x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, w: number, cl: string, a: number) => { ctx.globalAlpha = a; ctx.strokeStyle = cl; ctx.lineWidth = w * u; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(x1, y1, x2, y2); ctx.stroke(); };
+      const dk = tone(k.jersey, 0.5), lt = tone(k.jersey, 1.22), mx = (al.x + ar.x) / 2, W2 = ar.x - al.x;
+      // the chest over the ribs, the lats, and the cloth gathering where it is tucked in
+      cv(al.x + W2 * 0.1, al.y + 4.6 * u, mx, al.y + 7.4 * u, ar.x - W2 * 0.08, al.y + 4.2 * u, 1.7, dk, 0.11);
+      cv(al.x + W2 * 0.18, al.y - 2 * u, al.x + W2 * 0.1, al.y + 6 * u, wl.x + hipW * 0.14, wl.y, 2.2, lt, 0.32);
+      cv(ar.x - W2 * 0.02, ar.y + 1 * u, ar.x - W2 * 0.14, ar.y + 8 * u, wr.x - hipW * 0.3, wr.y + 1 * u, 1.8, dk, 0.2);
+      cv(ar.x - W2 * 0.22, ar.y + 9 * u, mx + W2 * 0.06, wr.y - 5 * u, wr.x - hipW * 0.56, wr.y + 1 * u, 1.2, dk, 0.17);
+      cv(al.x + W2 * 0.3, al.y + 11 * u, wl.x + hipW * 0.36, wl.y - 5 * u, wl.x + hipW * 0.28, wl.y + 1 * u, 1.1, dk, 0.14);
+      cv(wl.x - 1 * u, wl.y - 1.4 * u, mx, wl.y + 0.6 * u, wr.x + 1 * u, wr.y - 1.6 * u, 1.5, dk, 0.16);
+      ctx.restore();
     } else poly(ctx, [[tl.x, tl.y], [tr.x, tr.y], [ar.x, ar.y], [wr.x + 0.6 * u, wr.y + 1.5 * u], [wl.x - 0.6 * u, wl.y + 1.5 * u], [al.x, al.y]], k.jersey);
-    // light from the upper left: shade the right side, highlight the left, folds at the waist
-    const dark = shade(k.jersey, 0.8), light = shade(k.jersey, 1.08);
-    poly(ctx, [[tr.x - 1.2 * u, tr.y + 1], [ar.x, ar.y], [wr.x + 0.6 * u, wr.y + 1.5 * u], [wr.x - 2.6 * u, wr.y + 1.5 * u], [ar.x - 3.2 * u, ar.y + 2 * u], [tr.x - 2.6 * u, tr.y + 1]], dark);
-    limb(ctx, al.x + 2 * u, al.y + 1 * u, wl.x + 2 * u, wl.y - 2 * u, 1.2 * u, 1.2 * u, light);
-    for (const t of [0.35, 0.62]) limb(ctx, wl.x + hipW * t, wl.y - 6 * u, wl.x + hipW * t + 0.8 * u, wl.y + 0.5 * u, 0.6 * u, 0.6 * u, dark);
     // armholes, collar
     limb(ctx, tl.x, tl.y, al.x, al.y, 1.4 * u, 1.4 * u, k.trim);
     limb(ctx, tr.x, tr.y, ar.x, ar.y, 1.4 * u, 1.4 * u, k.trim);
@@ -655,17 +701,17 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
       limb(ctx, nx + 3.4 * u, sh.y - 0.3 * u, nx, sh.y + 4.8 * u, 1.4 * u, 1.4 * u, k.trim);
     } else limb(ctx, nx - 3.6 * u, sh.y, nx + 3.6 * u, sh.y, 1.4 * u, 1.4 * u, k.trim);
     // waistband
-    limb(ctx, wl.x - 0.6 * u, wl.y + 1.4 * u, wr.x + 0.6 * u, wr.y + 1.4 * u, 2.6 * u, 2.6 * u, k.shorts);
-    limb(ctx, wl.x - 0.6 * u, wl.y + 0.4 * u, wr.x + 0.6 * u, wr.y + 0.4 * u, 0.7 * u, 0.7 * u, k.trim);
+    waist();
     // number (and the name on the back)
     if (o.num !== false && pose !== 'sit') {
       const big = view === 'back';
       const ty = sh.y + (big ? 15 : 13) * u + Math.sin(lean) * 2 * u;
       const tx = sh.x + (side ? 1.5 * u * f : 0);
-      const fs = Math.max(8, R((big ? 13.5 : 11) * u));
+      const fs = Math.max(8, (big ? 13.5 : 11.5) * u);
       ctx.font = `800 ${fs}px "IBM Plex Sans", "Arial Narrow", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillStyle = k.trim2; ctx.fillText(String(b.num), R(tx + Math.max(1, u * 0.7)), R(ty + Math.max(1, u * 0.7)));
-      ctx.fillStyle = k.trim; ctx.fillText(String(b.num), R(tx), R(ty));
+      ctx.save(); ctx.translate(tx, ty); ctx.rotate(Math.sin(lean) * f * sx * 0.55); ctx.scale(side ? 0.88 : 1, 1); ctx.lineJoin = 'round';
+      if (u > 1.1 && Math.abs(lumHex(k.trim) - lumHex(k.trim2)) > 0.16) { ctx.strokeStyle = k.trim2; ctx.lineWidth = Math.max(1, 1.2 * u); ctx.strokeText(String(b.num), 0, 0); }
+      ctx.fillStyle = k.trim; ctx.fillText(String(b.num), 0, 0); ctx.restore();
       if (big && o.name) { ctx.font = `${Math.max(6, R(3.6 * u))}px ${o.font}`; ctx.fillStyle = k.trim; ctx.fillText(o.name, R(tx), R(sh.y + 6.2 * u)); }
     }
   };
@@ -678,6 +724,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     drawLeg(LA, false);
     drawTorso();
     drawShorts(LA, false);
+    waist();
   } else {
     drawLeg(LB, false); drawLeg(LA, false);
     drawShorts(LB, false); drawShorts(LA, false);
@@ -690,7 +737,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   if (b.neckTat && view !== 'back') { const ink = shade(skin, 0.55); oval(ctx, sh.x + (side ? 1.2 * u * f : 1.2 * u), sh.y - 1.6 * u, 1.1 * u, 0.9 * u, ink); oval(ctx, sh.x + (side ? 0.2 * u * f : -1.4 * u), sh.y - 2.6 * u, 0.7 * u, 0.6 * u, ink); }
   drawHead(ctx, head.x, head.y, uh, f, b, skin, skinD, skinL, k, view);
   if (side) drawArm(AA, false); else { drawArm(AB, false); drawArm(AA, false); }
-  return { front: AA.ha, back: AB.ha, head: { x: head.x, y: head.y - 8 * uh } };
+  return { front: AA.ha, back: AB.ha, head: { x: head.x, y: head.y - 8 * uh }, feet: [{ x: LA.an.x + (side ? 2 * u * f : 0), y: LA.an.y + 2.8 * u }, { x: LB.an.x + (side ? 2 * u * f : 0), y: LB.an.y + 2.8 * u }] };
 }
 
 function drawHead(ctx: Ctx, cx: number, cy: number, u: number, f: number, b: Body, skin: string, skinD: string, skinL: string, k: Kit, view: 'side' | 'front' | 'back') {
@@ -862,8 +909,17 @@ export function drawAthleteOutlined(ctx: Ctx, X: number, Y: number, o: AthOpts, 
   if (o.light && !o.crisp) {
     a.globalCompositeOperation = 'source-atop';
     const lg = a.createLinearGradient(0, oy - o.H * 1.05, 0, oy);
-    lg.addColorStop(0, 'rgba(255,250,235,0.2)'); lg.addColorStop(0.45, 'rgba(255,250,235,0)'); lg.addColorStop(1, 'rgba(20,10,0,0.26)');
+    lg.addColorStop(0, 'rgba(255,248,230,0.16)'); lg.addColorStop(0.4, 'rgba(255,248,230,0)'); lg.addColorStop(1, 'rgba(34,14,2,0.24)');
     a.fillStyle = lg; a.fillRect(0, 0, W, Hh);
+    // the rig above and behind him draws a bright edge on his head, shoulders and arms; the side away from it falls off
+    const e = Math.max(1.2, o.H / 78);
+    for (const [dx, dy, col, al] of [[e * 0.9, e * 1.15, '#fff3da', 0.5], [-e * 1.25, -e * 0.5, '#160b08', 0.36]] as [number, number, string, number][]) {
+      bb.setTransform(1, 0, 0, 1, 0, 0); bb.globalCompositeOperation = 'source-over'; bb.clearRect(0, 0, W, Hh);
+      bb.drawImage(bufA, 0, 0, W, Hh, 0, 0, W, Hh);
+      bb.globalCompositeOperation = 'destination-out'; bb.drawImage(bufA, 0, 0, W, Hh, dx, dy, W, Hh);
+      bb.globalCompositeOperation = 'source-in'; bb.fillStyle = col; bb.fillRect(0, 0, W, Hh);
+      a.globalAlpha = al; a.drawImage(bufB!, 0, 0, W, Hh, 0, 0, W, Hh); a.globalAlpha = 1;
+    }
     a.globalCompositeOperation = 'source-over';
   }
   if (o.crisp) {
@@ -881,5 +937,5 @@ export function drawAthleteOutlined(ctx: Ctx, X: number, Y: number, o: AthOpts, 
   for (const [dx, dy] of [[-t, 0], [t, 0], [0, -t], [0, t]]) ctx.drawImage(bufB!, 0, 0, W, Hh, x0 + dx, y0 + dy, W, Hh);
   ctx.drawImage(bufA, 0, 0, W, Hh, x0, y0, W, Hh);
   const sh = (p: { x: number; y: number }) => ({ x: p.x + x0, y: p.y + y0 });
-  return { front: sh(hands.front), back: sh(hands.back), head: sh(hands.head) };
+  return { front: sh(hands.front), back: sh(hands.back), head: sh(hands.head), feet: hands.feet?.map(sh) };
 }
