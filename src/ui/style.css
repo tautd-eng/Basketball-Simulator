@@ -575,11 +575,11 @@ details.more[open] { display: flex; flex-direction: column; gap: 14px; }
 
 /* team emblems and player faces */
 svg.logo, img.logo { display: inline-block; vertical-align: -4px; margin-right: 6px; flex: none; }
-svg.face { display: inline-block; vertical-align: middle; margin-right: 7px; border-radius: 50%; flex: none; border: 1px solid var(--line); }
+img.face { display: inline-block; vertical-align: middle; margin-right: 7px; border-radius: 50%; flex: none; border: 1px solid var(--line); }
 .team-head svg.logo, .team-head img.logo { vertical-align: middle; margin-right: 10px; }
 .face-btn { padding: 0; border: none; background: none; cursor: pointer; border-radius: 50%; }
-.face-btn svg.face { margin-right: 0; border-width: 2px; }
-.face-btn:hover svg.face { border-color: var(--accent); }
+.face-btn img.face { margin-right: 0; border-width: 2px; }
+.face-btn:hover img.face { border-color: var(--accent); }
 .face-edit { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 12px; margin: 8px 0 12px; background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r); }
 .face-edit .sw { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 2px solid transparent; margin-left: 3px; cursor: pointer; vertical-align: middle; }
 .face-edit .sw.on { border-color: var(--accent); }
@@ -2157,3 +2157,6 @@ main select option { background: var(--surface); color: var(--ink); }
 .opt-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
 
 .block-why { font-size: .82em; opacity: .8; margin: 2px 0 6px 2px; font-style: italic; }
+
+/* a portrait inside its own frame sits in the middle of it */
+.th-face img.face, .rt-face img.face, .cd-face img.face, .tp-face img.face { margin-right: 0; display: block; }

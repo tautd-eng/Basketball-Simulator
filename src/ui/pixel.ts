@@ -53,7 +53,7 @@ export interface CourtOpts {
   homeName?: string;            // full team name (painted on the baselines)
   awayName?: string;
 }
-export interface Look extends Body { ovr?: number; ath?: number; tz?: number; az?: number; def?: number; arch?: string; zs?: Record<string, number> }
+export interface Look extends Body { face?: string; ovr?: number; ath?: number; tz?: number; az?: number; def?: number; arch?: string; zs?: Record<string, number> }
 
 type Side = 'h' | 'a';
 type Pose = 'fall' | 'stumble' | 'stand' | 'run' | 'shoot' | 'jump' | 'stance' | 'celebrate' | 'rest' | 'dribble' | 'gather' | 'layup' | 'dunk' | 'hang' | 'hook' | 'block' | 'contest' | 'pass' | 'screen' | 'boxout' | 'reb' | 'follow' | 'fade' | 'goggles' | 'flex' | 'dismay' | 'windmill' | 'tomahawk' | 'fadekick' | 'shh' | 'nightnight' | 'shimmy' | 'land' | 'bpass' | 'shootlow' | 'swipe' | 'chin' | 'protect' | 'backdown' | 'poke' | 'ready' | 'hips';
@@ -3820,6 +3820,18 @@ export class PixelCourt {
     this.drawReplay(time);
   }
 
+  private faceIm = new Map<string, HTMLImageElement>();
+  /** A player's portrait in a ring of his team's colour (nothing until the picture is there). */
+  private portrait(g: CanvasRenderingContext2D, pid: string, cx: number, cy: number, r: number) {
+    const url = this.o.looks?.[pid]?.face; if (!url || typeof Image === 'undefined') return false;
+    let im = this.faceIm.get(pid);
+    if (!im || (im as any).u !== url) { im = new Image(); im.src = url; (im as any).u = url; this.faceIm.set(pid, im); }
+    if (!im.complete || !im.naturalWidth) return false;
+    g.save(); g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.clip(); g.drawImage(im, cx - r, cy - r, 2 * r, 2 * r); g.restore();
+    g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = Math.max(0.8, r * 0.07); g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+    return true;
+  }
+
   /** "REPLAY" bug and letterbox while a replay runs */
   /** broadcast graphics: a star's line, the quarter break, the timeout */
   private drawGraphics() {
@@ -3839,12 +3851,13 @@ export class PixelCourt {
       g.globalAlpha = a;
       // a narrow plate in the corner: it must not hide the play
       const h = 38, x = 12 - slide, y = VH * S - BAR_H - h - 8, n1 = font('800', 13), n2 = font('600', 11);
-      g.font = n1; const w1 = g.measureText(name).width; g.font = n2; const w = Math.max(w1, g.measureText(line).width) + 28;
+      g.font = n1; const w1 = g.measureText(name).width; g.font = n2; const fp = this.o.looks?.[pid]?.face ? 34 : 0, w = Math.max(w1, g.measureText(line).width) + 28 + fp;
       const bg = g.createLinearGradient(x, 0, x + w, 0); bg.addColorStop(0, 'rgba(10,13,21,0.92)'); bg.addColorStop(1, 'rgba(10,13,21,0.66)');
       g.fillStyle = bg; this.round(g, x, y, w, h, 5); g.fill();
       g.fillStyle = col; this.round(g, x, y, 5, h, 2.5); g.fill();
-      g.fillStyle = '#ffd34d'; g.font = n1; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(name, x + 14, y + 13);
-      g.fillStyle = '#e8edf6'; g.font = n2; g.fillText(line, x + 14, y + 27);
+      g.fillStyle = '#ffd34d'; g.font = n1; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(name, x + 14 + fp, y + 13);
+      g.fillStyle = '#e8edf6'; g.font = n2; g.fillText(line, x + 14 + fp, y + 27);
+      if (fp) this.portrait(g, pid, x + 27, y + h / 2 - 3, 20);
       g.globalAlpha = 1;
     }
     if (this.card) {
@@ -3902,11 +3915,12 @@ export class PixelCourt {
       const full = (sd === 'h' ? this.o.homeName : this.o.awayName) ?? '';
       if (full) { g.fillStyle = '#9fb0cc'; g.font = font('600', 10); g.fillText(full.toUpperCase(), cx, y + 101); }
       // the starting five: position, name, overall
-      const five = [...this.players.values()].filter(p => p.side === sd && !p.leaving).sort((p, q) => (this.o.pos[p.pid] ?? 3) - (this.o.pos[q.pid] ?? 3)).slice(0, 5);
+      const five = [...this.players.values()].filter(p => p.side === sd && !p.leaving).sort((p, q) => (this.o.pos[p.pid] ?? 3) - (this.o.pos[q.pid] ?? 3) || (this.looksOf(p.pid).ht ?? 79) - (this.looksOf(q.pid).ht ?? 79)).slice(0, 5);
       five.forEach((p, i) => {
         const yy = y + 120 + i * 18, ov = this.o.looks?.[p.pid]?.ovr;
-        g.textAlign = 'left'; g.fillStyle = '#7f8ba3'; g.font = font('700', 10); g.fillText(['PG', 'SG', 'SF', 'PF', 'C'][Math.max(0, Math.min(4, Math.round(this.o.pos[p.pid] ?? 3) - 1))], cx - 96, yy);
-        g.fillStyle = this.starOf(p.pid) > 0 ? '#ffd34d' : '#e8edf6'; g.font = font('600', 12); g.fillText(this.o.names[p.pid] ?? '', cx - 74, yy);
+        g.textAlign = 'left'; g.fillStyle = '#7f8ba3'; g.font = font('700', 10); g.fillText(['PG', 'SG', 'SF', 'PF', 'C'][i], cx - 104, yy);
+        const fc = this.portrait(g, p.pid, cx - 76, yy - 0.5, 8);
+        g.fillStyle = this.starOf(p.pid) > 0 ? '#ffd34d' : '#e8edf6'; g.font = font('600', 12); g.fillText(this.o.names[p.pid] ?? '', cx - (fc ? 63 : 74), yy);
         if (ov) { g.textAlign = 'right'; g.fillStyle = '#9fb0cc'; g.font = font('700', 11); g.fillText(String(ov), cx + 96, yy); }
       });
       g.textAlign = 'center';
@@ -3947,6 +3961,7 @@ export class PixelCourt {
       if ((o.stl ?? 0) + (o.blk ?? 0) >= 3) parts.push(`${o.stl ?? 0} STL`, `${o.blk ?? 0} BLK`);
       parts.push(`${o.fgm ?? 0}/${o.fga ?? 0} FG`);
       g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(x + 16, y + 104, cw - 32, 52);
+      this.portrait(g, best[0], x + 50, y + 128, 27);
       g.fillStyle = '#9fb0cc'; g.font = font('700', 10); g.fillText('PLAYER OF THE GAME', x + cw / 2, y + 116);
       g.fillStyle = '#ffd34d'; g.font = font('800', 17); g.fillText((this.o.names[best[0]] ?? '').toUpperCase(), x + cw / 2, y + 133);
       g.fillStyle = '#e8edf6'; g.font = font('600', 12); g.fillText(parts.join(' · '), x + cw / 2, y + 149);

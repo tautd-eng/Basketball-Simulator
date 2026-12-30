@@ -8,6 +8,7 @@ import { hash01 } from '../rng';
 import { teamColor } from './pixel';
 import { lookFor } from '../looksdb';
 import { emblemURL, eraColors } from './emblem';
+import { portraitURL } from './portrait';
 
 export const colorsOf = (tid: string, abbr?: string): [string, string] => (abbr ? eraColors(abbr) : null) || teamColor(tid);
 
@@ -34,6 +35,7 @@ export interface FaceSpec {
   skin: string; dark: boolean; headW: number; headH: number; jaw: number;
   hair: string; hairColor: string; facial: string; brow: number; eyeGap: number; eyeSize: number;
   nose: number; mouth: number; ears: number; band: boolean; grey: boolean;
+  chin: number; lips: number; lid: number; smile: number; eyeCol: string; old: number; recede: number;   // for the portraits
 }
 
 /** A stable face for a player (same every time), shaped by era, height and age. */
@@ -78,93 +80,17 @@ export function faceOf(p: { id: string; entered: number; ht: number; born?: numb
     brow: h('brow'), eyeGap: 9 + 3 * h('eg'), eyeSize: 1.7 + 0.9 * h('es'),
     nose: h('nose'), mouth: h('mouth'), ears: h('ears'),
     band: o.band ?? db?.band ?? (era >= 1998 && h('band') < 0.12),
+    chin: h('chin'), lips: dark ? 0.35 + 0.65 * h('lips') : 0.45 * h('lips'), lid: h('lid'), smile: h('smile'),
+    eyeCol: si <= 1 && h('ec') < 0.55 ? pick(['#5b7f9e', '#6d8a6a', '#7f8a92', '#8a6a3c'], h('ec2')) : si <= 3 ? pick(['#4d2f18', '#5f3c1e', '#3c2413'], h('ec2')) : '#33200f',
+    old: Math.max(0, Math.min(1, Math.round((age - 30) / 7 * 4) / 4)), recede: age >= 30 && h('recede') < 0.5 ? Math.min(1, Math.round((age - 29) / 8 * 4) / 4) : 0,
   };
 }
 
-const shade = (hex: string, f: number) => {
-  const n = parseInt(hex.slice(1), 16);
-  const c = (v: number) => Math.max(0, Math.min(255, Math.round(v * f))).toString(16).padStart(2, '0');
-  return `#${c(n >> 16)}${c((n >> 8) & 255)}${c(n & 255)}`;
-};
-
-/** Generated portrait in the player's team colours. */
+/** Generated portrait in the player's team colours (see portrait.ts). */
 export const Face = memo(function Face({ p, season, tid, abbr, size = 28 }: any) {
   if (!p) return null;
-  const f = faceOf(p, season);
-  const [ja, jb] = tid ? colorsOf(tid, abbr) : ['#7a7f87', '#c9cdd3'];
-  const cx = 32, top = 14, W = f.headW, H = f.headH, bottom = top + H;
-  const eyeY = top + H * 0.5, ex = f.eyeGap / 2;
-  const jawW = W * (0.55 + 0.25 * f.jaw);
-  const head = `M${cx - W / 2} ${top + H * 0.42} C${cx - W / 2} ${top - 1}, ${cx + W / 2} ${top - 1}, ${cx + W / 2} ${top + H * 0.42} C${cx + W / 2} ${top + H * 0.78}, ${cx + jawW / 2} ${bottom}, ${cx} ${bottom} C${cx - jawW / 2} ${bottom}, ${cx - W / 2} ${top + H * 0.78}, ${cx - W / 2} ${top + H * 0.42} Z`;
-  const hc = f.hairColor, skinD = shade(f.skin, 0.82);
-  const hairTop = top + 1;
-  const cap = (extra = 0, low = 0.3) => `M${cx - W / 2 - extra} ${top + H * low} C${cx - W / 2 - extra} ${hairTop - 6 - extra * 2}, ${cx + W / 2 + extra} ${hairTop - 6 - extra * 2}, ${cx + W / 2 + extra} ${top + H * low} C${cx + W / 4} ${top + H * 0.14}, ${cx - W / 4} ${top + H * 0.14}, ${cx - W / 2 - extra} ${top + H * low} Z`;
-  const hairEl = () => {
-    switch (f.hair) {
-      case 'bald': return <ellipse cx={cx - 4} cy={top + 5} rx="4" ry="1.6" fill="#fff" opacity="0.18" />;
-      case 'afro': return <ellipse cx={cx} cy={top + H * 0.2} rx={W / 2 + 6} ry={H * 0.42} fill={hc} />;
-      case 'fro': return <ellipse cx={cx} cy={top + H * 0.17} rx={W / 2 + 3.5} ry={H * 0.33} fill={hc} />;
-      case 'flattop': return <path d={`M${cx - W / 2} ${top + H * 0.32} L${cx - W / 2 + 1} ${top - 7} L${cx + W / 2 - 1} ${top - 7} L${cx + W / 2} ${top + H * 0.32} C${cx + W / 4} ${top + H * 0.16}, ${cx - W / 4} ${top + H * 0.16}, ${cx - W / 2} ${top + H * 0.32} Z`} fill={hc} />;
-      case 'curly': return <g fill={hc}><path d={cap(1.5)} />{[-10, -5, 0, 5, 10].map(d => <circle key={d} cx={cx + d} cy={top - 1 + Math.abs(d) * 0.15} r="3.4" />)}</g>;
-      case 'mop': return <path d={`M${cx - W / 2 - 1.5} ${top + H * 0.45} C${cx - W / 2 - 3} ${top - 8}, ${cx + W / 2 + 3} ${top - 8}, ${cx + W / 2 + 1.5} ${top + H * 0.45} L${cx + W / 2 - 2} ${top + H * 0.3} C${cx + 4} ${top + H * 0.26}, ${cx - 6} ${top + H * 0.3}, ${cx - W / 2 + 2} ${top + H * 0.33} Z`} fill={hc} />;
-      case 'parted': return <g fill={hc}><path d={cap(1, 0.33)} /><path d={`M${cx - 3} ${top - 3} L${cx - 1} ${top + 2}`} stroke={shade(hc, 1.6)} strokeWidth="0.8" /></g>;
-      case 'spiky': return <g fill={hc}><path d={cap(0.5)} />{[-9, -3, 3, 9].map(d => <path key={d} d={`M${cx + d - 3} ${top - 2} L${cx + d} ${top - 8} L${cx + d + 3} ${top - 2} Z`} />)}</g>;
-      case 'quiff': return <g fill={hc}><path d={cap(0.5)} /><path d={`M${cx - 8} ${top - 2} C${cx - 6} ${top - 11}, ${cx + 10} ${top - 10}, ${cx + 9} ${top - 1} Z`} /></g>;
-      case 'bun': return <g fill={hc}><path d={cap(0.5)} /><circle cx={cx} cy={top - 7} r="4.5" /></g>;
-      case 'cornrows': return <g><path d={cap(0.3)} fill={hc} />{[-8, -4, 0, 4, 8].map(d => <path key={d} d={`M${cx + d * 0.6} ${top - 3} L${cx + d} ${top + H * 0.26}`} stroke={shade(f.skin, 0.9)} strokeWidth="0.6" />)}</g>;
-      case 'dreads': return <g fill={hc}><path d={cap(1)} />{[-1, 1].map(sd => [0, 1, 2].map(i => <rect key={sd + '' + i} x={cx + sd * (W / 2 + 0.5) - 1.6 - (sd < 0 ? 1.6 * i : -1.6 * i) * 0.6} y={top + H * 0.2 + i} width="3" height={H * 0.55 - i * 2} rx="1.5" />))}</g>;
-      case 'buzz': return <path d={cap(0, 0.28)} fill={hc} opacity="0.75" />;
-      case 'fade': return <g><path d={cap(0, 0.3)} fill={hc} opacity="0.55" /><path d={`M${cx - W / 2 + 2} ${top + 2} C${cx - W / 4} ${top - 6}, ${cx + W / 4} ${top - 6}, ${cx + W / 2 - 2} ${top + 2} C${cx + W / 4} ${top + 3}, ${cx - W / 4} ${top + 3}, ${cx - W / 2 + 2} ${top + 2} Z`} fill={hc} /></g>;
-      default: return <path d={cap(0.6)} fill={hc} />;
-    }
-  };
-  const browY = eyeY - 4.5 - f.brow;
-  const nw = 2.5 + 2 * f.nose;
-  const mouthY = top + H * 0.79;
-  const mw = 4 + 2.5 * f.mouth;
-  const facialEl = () => {
-    const fc = f.grey ? '#8d8d8d' : f.dark ? '#120d0a' : hc;
-    switch (f.facial) {
-      case 'mustache': return <path d={`M${cx - mw - 1} ${mouthY - 1} Q${cx} ${mouthY - 5} ${cx + mw + 1} ${mouthY - 1} Q${cx} ${mouthY - 2.5} ${cx - mw - 1} ${mouthY - 1} Z`} fill={fc} />;
-      case 'goatee': return <g fill={fc}><path d={`M${cx - mw} ${mouthY - 1.2} Q${cx} ${mouthY - 4} ${cx + mw} ${mouthY - 1.2} Q${cx} ${mouthY - 2.4} ${cx - mw} ${mouthY - 1.2} Z`} /><path d={`M${cx - 3.5} ${mouthY + 2} Q${cx} ${bottom + 1.5} ${cx + 3.5} ${mouthY + 2} Q${cx} ${mouthY + 3.5} ${cx - 3.5} ${mouthY + 2} Z`} /></g>;
-      case 'chin': return <path d={`M${cx - 3} ${mouthY + 2.5} Q${cx} ${bottom + 1} ${cx + 3} ${mouthY + 2.5} Z`} fill={fc} />;
-      case 'beard': return <path d={`M${cx - W / 2 + 0.5} ${top + H * 0.55} C${cx - W / 2 + 1} ${top + H * 0.85}, ${cx - jawW / 2} ${bottom + 2.5}, ${cx} ${bottom + 2.5} C${cx + jawW / 2} ${bottom + 2.5}, ${cx + W / 2 - 1} ${top + H * 0.85}, ${cx + W / 2 - 0.5} ${top + H * 0.55} L${cx + W / 2 - 3} ${top + H * 0.62} C${cx + 6} ${mouthY - 5}, ${cx - 6} ${mouthY - 5}, ${cx - W / 2 + 3} ${top + H * 0.62} Z`} fill={fc} opacity="0.92" />;
-      case 'stubble': return <path d={`M${cx - W / 2 + 1.5} ${top + H * 0.6} C${cx - W / 2 + 2} ${top + H * 0.88}, ${cx - jawW / 2} ${bottom}, ${cx} ${bottom} C${cx + jawW / 2} ${bottom}, ${cx + W / 2 - 2} ${top + H * 0.88}, ${cx + W / 2 - 1.5} ${top + H * 0.6} C${cx + 6} ${mouthY - 4}, ${cx - 6} ${mouthY - 4}, ${cx - W / 2 + 1.5} ${top + H * 0.6} Z`} fill={fc} opacity="0.25" />;
-      default: return null;
-    }
-  };
-  const back = f.hair === 'afro' || f.hair === 'fro' || f.hair === 'dreads';
-  return (
-    <svg className="face" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <defs><clipPath id="fclip"><circle cx="32" cy="32" r="32" /></clipPath></defs>
-      <g clipPath="url(#fclip)">
-        <rect width="64" height="64" fill="var(--sunk)" />
-        {/* shoulders and jersey */}
-        <path d={`M2 64 C4 52, 18 ${bottom + 3}, 32 ${bottom + 3} C46 ${bottom + 3}, 60 52, 62 64 Z`} fill={ja} />
-        <path d={`M${cx - 7} ${bottom - 1} L${cx + 7} ${bottom - 1} L${cx + 7} ${bottom + 4} L${cx - 7} ${bottom + 4} Z`} fill={skinD} />
-        <path d={`M${cx - 9} ${bottom + 2.5} Q${cx} ${bottom + 11} ${cx + 9} ${bottom + 2.5}`} fill="none" stroke={jb} strokeWidth="2.2" />
-        {back && <g>{hairEl()}</g>}
-        {/* ears */}
-        <ellipse cx={cx - W / 2} cy={eyeY + 1} rx={2 + f.ears} ry="3.6" fill={skinD} />
-        <ellipse cx={cx + W / 2} cy={eyeY + 1} rx={2 + f.ears} ry="3.6" fill={skinD} />
-        <path d={head} fill={f.skin} />
-        {facialEl()}
-        {!back && hairEl()}
-        {f.band && <rect x={cx - W / 2 - 0.5} y={top + H * 0.2} width={W + 1} height="3.6" rx="1" fill={jb} />}
-        {/* brows, eyes, nose, mouth */}
-        <g stroke={f.grey ? '#777' : f.dark ? '#0d0907' : shade(hc, 0.8)} strokeWidth={1.3 + f.brow * 0.6} strokeLinecap="round" fill="none">
-          <path d={`M${cx - ex - 3} ${browY + 0.6} L${cx - ex + 2.5} ${browY - 0.2 * f.brow}`} />
-          <path d={`M${cx + ex - 2.5} ${browY - 0.2 * f.brow} L${cx + ex + 3} ${browY + 0.6}`} />
-        </g>
-        <ellipse cx={cx - ex} cy={eyeY} rx={f.eyeSize} ry={f.eyeSize * 0.75} fill="#fff" />
-        <ellipse cx={cx + ex} cy={eyeY} rx={f.eyeSize} ry={f.eyeSize * 0.75} fill="#fff" />
-        <circle cx={cx - ex} cy={eyeY} r={f.eyeSize * 0.55} fill="#2a1d14" />
-        <circle cx={cx + ex} cy={eyeY} r={f.eyeSize * 0.55} fill="#2a1d14" />
-        <path d={`M${cx} ${eyeY + 1} L${cx - 0.6} ${eyeY + 6} Q${cx - nw} ${eyeY + 7.5} ${cx - nw * 0.6} ${eyeY + 8.3} Q${cx} ${eyeY + 9} ${cx + nw * 0.6} ${eyeY + 8.3} Q${cx + nw} ${eyeY + 7.5} ${cx + 0.6} ${eyeY + 6}`} fill="none" stroke={shade(f.skin, 0.62)} strokeWidth="0.9" strokeLinecap="round" />
-        <path d={`M${cx - mw} ${mouthY} Q${cx} ${mouthY + 1.6 + f.mouth} ${cx + mw} ${mouthY}`} fill="none" stroke={shade(f.skin, 0.5)} strokeWidth="1.3" strokeLinecap="round" />
-      </g>
-    </svg>
-  );
+  const [ja, jb] = tid ? colorsOf(tid, abbr) : ['#6d727b', '#c9cdd3'];
+  return <img className="face" src={portraitURL(faceOf(p, season), ja, jb, size >= 38)} width={size} height={size} alt="" aria-hidden="true" draggable={false} loading="lazy" decoding="async" />;
 });
 
 export const HAIR_STYLES: [string, string][] = [
