@@ -447,25 +447,27 @@ export class PixelCourt {
    * was), and calls that would overlap are stacked above one another instead of printed on top of each other.
    * proj gives the screen spot for a court point; lift is how far above a player's spot the text starts.
    */
-  private placeFloaters(proj: (x: number, d: number, z: number) => { x: number; y: number }, lift: number, rise: number, minX: number, maxX: number, minY: number, lineH: number, head?: (p: PSprite) => { x: number; y: number }) {
-    const out: { f: Floater; x: number; y: number; alpha: number }[] = [];
+  private tagPos: { x: number; y: number; n: number } | null = null;   // where a move's name stands right now
+  private placeFloaters(proj: (x: number, d: number, z: number) => { x: number; y: number }, lift: number, rise: number, minX: number, maxX: number, minY: number, _lineH: number, head?: (p: PSprite) => { x: number; y: number }) {
+    type Put = { f: Floater; x: number; y: number; alpha: number };
+    const out: Put[] = [];
+    if (this.arena && this.tagPos) out.push({ f: { text: 'x'.repeat(this.tagPos.n), color: '', t: 0, dur: 1, big: false }, x: this.tagPos.x, y: this.tagPos.y, alpha: 0 });
+    const own = out.length;
     for (const f of this.floaters) {
       const u = f.t / f.dur, alpha = 1 - Math.max(0, u - 0.7) / 0.3;
       if (!f.at) continue;
       const p = f.pid ? this.players.get(f.pid) : null;
       const q = p && !p.leaving ? (head ? head(p) : proj(p.x, p.d, f.at.z)) : proj(f.at.x, f.at.d, f.at.z);
       let x = Math.max(minX, Math.min(maxX, q.x)), y = Math.max(minY, q.y - lift - u * rise);
-      // stack: move up past any call already placed nearby
-      for (let it = 0; it < 6; it++) {
-        const hit = out.find(o => Math.abs(o.x - x) < 34 && Math.abs(o.y - y) < lineH);
-        if (!hit) break;
-        y = hit.y - lineH;
-      }
+      // stack: move up past any call it would touch (by the size of the lettering, as drawn)
+      const box = (o: Floater) => { const h = (o.big ? (this.arena ? 11 : 12) : 7) * 1.12 / this.z; return { w: o.text.length * h * 0.33 + 1, h: h * 1.08 }; };
+      const me = box(f), touch = (o: { f: Floater; x: number; y: number }) => { const b = box(o.f); return Math.abs(o.x - x) < me.w + b.w && Math.abs(o.y - y) < (me.h + b.h) / 2 - 0.01; };
+      for (let it = 0; it < 6; it++) { const hit = out.find(touch); if (!hit) break; y = hit.y - (me.h + box(hit.f).h) / 2; }
       // no room above (he is at the top of the picture): under the calls already there
-      if (y < minY) { y = minY; for (let it = 0; it < 6; it++) { const hit = out.find(o => Math.abs(o.x - x) < 34 && Math.abs(o.y - y) < lineH * 0.98); if (!hit) break; y = hit.y + lineH; } }
+      if (y < minY) { y = minY; for (let it = 0; it < 6; it++) { const hit = out.find(touch); if (!hit) break; y = hit.y + (me.h + box(hit.f).h) / 2; } }
       out.push({ f, x, y, alpha });
     }
-    return out;
+    return out.slice(own);
   }
   private sayAt(pid: string | null, text: string, color: string, dur = 1.1) {
     const p = pid ? this.players.get(pid) : null;
@@ -4506,11 +4508,12 @@ export class PixelCourt {
         ring(q, rr, c, 0.42, 1);
       }
     }
+    this.tagPos = null;
     if (this.tag) {
       const tg = this.tag; tg.t += 1 / 60;
       const p = this.players.get(tg.pid);
       if (!p || tg.t > tg.dur) this.tag = null;
-      else { const t = topOf(p); this.text(tg.text, t.x, t.y - 12 - tg.t * 4, tg.color, 6, true, 1 - Math.max(0, tg.t / tg.dur - 0.7) / 0.3); }
+      else { const t = topOf(p); this.tagPos = { x: t.x, y: t.y - 12 - tg.t * 4, n: tg.text.length }; this.text(tg.text, t.x, t.y - 12 - tg.t * 4, tg.color, 6, true, 1 - Math.max(0, tg.t / tg.dur - 0.7) / 0.3); }
     }
     if (b.holder && !b.fly) {
       const p = this.players.get(b.holder);

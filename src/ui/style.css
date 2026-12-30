@@ -2160,3 +2160,27 @@ main select option { background: var(--surface); color: var(--ink); }
 
 /* a portrait inside its own frame sits in the middle of it */
 .th-face img.face, .rt-face img.face, .cd-face img.face, .tp-face img.face { margin-right: 0; display: block; }
+
+/* a game on a phone: the scoreboard keeps its shape, the controls are one strip to swipe, the court stays in sight */
+@media (max-width: 640px) {
+  .bc-sb { grid-template-columns: minmax(0, 1fr) minmax(84px, auto) minmax(0, 1fr); }
+  .bc-sb .sb-team { padding: 8px 7px; gap: 5px; }
+  .bc-sb .sb-logo svg, .bc-sb .sb-logo img { width: 26px; height: 26px; }
+  .bc-sb .sb-name { font-size: 0.86rem; letter-spacing: 0; flex: 1 1 0; }
+  .bc-sb .sb-rec { white-space: nowrap; font-size: 0.66rem; letter-spacing: 0; }
+  .bc-sb .sb-pts { font-size: 1.62rem; min-width: 0; flex: none; }
+  .bc-sb .sb-mid { padding: 6px 7px; }
+  .bc-sb .sb-per { white-space: normal; text-align: center; max-width: 88px; font-size: 0.62rem; line-height: 1.25; letter-spacing: 0.04em; }
+  .play-bar, .live > .live-controls {
+    display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 6px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px 26px 2px 0;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent);
+  }
+  .play-bar::-webkit-scrollbar, .live > .live-controls::-webkit-scrollbar { display: none; }
+  .play-bar > *, .live > .live-controls > * { flex: none; order: 3; white-space: nowrap; }
+  .play-bar > button:first-child, .live > .live-controls > button:first-child { order: 0; }
+  .play-bar > .seg[aria-label="Animation speed"], .live > .live-controls > .seg[aria-label="Speed"] { order: 1; }
+  .play-bar > .seg[aria-label="View"], .live > .live-controls > .seg[aria-label="View"] { order: 2; }
+  .live > .live-controls > .ghost { order: 2; }
+  .play-bar .seg, .live > .live-controls .seg { flex-wrap: nowrap; gap: 3px; }
+  .play-bar .seg button, .live > .live-controls .seg button { padding: 6px 9px; min-width: 0; }
+}

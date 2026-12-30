@@ -189,7 +189,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
           <div className="sb-team away" style={{ ['--tc' as any]: colorsOf(away.tid, away.abbr)[0] }}><span className="sb-logo"><TLogo lg={lg} tid={away.tid} size={44} /></span><span className="sb-name"><span className="full">{away.name}</span><span className="abbr">{away.abbr}</span>{recOf(away) && <span className="sb-rec">{recOf(away)}</span>}</span><span className="sb-pts">{final && stage === 'final' ? final.away.pts : shownEv.as}</span></div>
           <div className="sb-mid">
             <span className="sb-clock">{stage === 'final' ? 'FINAL' : mmss(shownEv.c ?? 300)}</span>
-            <span className="sb-per">{stage === 'final' ? (final?.ot ? 'Final/OT' : 'Final') : periodName(shownEv.p ?? 4)}{spect ? '' : ` · ${userTeam.abbr} timeouts: ${st?.timeouts ?? 0}`}</span>
+            <span className="sb-per">{stage === 'final' ? (final?.ot ? 'Final/OT' : 'Final') : periodName(shownEv.p ?? 4)}{spect || stage === 'final' ? '' : ` · ${userTeam.abbr} timeouts: ${st?.timeouts ?? 0}`}</span>
             {serLine && <span className="sb-series">{serLine}</span>}
           </div>
           <div className="sb-team home" style={{ ['--tc' as any]: colorsOf(home.tid, home.abbr)[0] }}><span className="sb-pts">{final && stage === 'final' ? final.home.pts : shownEv.hs}</span><span className="sb-name"><span className="full">{home.name}</span><span className="abbr">{home.abbr}</span>{recOf(home) && <span className="sb-rec">{recOf(home)}</span>}</span><span className="sb-logo"><TLogo lg={lg} tid={home.tid} size={44} /></span></div>
@@ -202,7 +202,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
           </div>
         )}
         {stage === 'play' && (
-          <div className="clutch-bar">
+          <div className="clutch-bar play-bar">
             <ViewSpeed mode={mode} setMode={setMode} speed={speed} setSpeed={setSpeed} full={full} paused={paused} setPaused={setPaused} simEnd={simEnd} />
             <button onClick={() => { clutchAuto(cs); setWaiting(false); setPaused(false); setSpeed(8); setRev(r => r + 1); }} title="Play out the rest, animated at ×8">Play to the end ⏭</button>
             {canSkip(300) && <button onClick={() => skipTo(300)}>Skip to last 5:00</button>}
