@@ -314,7 +314,7 @@ export function SeasonArchive({ lg, openPlayer, initSeason, initTid }: any) {
   const b = h.bracket;
   const rounds = b ? [...new Set(b.series.map((s: any) => s.round))].sort((x: any, z: any) => x - z) as number[] : [];
   const R = h.poRounds ?? rounds.length;
-  const nameOf = (r: number) => ['Finals', 'Conference finals', 'Conference semifinals', 'First round'][Math.max(0, R - r)] ?? `Round ${r}`;
+  const nameOf = (r: number) => ['Finals', 'Conf. finals', 'Conf. semifinals', 'First round'][Math.max(0, R - r)] ?? `Round ${r}`;
   const confs = [...new Set(h.standings.map((x: any) => x.conf))] as string[];
   const cur = tid ? st(tid) : null;
   return (

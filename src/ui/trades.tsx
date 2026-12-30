@@ -224,22 +224,15 @@ export function Trades({ lg, openPlayer, onDone, seed }: any) {
       <div className="panel">
         <h2>Trade proposal</h2>
         <p className="note">{closed ? (lg.phase === 'playoffs' ? 'Trading is closed during the playoffs.' : 'This season\'s trade deadline has passed. Trading reopens on draft day.') : lg.phase === 'regular' ? `Trade deadline: day ${deadlineDay(lg) + 1} of the season (today is day ${lg.day + 1}).` : lg.phase === 'draft' ? 'Draft day: picks can be traded until they are used – move up or down the board.' : 'Offseason: trading is open.'} AI teams trade among themselves; with your team they only trade when you propose.{lg.humans?.length > 1 ? ' Offers to another person\'s team wait for their answer.' : ''}</p>
-        <div className="trade-pick">
-          <label htmlFor="trade-a" className="host-only">Your side{!commish && <span className="lock" title="Your own team. Commissioner mode (below) lets you set up a trade between any two teams."> 🔒</span>}
-            {sideA.length > 1 ? <select id="trade-a" value={a} onChange={e => { setA(e.target.value); setSelA(new Set()); if (e.target.value === b) setB(teams.find((t: any) => t.tid !== e.target.value).tid); }}>
-              {sideA.map((t: any) => <option key={t.tid} value={t.tid}>{t.name}</option>)}
-            </select> : <span id="trade-a" className="locked-team">{lg.teams[a].name}</span>}
-          </label>
-          <label htmlFor="trade-b">Partner
-            <select id="trade-b" value={b} onChange={e => { setB(e.target.value); setSelB(new Set()); }}>
-              {teams.filter((t: any) => t.tid !== a).map((t: any) => <option key={t.tid} value={t.tid}>{t.name}</option>)}
-            </select>
-          </label>
-        </div>
         <div className="tr-vs">{[a, b].map((tid: string, i: number) => { const t = lg.teams[tid]; const [c1, c2] = colorsOf(tid, t.abbr); return (
           <div key={tid} className={`tr-team ${i ? 'r' : ''}`} style={{ '--c1': c1, '--c2': c2 } as any}>
             <Logo t={t} size={58} />
-            <div><b>{t.name}</b><br /><span className="small-t">{t.w}–{t.l} · payroll {Math.round(payroll(lg, tid) * 100)}% · {t.roster.length} players</span></div>
+            <div>{i === 0 ? (sideA.length > 1 ? <select id="trade-a" className="tr-sel" aria-label="Your side" value={a} onChange={e => { setA(e.target.value); setSelA(new Set()); if (e.target.value === b) setB(teams.find((t: any) => t.tid !== e.target.value).tid); }}>
+                {sideA.map((t: any) => <option key={t.tid} value={t.tid}>{t.name}</option>)}
+              </select> : <b id="trade-a">{t.name}</b>)
+              : <select id="trade-b" className="tr-sel" aria-label="Trade partner" value={b} onChange={e => { setB(e.target.value); setSelB(new Set()); }}>
+                {teams.filter((t: any) => t.tid !== a).map((t: any) => <option key={t.tid} value={t.tid}>{t.name}</option>)}
+              </select>}<br /><span className="small-t">{t.w}–{t.l} · payroll {Math.round(payroll(lg, tid) * 100)}% · {t.roster.length} players</span></div>
           </div>); })}
           <span className="tr-swap">⇄</span>
         </div>
@@ -255,7 +248,7 @@ export function Trades({ lg, openPlayer, onDone, seed }: any) {
             <p><b>{reply.text}</b></p>
             <div className="pop-sides"><div><h4>{lg.teams[a].abbr} get</h4><Pkg lg={lg} xs={bGives} openPlayer={openPlayer} /></div><div><h4>{lg.teams[a].abbr} give</h4><Pkg lg={lg} xs={aGives} openPlayer={openPlayer} /></div></div>
             <p className="dim">Salaries: {lg.teams[a].abbr} send {money(aGives.reduce((s: number, x: any) => s + (x.pid ? lg.players[x.pid].contract.sal : 0), 0), lg.season)}, receive {money(bGives.reduce((s: number, x: any) => s + (x.pid ? lg.players[x.pid].contract.sal : 0), 0), lg.season)}</p>
-          </> : <p className="dim">Select players or picks on both sides – the AI's answer appears here. “Value” is how much the partner GM values an asset: on-court benefit over the next few years (a star is worth far more than two average players) minus salary cost; a cheap deal or rookie contract adds value, an overpay subtracts it. A pick is the expected rookie at that slot on a cheap deal.</p>}
+          </> : <><p className="dim">Tick players or picks on both sides: the other GM's answer appears here.</p><details className="explain"><summary>What does “value” mean?</summary><p className="note">How much the partner GM values an asset: what it brings on the court over the next few years (a star is worth far more than two average players) minus what it costs. A cheap deal or a rookie contract adds value, an overpaid one subtracts it. A pick is the expected rookie at that slot on a cheap deal.</p></details></>}
           <div className="def-row">
             <button className="primary" disabled={!reply?.accept || closed} onClick={propose}>{toHuman ? 'Send offer' : 'Propose trade'}</button>
             {commish && <button className="danger host-only" disabled={!!ruleAny || closed} title={ruleAny ?? 'Execute this trade whatever the teams think'} onClick={force}>Force trade (commissioner)</button>}
@@ -264,7 +257,8 @@ export function Trades({ lg, openPlayer, onDone, seed }: any) {
         </div>
         <div className="finder">
           <h3>Trade finder</h3>
-          <p className="note">Tick what {lg.teams[a].abbr} would give, what {lg.teams[a].abbr} want, or both – the finder looks for deals the other GM accepts and that are worth about as much as what you put in. When you want someone, it also shows what it would take if you are willing to overpay. When nobody pays a fair price for what you offer, you still see what teams would really do: a <b>Lowball</b> (the most they would give) or a <b>Salary dump</b> (what it costs to move a contract nobody wants). “Any return” can be narrowed to young players, picks, win-now players or cap relief – the GMs judge your players the same either way. “Load” puts the deal into the proposal above.</p>
+          <p className="note">Tick what you would give, what you want, or both: the finder looks for deals the other GM accepts.</p>
+          <details className="explain"><summary>How the finder works</summary><p className="note">Tick what {lg.teams[a].abbr} would give, what {lg.teams[a].abbr} want, or both – the finder looks for deals the other GM accepts and that are worth about as much as what you put in. When you want someone, it also shows what it would take if you are willing to overpay. When nobody pays a fair price for what you offer, you still see what teams would really do: a <b>Lowball</b> (the most they would give) or a <b>Salary dump</b> (what it costs to move a contract nobody wants). “Any return” can be narrowed to young players, picks, win-now players or cap relief – the GMs judge your players the same either way. “Load” puts the deal into the proposal above.</p></details>
           <div className="def-row">
             <select aria-label="Where to look" value={scope} onChange={e => setScope(e.target.value as any)} disabled={bGives.length > 0}>
               <option value="all">All teams</option>

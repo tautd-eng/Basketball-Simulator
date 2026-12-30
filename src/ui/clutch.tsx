@@ -207,6 +207,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
             <button onClick={() => { clutchAuto(cs); setWaiting(false); setPaused(false); setSpeed(8); setRev(r => r + 1); }} title="Play out the rest, animated at ×8">Play to the end ⏭</button>
             {canSkip(300) && <button onClick={() => skipTo(300)}>Skip to last 5:00</button>}
             {canSkip(120) && <button onClick={() => skipTo(120)}>Skip to last 2:00</button>}
+            <button className="ghost" onClick={closeNow}>Leave</button>
           </div>
         )}
         <div className="clutch-stage">
@@ -316,7 +317,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
           { label: home.name, score: final ? final.home.pts : st.hs, color: colorsOf(home.tid, home.abbr)[0], rows: boxRows('h') },
         ]} />
 
-        {confirmClose && (
+        {confirmClose && stage !== 'final' && (
           <div className="confirm-bar">
             <span>The game isn't over. Sim the rest automatically and record the result?</span>
             <button className="primary" onClick={() => { clutchAuto(cs); if (!recorded) { setRecorded(true); onFinish(); } close(); }}>Yes, finish automatically</button>

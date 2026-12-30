@@ -118,7 +118,7 @@ function Rotation({ lg, openPlayer, onChange }: any) {
             <span className="seg">{[8, 9, 10, 11].map(d => <button key={d} className={m.depth === d ? 'on' : ''} onClick={() => upd(m => (m.depth = d))}>{d}</button>)}</span>
             <span className="dim small-t">players who get real minutes (playoffs: the coach shortens it anyway)</span>
           </label>
-          <p className="dim small-t">Want someone on the floor more (or less)? Pick him in the <b>Minutes</b> column below: + more, ++ much more, Less fewer – the plan shows what it does.{Object.keys(m.more ?? {}).length ? <> <button className="small ghost" onClick={() => upd(m => { m.more = {}; })}>Clear picks</button></> : null}</p>
+          <p className="dim small-t">Want someone on the floor more (or less)? Pick him in the <b>Minutes</b> column below: + more, ++ much more, − fewer – the plan shows what it does.{Object.keys(m.more ?? {}).length ? <> <button className="small ghost" onClick={() => upd(m => { m.more = {}; })}>Clear picks</button></> : null}</p>
           <label>Young players
             <span className="seg">{[[0, 'Earn it'], [0.35, 'Some push'], [0.7, 'Develop'], [1, 'Play the kids']].map(([v, l]: any) => <button key={l} className={Math.abs(m.youth - v) < 0.01 ? 'on' : ''} onClick={() => upd(m => (m.youth = v))}>{l}</button>)}</span>
             <span className="dim small-t">extra minutes for players 25 and under – the younger, the more (regular season only)</span>
@@ -130,7 +130,7 @@ function Rotation({ lg, openPlayer, onChange }: any) {
           <div className="def-row"><button className="small" onClick={fromAuto}>Start from the auto plan</button></div>
         </div>
       )}
-      <div className="tbl-wrap"><table className="tbl compact">
+      <div className="tbl-wrap"><table className="tbl compact rot-tbl">
         <thead><tr><th className="l">Player</th><th>Pos</th><th>Age</th><th>OVR</th><th title="Minutes per game so far this season">MPG now</th><th title="Stamina: the minutes he can play in a game before heavy legs set in (less when he comes in tired). Past it he shoots, handles, defends and rebounds worse, fouls more, loses his burst – and carries much more fatigue into the next games (and injury risk)">Legs</th><th>Plan</th>{m.mode === 'auto' && <th title="Pick players for more (or fewer) minutes – the coach still plays the rest by how good they are">Minutes</th>}{m.mode === 'manual' && <th>Your minutes</th>}</tr></thead>
         <tbody>{rows.map((p: any) => {
           const v = plan[p.id];
@@ -139,7 +139,7 @@ function Rotation({ lg, openPlayer, onChange }: any) {
             <td className="dim">{posLabel(p)}</td><td>{ageIn(p, lg.season)}</td><td>{ovrOf(p.z, p.id)}</td><td>{mpg(p) ? mpg(p).toFixed(1) : '–'}</td>
             <td title={`Stamina ${staRating(p, lg.season)} – heavy legs after ~${Math.round(capNow(p, lg.season))} minutes${ageIn(p, lg.season) >= 30 ? ' (less than in his prime: it shrinks from 30)' : ''}`}>{Math.round(capNow(p, lg.season))}</td>
             <td><span className="pr-bar" style={{ width: `${Math.round((v ?? 0) * 1.6)}px` }}></span>{v === undefined ? '–' : v.toFixed(0)}{v !== undefined && v > capNow(p, lg.season) + 0.5 ? <span className="chip tiny prof-warn" title={`${(v - capNow(p, lg.season)).toFixed(0)} minutes past his stamina: he wears down late in games and carries extra fatigue into the next ones`}>heavy</span> : null}</td>
-            {m.mode === 'auto' && <td><span className="seg mini" role="group" aria-label={`Minutes for ${p.name}`}>{[[-1, 'Less', 'Fewer minutes'], [0, '·', 'As the coach sees fit'], [1, '+', 'More minutes'], [2, '++', 'Much more minutes']].map(([v, l, tt]: any) =>
+            {m.mode === 'auto' && <td><span className="seg mini" role="group" aria-label={`Minutes for ${p.name}`}>{[[-1, '−', 'Fewer minutes'], [0, '·', 'As the coach sees fit'], [1, '+', 'More minutes'], [2, '++', 'Much more minutes']].map(([v, l, tt]: any) =>
               <button key={v} title={tt} className={(m.more?.[p.id] ?? 0) === v ? 'on' : ''} onClick={() => upd(m => { m.more ??= {}; if (v) m.more[p.id] = v; else delete m.more[p.id]; })}>{l}</button>)}</span></td>}
             {m.mode === 'manual' && <td className="mg-min">
               <button className="small" onClick={() => setMin(p.id, (m.minutes[p.id] ?? 0) - 1)} aria-label="1 minute less">−</button>
@@ -181,7 +181,8 @@ function SheetImport({ lg, onChange }: any) {
   return (
     <div className="sheet-import">
       <h3>From a spreadsheet</h3>
-      <p className="note">One row per player with the columns <b>Team</b> (abbreviation or name; may be left out for your team), <b>Player</b>, <b>Position</b> (PG, SG, SF, PF, C), <b>Minutes</b> and <b>Starter</b> (Y for the five). Excel (.xlsx) or CSV. If the minutes add up to less than 240, the rest go to the players the sheet leaves out; more than 240 is scaled down. Tactics go in a second block or sheet with the columns <b>Team</b>, <b>Tactic</b> and <b>Choice</b>, named as on the Tactics tab (e.g. “Offensive focus” – “Play through star”, or “System” – “Grit and Grind”). The sheet may list several teams – an AI team listed in it plays that rotation and those tactics too. The template has both blocks.</p>
+      <p className="note">Set the rotation and tactics of any team in Excel or CSV and load it here.</p>
+      <details className="explain"><summary>What the sheet should look like</summary><p className="note">One row per player with the columns <b>Team</b> (abbreviation or name; may be left out for your team), <b>Player</b>, <b>Position</b> (PG, SG, SF, PF, C), <b>Minutes</b> and <b>Starter</b> (Y for the five). Excel (.xlsx) or CSV. If the minutes add up to less than 240, the rest go to the players the sheet leaves out; more than 240 is scaled down. Tactics go in a second block or sheet with the columns <b>Team</b>, <b>Tactic</b> and <b>Choice</b>, named as on the Tactics tab (e.g. “Offensive focus” – “Play through star”, or “System” – “Grit and Grind”). The sheet may list several teams – an AI team listed in it plays that rotation and those tactics too. The template has both blocks.</p></details>
       <div className="def-row">
         <label className="btn-file">Import Excel / CSV<input type="file" accept=".xlsx,.csv,.txt" onChange={e => { load(e.target.files?.[0]); e.target.value = ''; }} /></label>
         <button className="small ghost" onClick={template}>Download a template (your rotation and tactics now)</button>

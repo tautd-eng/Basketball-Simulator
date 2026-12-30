@@ -1,4 +1,5 @@
 // Salary cap breakdown: a team's contracts season by season (as shares of each season's cap), and the league at a glance.
+import { lastOf } from './names';
 import { useState } from 'react';
 import { PFace, colorsOf } from './art';
 import { posLabel, natural } from './positions';
@@ -76,7 +77,7 @@ export function TeamSalary({ lg, tid, openPlayer, openTeam, title, focus }: any)
       </div>
       {(() => { const lim = Math.max(hc < Infinity ? hc : 1.4, pay) || 1; const [c1] = colorsOf(tid, t.abbr); const pl = [...ps].filter((p: any) => salIn(p, S) > 0).sort((x: any, y: any) => salIn(y, S) - salIn(x, S));
         return <div className="sal-bar" style={{ '--c1': c1 } as any}>
-          {pl.map((p: any, i: number) => <span key={p.id} className="sal-seg" style={{ width: `${salIn(p, S) / lim * 100}%`, opacity: 1 - Math.min(0.6, i * 0.05) }} title={`${p.name}: ${pc(salIn(p, S))}`}>{salIn(p, S) / lim > 0.09 ? <><PFace lg={lg} p={p} size={22} /><span>{p.name.split(' ').slice(-1)[0]}</span></> : null}</span>)}
+          {pl.map((p: any, i: number) => <span key={p.id} className="sal-seg" style={{ width: `${salIn(p, S) / lim * 100}%`, opacity: 1 - Math.min(0.6, i * 0.05) }} title={`${p.name}: ${pc(salIn(p, S))}`}>{salIn(p, S) / lim > 0.09 ? <><PFace lg={lg} p={p} size={22} /><span>{lastOf(p.name)}</span></> : null}</span>)}
           {deadPay(lg, tid, S) > 0 && <span className="sal-seg dead" style={{ width: `${deadPay(lg, tid, S) / lim * 100}%` }} title="Released players still on the books" />}
           <span className="sal-mark" style={{ left: `${1 / lim * 100}%` }}><i>cap</i></span>
           {hc < Infinity && <span className="sal-mark hard" style={{ left: `${hc / lim * 100}%` }}><i>hard cap</i></span>}

@@ -70,7 +70,7 @@ h3 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: 0.05em; colo
 .danger { background: var(--neg) !important; border-color: var(--neg) !important; color: #fff; }
 .ghost { background: transparent; }
 .small { padding: 3px 9px !important; font-size: 0.82rem; }
-.big { padding: 11px 22px !important; font-size: 1.05rem; }
+button.big { padding: 11px 22px !important; font-size: 1.05rem; }
 .busy { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
 .busy .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); animation: bounce 0.6s ease-in-out infinite alternate; }
 @keyframes bounce { from { transform: translateY(-3px); } to { transform: translateY(3px); } }
@@ -249,7 +249,7 @@ button.chip.award.on { outline: 2px solid var(--accent); }
 .watch-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .watch-list li { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
 .watch-list li.mine { border-color: var(--accent); background: var(--accent-soft); }
-.watch-list button { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 5px 12px; font-weight: 500; }
+.watch-list button:not(.link) { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 5px 12px; font-weight: 500; }
 .watch-list button:hover { border-color: var(--accent); }
 .wl-teams { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; min-width: 0; }
 .wl-teams .at { color: var(--muted); }

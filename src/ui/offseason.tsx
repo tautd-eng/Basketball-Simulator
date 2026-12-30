@@ -657,13 +657,14 @@ function OptionsSummary({ lg, openPlayer, onOpen }: any) {
       </div>
       <div className="grid-2">
         <section className="col">
-          {groups.map(([t, xs]: any) => (
+          {groups.filter(([, xs]: any) => xs.length).map(([t, xs]: any) => (
             <div className="panel" key={t}>
               <h2>{t} <span className="dim">({xs.length})</span></h2>
               {xs.length ? <ul className="news">{[...xs].sort((a: any, b: any) => ovrOf(lg.players[b.pid].z, lg.players[b.pid].id) - ovrOf(lg.players[a.pid].z, lg.players[a.pid].id)).slice(0, 15).map(row)}</ul> : <p className="note">None.</p>}
               {xs.length > 15 && <p className="note">…and {xs.length - 15} more.</p>}
             </div>
           ))}
+          {groups.some(([, xs]: any) => !xs.length) && <p className="note">Nobody this summer: {groups.filter(([, xs]: any) => !xs.length).map(([t]: any) => t.toLowerCase()).join(', ')}.</p>}
         </section>
         <section className="col">
           <div className="panel">

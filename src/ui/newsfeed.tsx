@@ -81,8 +81,9 @@ export function NewsToasts({ lg, openPanel, hidden, openEvent }: any) {
     const pick = fresh.filter(x => x.lvl >= lvl || (lvl <= 2 && mine(x)));
     if (!pick.length) return;
     // a big batch (a week or a month simmed): the biggest stories pop, the rest are counted
-    const best = [...pick].sort((a, b) => b.lvl - a.lvl || b.id - a.id).slice(0, 3).sort((a, b) => a.id - b.id);
-    setShown(s => { const m = new Map<number, any>(); for (const x of [...s, ...best]) m.set(x.id, x); return [...m.values()].slice(-3); });
+    const cap = window.innerWidth <= 700 ? 1 : 3;   // a phone has room for one
+    const best = [...pick].sort((a, b) => b.lvl - a.lvl || b.id - a.id).slice(0, cap).sort((a, b) => a.id - b.id);
+    setShown(s => { const m = new Map<number, any>(); for (const x of [...s, ...best]) m.set(x.id, x); return [...m.values()].slice(-cap); });
     setMore(m => m + pick.length - best.length);
   });
   useEffect(() => {

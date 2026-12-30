@@ -1,6 +1,7 @@
 // @ts-nocheck
 // The front page's banner for the team you run (in its colours: record, place, form, the next game, the key numbers)
 // and a strip with the league's leaders – big faces, the numbers that matter.
+import { lastOf } from './names';
 import { useMemo } from 'react';
 import { Logo, PFace, TLogo, colorsOf } from './art';
 import { PL, TL, nav } from './nav';
@@ -53,7 +54,7 @@ export function MyTeamBanner({ lg, openTeam }: any) {
       <div className="dash-cards">
         {r && <Card k="Power" v={`#${r.powerRk}`} sub={r.net != null ? `net ${(r.net > 0 ? '+' : '') + r.net.toFixed(1)}` : `OVR ${Math.round(r.ovr)}`} />}
         {top && <Card k="Top scorer" v={per(top, 'pts').toFixed(1)} sub={top.name} />}
-        <Card k="Injured" v={hurt.length} sub={hurt.length ? hurt.map((p: any) => p.name.split(' ').slice(-1)[0]).slice(0, 2).join(', ') : 'all healthy'} cls={hurt.length ? 'neg' : 'pos'} />
+        <Card k="Injured" v={hurt.length} sub={hurt.length ? hurt.map((p: any) => lastOf(p.name)).slice(0, 2).join(', ') : 'all healthy'} cls={hurt.length ? 'neg' : 'pos'} />
       </div>
     </div>
   );
@@ -160,7 +161,7 @@ export function SeasonOverHero({ lg, s, openPlayer, openTeam }: any) {
           <span className="dash-kicker">🏆 {s.season - 1}–{String(s.season).slice(2)} champions</span>
           <button className="so-name" onClick={() => openTeam(s.champion)}>{st?.name ?? t?.name}</button>
           <span className="so-sub">{st ? `${st.w}–${st.l}` : ''}{fin ? ` · beat ${lg.teams[fin.winner === fin.hi ? fin.lo : fin.hi]?.name ?? ''} ${Math.max(fin.hw, fin.lw)}–${Math.min(fin.hw, fin.lw)} in the Finals` : ''}{titles > 1 ? ` · title No. ${titles}` : ''}</span>
-          <div className="so-core">{core.map(({ p, c }: any) => <button key={p.id} className="so-pl" onClick={() => openPlayer(p.id)}><PFace lg={lg} p={p} size={40} /><span>{p.name.split(' ').slice(-1)[0]}<br /><i>{(c.pts / c.gp).toFixed(1)} ppg</i></span></button>)}</div>
+          <div className="so-core">{core.map(({ p, c }: any) => <button key={p.id} className="so-pl" onClick={() => openPlayer(p.id)}><PFace lg={lg} p={p} size={40} /><span>{lastOf(p.name)}<br /><i>{(c.pts / c.gp).toFixed(1)} ppg</i></span></button>)}</div>
         </div>
         {fm && <button className="so-fmvp" onClick={() => openPlayer(fm.id)}><span className="dash-kicker">Finals MVP</span><PFace lg={lg} p={fm} size={76} /><b>{fm.name}</b></button>}
       </div>

@@ -103,7 +103,7 @@ export async function advance(lg: League, target: Target, onProgress: () => void
 // ------------------------------------------------------------ persistence
 // Several saved leagues ("slots") in one IndexedDB store; a small index lists them.
 const DB = 'nba-istorija', STORE = 'lyga', META = 'slots';
-export interface SaveInfo { id: string; name: string; updated: number; label: string; backup?: string }
+export interface SaveInfo { id: string; name: string; updated: number; label: string; backup?: string; /** the team it is played with, for its emblem in the menus */ tid?: string; abbr?: string; team?: string; rec?: string }
 let slot = (() => { try { return localStorage.getItem('nba-slot') || 'current'; } catch { return 'current'; } })();
 export const currentSlot = () => slot;
 export function setSlot(id: string) { slot = id; try { localStorage.setItem('nba-slot', id); } catch { /* per-tab only */ } }
@@ -142,6 +142,7 @@ async function del(key: string) {
   });
 }
 const labelOf = (lg: League) => `${lg.season - 1}–${String(lg.season).slice(2)}${lg.userTid ? ` · ${lg.teams[lg.userTid]?.name ?? lg.userTid}` : ''}`;
+const whoOf = (lg: League) => { const t = lg.userTid ? lg.teams[lg.userTid] : null; return t ? { tid: t.tid, abbr: t.abbr, team: t.name, rec: t.w + t.l ? `${t.w}–${t.l}` : undefined } : {}; };
 const startLabel = (lg: League) => { const y = lg.start ?? 1980; return `${y - 1}–${String(y).slice(2)}`; };
 export const defaultName = (lg: League) => (lg.userTid ? `${lg.teams[lg.userTid]?.name ?? lg.userTid} – from ${startLabel(lg)}` : `League from ${startLabel(lg)}`);
 
@@ -152,7 +153,7 @@ export async function listSaves(): Promise<SaveInfo[]> {
     if (!meta) {
       meta = [];
       const old = await get<League>('current');
-      if (old) { meta.push({ id: 'current', name: (old as any).saveName ?? defaultName(old), updated: Date.now(), label: labelOf(old) }); await put(META, meta); }
+      if (old) { meta.push({ id: 'current', name: (old as any).saveName ?? defaultName(old), updated: Date.now(), label: labelOf(old), ...whoOf(old) }); await put(META, meta); }
     }
     return [...meta].sort((a, b) => b.updated - a.updated);
   } catch { return []; }
@@ -171,7 +172,7 @@ export async function saveLeague(lg: League, id = slot): Promise<boolean> {
     if (bk) (lg as any).backupS = lg.season;
     await put(id, JSON.parse(JSON.stringify(lg)));
     if (bk) await backup(lg, id);
-    await upsertMeta({ id, name: (lg as any).saveName, updated: Date.now(), label: labelOf(lg) });
+    await upsertMeta({ id, name: (lg as any).saveName, updated: Date.now(), label: labelOf(lg), ...whoOf(lg) });
     for (const h of saveHooks) try { h(lg, id); } catch { /* never block saving */ }
     return true;
   } catch { return false; }
@@ -188,7 +189,7 @@ async function backup(lg: League, id: string) {
     copy.saveName = `${(lg as any).saveName} – backup ${sl}`;
     const bid = `bk-${lg.season}-${id}`;
     await put(bid, copy);
-    await upsertMeta({ id: bid, name: copy.saveName, updated: Date.now(), label: labelOf(lg), backup: id });
+    await upsertMeta({ id: bid, name: copy.saveName, updated: Date.now(), label: labelOf(lg), backup: id, ...whoOf(lg) });
     const mine = (await listSaves()).filter(x => x.backup === id).sort((a, b) => b.updated - a.updated);
     for (const old of mine.slice(BK_KEEP)) await deleteSave(old.id);
   } catch { /* a failed backup never blocks saving */ }

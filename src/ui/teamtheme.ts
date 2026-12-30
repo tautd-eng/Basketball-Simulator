@@ -30,10 +30,10 @@ export function applyTeamTheme(tid: string | null | undefined, abbr?: string) {
   // (in dark mode the readable accent tints, so a navy or a black team still shows)
   const tc = dark ? c : p;
   const tint = (b: number[], t: number) => toHex(mix(b, tc, t));
-  root.style.setProperty('--bg', tint(base.bg, dark ? 0.3 : 0.24));
-  root.style.setProperty('--surface', tint(base.surface, dark ? 0.18 : 0.08));
-  root.style.setProperty('--sunk', tint(base.sunk, dark ? 0.24 : 0.14));
-  root.style.setProperty('--line', tint(base.line, dark ? 0.4 : 0.3));
+  root.style.setProperty('--bg', tint(base.bg, dark ? 0.13 : 0.16));
+  root.style.setProperty('--surface', tint(base.surface, dark ? 0.12 : 0.05));
+  root.style.setProperty('--sunk', tint(base.sunk, dark ? 0.13 : 0.09));
+  root.style.setProperty('--line', tint(base.line, dark ? 0.24 : 0.24));
   // the header in the team's own colour, its text readable on it
   const head = dark ? mix(p, [0, 0, 0], 0.35) : p;
   root.style.setProperty('--head-bg', toHex(head));

@@ -1,5 +1,6 @@
 // Hot seat: which teams people run, and whose turn it is.
 import { useState } from 'react';
+import { Logo } from './art';
 import { humans, setHuman, playAs } from '../league/humans';
 import { inbox } from '../league/proposals';
 
@@ -35,7 +36,7 @@ export function HumansPanel({ lg, close, onChange }: any) {
         <p className="note">Tick every team you run yourself – one person can run several teams, or friends can share the league on this device and take turns. The game stops for each ticked team: draft picks, contract decisions, free agents and trade offers; the rest are run by their GMs. Switch with “Playing as” at the top. A trade between two of these teams goes as an offer: switch to the other team to accept it. A name is optional – handy when friends share the league.</p>
         <ul className="save-list hum-list">{teams.map(t => (
           <li key={t.tid} className={t.tid === lg.userTid ? 'mine' : ''}>
-            <label><input type="checkbox" checked={hs.has(t.tid)} onChange={e => set(t.tid, e.target.checked)} /> <b>{t.name}</b>{t.tid === lg.userTid ? <span className="chip tiny">playing now</span> : null}</label>
+            <label><input type="checkbox" checked={hs.has(t.tid)} onChange={e => set(t.tid, e.target.checked)} /> <Logo t={t} size={24} /> <b>{t.name}</b>{t.tid === lg.userTid ? <span className="chip tiny">playing now</span> : null}</label>
             {hs.has(t.tid) && <input className="hum-name" placeholder="Name (optional)" aria-label={`Who runs ${t.name}`} defaultValue={lg.humanNames?.[t.tid] ?? ''} onChange={e => { (lg.humanNames ??= {})[t.tid] = e.target.value.slice(0, 24); onChange(); }} />}
             {hs.has(t.tid) && t.tid !== lg.userTid && <button className="small" onClick={() => { playAs(lg, t.tid); bump(x => x + 1); onChange(); }}>Play as</button>}
           </li>

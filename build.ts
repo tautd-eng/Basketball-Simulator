@@ -3,13 +3,12 @@ import { readFileSync, writeFileSync } from 'fs';
 const r = await Bun.build({ entrypoints: ['src/ui/app.tsx'], minify: !process.env.DEV, target: 'browser', define: { 'process.env.NODE_ENV': (process.env.DEV ? '"development"' : '"production"'), __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC') } });
 if (!r.success) { console.error(r.logs); process.exit(1); }
 const js = await r.outputs[0].text();
-const css = readFileSync('src/ui/style.css', 'utf8');
+const hero = `:root{--hero:url(data:image/webp;base64,${readFileSync('src/ui/hero.webp').toString('base64')})}\n`;   // the arena behind the start screens (drawn by the game's own engine)
+const css = readFileSync('src/ui/fonts.css', 'utf8') + hero + readFileSync('src/ui/style.css', 'utf8') + readFileSync('src/ui/polish.css', 'utf8');
 const hist = readFileSync('data/history.json', 'utf8').replace(/</g, '\\u003c');
-const html = `<title>Basketball Simulator</title>
+const html = `<meta charset="utf-8">
+<title>Basketball Simulator</title>
 <meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Silkscreen&family=IBM+Plex+Mono:wght@400&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>${css}</style>
 <div id="app"></div>
 <script type="application/json" id="hist">${hist}</script>

@@ -13,6 +13,7 @@ import { PosFilter } from './posfilter';
 import { DraftSummary } from './offseason';
 import { Guide } from './guide';
 import { applyTeamTheme, themeMode, setThemeMode } from './teamtheme';
+import { Scene, Brand, Ic, ContinueCard, TeamPicker, SaveBadge, useLastSave, ago } from './menu';
 import { fmtAttr, defCols, gradeMode, setGradeMode, grouped } from './grades';
 import { htStr, htCol, htDiff, htUnit, setHtUnit } from './units';
 import { PlayoffPreviews, PlayInPreviews, SeriesDialog } from './preview';
@@ -147,9 +148,7 @@ function panelHeading(panel: Element): [Element, Element] | null {
     const h = c.querySelector(':scope > h2');
     if (h) return [h, c];
   }
-  // a header row without a title (team page, stats): the row itself is the handle
-  const head = kids.find(c => /(^|\s)[\w-]*-head(\s|$)/.test(c.className));
-  return head ? [head, head] : null;
+  return null;   // no title, nothing to fold by
 }
 function usePanelFolding() {
   useEffect(() => {
@@ -394,7 +393,7 @@ function App() {
       : screen === 'prefs' ? <PrefsScreen onBack={back} />
       : screen === 'guide' ? <div className="guide-page"><Guide onBack={back} /></div>
       : !entryMode() ? <EntryScreen onDone={() => bumpMenu(x => x + 1)} />
-      : <MainMenu go={(k: string) => { if (k === 'join') setShowOnline(true); else if (k === 'door') { signOut(); setEntry(null); bumpMenu(x => x + 1); } else { if (k === 'new') setSlot(newSlotId()); setScreen(k as any); } }} />;
+      : <MainMenu onLoad={(id: string) => switchTo(id)} go={(k: string) => { if (k === 'join') setShowOnline(true); else if (k === 'door') { signOut(); setEntry(null); bumpMenu(x => x + 1); } else { if (k === 'new') setSlot(newSlotId()); setScreen(k as any); } }} />;
     return <>{body}{onlinePanel}</>;
   }
 
@@ -628,7 +627,7 @@ function Controls({ lg, busy, run, stop, saved }: any) {
   const b = (t: Target, l: string, primary = false) => { if (!primary) opts.push([t, l]); return <button className={primary ? 'primary' : 'sim-alt'} onClick={() => run(t, l)}>{l}</button>; };
   // on a phone only the main step shows as a button; the other ways to move on sit in one compact menu
   const more = () => opts.length > 0 && <select className="sim-more" aria-label="More ways to move on" value="" onChange={e => { const o = opts.find(x => x[0] === e.target.value); if (o) run(o[0], o[1]); }}>
-    <option value="" disabled>Sim ▾</option>
+    <option value="" disabled>Sim</option>
     {opts.map(([t, l]) => <option key={t} value={t}>{l}</option>)}
   </select>;
   return (
@@ -743,64 +742,62 @@ function EntryScreen({ onDone }: any) {
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
   const act = async (fn: () => Promise<any>) => { setBusy(true); setMsg(''); try { await fn(); setEntry('account'); acctUploadAll().catch(() => {}); onDone(); } catch (e: any) { setMsg(e?.message ?? String(e)); } finally { setBusy(false); } };
   return (
-    <div className="setup menu-screen">
-      <div className="setup-card menu-card door-card">
-        <span className="ball big-ball" aria-hidden="true"></span>
-        <h1>Basketball Simulator</h1>
+    <Scene home>
+      <div className="ms-col">
+        <Brand />
+        <p className="ms-lede">Take over any team since 1979–80 and see how far you get.</p>
         <div className="door">
-          <form className="door-opt door-acct" onSubmit={e => { e.preventDefault(); if (email && pw) act(() => signIn(email, pw)); }}>
-            <h2>☁️ Sign in</h2>
-            <p className="note">Your saves are kept in your account and open on any device – phone, laptop, another browser. Needed for online leagues with friends.</p>
-            <input type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" />
-            <input type="password" placeholder="Password (6+ characters)" value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password" />
+          <button className="ms-row main" disabled={busy} onClick={() => { setEntry('offline'); onDone(); }}>
+            <Ic k="play" /><span><b>Play offline</b><small>No account needed. Saves stay in this browser on this device; clearing its data deletes them.</small></span><Ic k="next" size={18} />
+          </button>
+          <form className="door-acct" onSubmit={e => { e.preventDefault(); if (email && pw) act(() => signIn(email, pw)); }}>
+            <h2><Ic k="cloud" /> Sign in</h2>
+            <p className="note">Your saves follow you to every device. Needed for online leagues with friends.</p>
+            <input type="email" placeholder="Email" aria-label="Email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" />
+            <input type="password" placeholder="Password (6+ characters)" aria-label="Password" value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password" />
             <div className="door-btns">
               <button type="submit" className="primary" disabled={busy || !email || !pw}>Sign in</button>
               <button type="button" disabled={busy || !email || pw.length < 6} onClick={() => act(() => signUp(email, pw))}>Create account</button>
             </div>
             {msg && <p className="neg small-t">{msg}</p>}
           </form>
-          <div className="door-opt door-off">
-            <h2>📴 Play offline</h2>
-            <p className="note">No account needed. Saves stay <b>only in this browser on this device</b>: they do not show up on your phone or another computer, and clearing the browser's data deletes them. You can still move a league by hand with a save file, and sign in later.</p>
-            <button disabled={busy} onClick={() => { setEntry('offline'); onDone(); }}>Play offline</button>
-          </div>
         </div>
-        <VisitCounter />
-        <p className="dim small-t">Version {BUILD}</p>
+        <div className="ms-foot"><VisitCounter /><p className="dim small-t">Version {BUILD}</p></div>
       </div>
-    </div>
+    </Scene>
   );
 }
 function MenuStatus({ go }: any) {
   const [, b] = useState(0);
   useEffect(() => { const f = () => b(x => x + 1); acctStatus.listeners.add(f); return () => { acctStatus.listeners.delete(f); }; }, []);
   const u = currentUser();
-  if (!u) return <p className="menu-status">📴 Playing offline – saves stay on this device. <button className="link" onClick={() => go('door')}>Sign in</button></p>;
-  return <p className="menu-status">☁️ Signed in as <b>{u.email}</b>{acctStatus.ready === false ? ' – account saves are not switched on yet, saves stay on this device' : ' – saves sync to your account'}{acctStatus.busy ? ' · syncing…' : ''}. <button className="link" onClick={() => go('door')}>Sign out</button></p>;
+  if (!u) return <p className="menu-status"><Ic k="device" size={16} /> Offline: saves stay on this device. <button className="link" onClick={() => go('door')}>Sign in</button></p>;
+  return <p className="menu-status"><Ic k="cloud" size={16} /> Signed in as <b>{u.email}</b>{acctStatus.ready === false ? ' – account saves are not switched on yet, saves stay on this device' : ' – saves sync to your account'}{acctStatus.busy ? ' · syncing…' : ''}. <button className="link" onClick={() => go('door')}>Sign out</button></p>;
 }
-const MENU_IC: Record<string, string> = { new: '🏀', load: '📂', host: '🌐', join: '🤝', guide: '📖', prefs: '⚙️' };
-function MainMenu({ go }: any) {
-  const items: [string, string, string][] = [
-    ['new', 'New game', 'Start a league from any season since 1979–80, or today\'s NBA'],
-    ['load', 'Load game', 'Continue one of your saved leagues'],
-    ['host', 'Host online game', 'Run a league with friends: each runs a team, you move it on'],
-    ['join', 'Join online game', 'Enter a friend\'s league code, or open your online leagues'],
-    ['guide', 'Game guide', 'Ratings, development, tactics, team building, money, the draft'],
-    ['prefs', 'Preferences', 'How the game shows things'],
-  ];
+function MainMenu({ go, onLoad }: any) {
+  const last = useLastSave(listSaves);
+  const Row = ({ k, t, d, main }: any) => <button className={`ms-row ${main ? 'main' : ''}`} onClick={() => go(k)}><Ic k={k} /><span><b>{t}</b><small>{d}</small></span><Ic k="next" size={18} /></button>;
   return (
-    <div className="setup menu-screen">
-      <div className="setup-card menu-card">
-        <span className="ball big-ball" aria-hidden="true"></span>
-        <h1>Basketball Simulator</h1>
+    <Scene home>
+      <div className="ms-col">
+        <Brand />
         <MenuStatus go={go} />
-        <nav className="main-menu" aria-label="Main menu">
-          {items.map(([k, t, d]) => <button key={k} className={k === 'new' ? 'primary' : ''} onClick={() => go(k)}><i className="mm-ic" aria-hidden>{MENU_IC[k]}</i><b>{t}</b><span>{d}</span></button>)}
+        {last && <ContinueCard sv={last} onClick={() => onLoad(last.id)} />}
+        <nav className="ms-nav" aria-label="Main menu">
+          <Row k="new" main={last === null} t="New game" d="Any season since 1979–80, or today's rosters" />
+          <Row k="load" t="Load game" d="All your saved leagues" />
+          <div className="ms-pair">
+            <Row k="host" t="Host online" d="Run a league with friends" />
+            <Row k="join" t="Join online" d="Enter a league code" />
+          </div>
+          <div className="ms-quiet">
+            <button onClick={() => go('guide')}><Ic k="guide" size={18} /> Game guide</button>
+            <button onClick={() => go('prefs')}><Ic k="prefs" size={18} /> Preferences</button>
+          </div>
         </nav>
-        <VisitCounter />
-        <p className="dim small-t">Version {BUILD}</p>
+        <div className="ms-foot"><VisitCounter /><p className="dim small-t">Version {BUILD}</p></div>
       </div>
-    </div>
+    </Scene>
   );
 }
 
@@ -842,19 +839,19 @@ function LoadScreen({ onLoad, onBack, onOnline, onPickTeam }: any) {
     try { await acctDownload(sv.id); onLoad(sv.id); } catch (e: any) { setErr(e?.message ?? String(e)); } finally { setBusyId(null); }
   };
   return (
-    <div className="setup">
+    <Scene><div className="setup">
       <div className="setup-card">
-        <button className="ghost small menu-back" onClick={onBack}>← Main menu</button>
+        <button className="ghost small menu-back" onClick={onBack}><Ic k="back" size={16} /> Main menu</button>
         <h1>Load game</h1>
-        {signed ? <p className="note small-t">☁️ Signed in as <b>{currentUser()!.email}</b> – your account's saves are listed too.{acctStatus.ready === false ? ' Account saves are not switched on on the server yet, so only this device\'s saves show.' : ''}</p>
-          : <p className="note small-t">📴 Offline – only the saves in this browser show here.</p>}
+        {signed ? <p className="note small-t"><Ic k="cloud" size={15} /> Signed in as <b>{currentUser()!.email}</b> – your account's saves are listed too.{acctStatus.ready === false ? ' Account saves are not switched on on the server yet, so only this device\'s saves show.' : ''}</p>
+          : <p className="note small-t"><Ic k="device" size={15} /> Offline: only the saves in this browser show here.</p>}
         {err && <p className="neg small-t">{err}</p>}
         {rows === null ? <p className="note">Loading…</p> : !rows.length ? <p className="note">No saved leagues yet.</p> :
           <ul className="save-list">{rows.map((sv: any) => (
             <li key={sv.id}>
               {edit === sv.id
                 ? <span className="save-edit"><input value={name} onChange={e => setName(e.target.value)} aria-label="Save name" /><button className="small primary" onClick={async () => { const l = await loadLeague(sv.id); if (l) { l.saveName = name.trim() || sv.name; await saveLeague(l, sv.id); } setEdit(null); refresh(); }}>Save</button></span>
-                : <span><b>{sv.name}</b>{sv.id.startsWith('online-') ? <span className="chip tiny">online</span> : null}{signed && !sv.id.startsWith('online-') ? (sv.inAcct ? <span className="chip tiny" title="Kept in your account – opens on any device">☁️ account</span> : <span className="chip tiny" title="Not in your account yet – it is copied there the next time it is saved">this device</span>) : null}<br /><span className="dim">{sv.label} · saved {new Date(Math.max(sv.updated, sv.newer || 0)).toLocaleString()}{sv.newer ? (sv.local ? ' · newer copy in your account' : ' · from your account') : ''}</span></span>}
+                : <span className="sv-t"><SaveBadge sv={sv} size={34} /><span><b>{sv.name}</b>{sv.id.startsWith('online-') ? <span className="chip tiny">online</span> : null}{signed && !sv.id.startsWith('online-') ? (sv.inAcct ? <span className="chip tiny" title="Kept in your account – opens on any device">account</span> : <span className="chip tiny" title="Not in your account yet – it is copied there the next time it is saved">this device</span>) : null}<br /><span className="dim">{sv.label} · saved {new Date(Math.max(sv.updated, sv.newer || 0)).toLocaleString()}{sv.newer ? (sv.local ? ' · newer copy in your account' : ' · from your account') : ''}</span></span></span>}
               <span className="save-actions">
                 <button className="small primary" disabled={busyId === sv.id} onClick={() => open(sv)}>{busyId === sv.id ? 'Loading…' : 'Load'}</button>
                 {sv.local && <button className="small" onClick={() => { setEdit(sv.id); setName(sv.name); }}>Rename</button>}
@@ -865,7 +862,7 @@ function LoadScreen({ onLoad, onBack, onOnline, onPickTeam }: any) {
             </li>
           ))}</ul>}
         {signed && <>
-          <h2 className="load-h">🌐 Online leagues</h2>
+          <h2 className="load-h">Online leagues</h2>
           {onl === null ? <p className="note">Loading…</p> : !onl.length ? <p className="note small-t">You are not in any online league yet – host one or join with a code from the main menu.</p> :
             <ul className="save-list">{onl.map((m: any) => { const loc = (saves ?? []).find(x => x.id === slotOf(m.league_id));
               return <li key={m.league_id}>
@@ -879,7 +876,7 @@ function LoadScreen({ onLoad, onBack, onOnline, onPickTeam }: any) {
         </>}
         <details className="more"><summary>Continue from another device</summary><Devices lg={null} onLoad={onLoad} /></details>
       </div>
-    </div>
+    </div></Scene>
   );
 }
 
@@ -887,9 +884,9 @@ function HostScreen({ onNew, onLoad, onBack }: any) {
   const [saves, setSaves] = useState<any[] | null>(null);
   useEffect(() => { listSaves().then(s => setSaves(s.filter((x: any) => !x.id.startsWith('online-')))); }, []);
   return (
-    <div className="setup">
+    <Scene><div className="setup">
       <div className="setup-card">
-        <button className="ghost small menu-back" onClick={onBack}>← Main menu</button>
+        <button className="ghost small menu-back" onClick={onBack}><Ic k="back" size={16} /> Main menu</button>
         <h1>Host online game</h1>
         <p className="lede">Pick the league to put online: a new one, or one you already play. You sign in, create the online league and send your friends its code; each of them picks a team, and you move the league on.</p>
         <button className="primary big" onClick={onNew}>Start a new league to host</button>
@@ -901,16 +898,16 @@ function HostScreen({ onNew, onLoad, onBack }: any) {
           ))}</ul>
         </>}
       </div>
-    </div>
+    </div></Scene>
   );
 }
 
 function PrefsScreen({ onBack }: any) {
   const [, bump] = useState(0);
   return (
-    <div className="setup">
+    <Scene><div className="setup">
       <div className="setup-card">
-        <button className="ghost small menu-back" onClick={onBack}>← Main menu</button>
+        <button className="ghost small menu-back" onClick={onBack}><Ic k="back" size={16} /> Main menu</button>
         <h1>Preferences</h1>
         <label className="commish"><input type="checkbox" checked={showDollars()} onChange={e => { setShowDollars(e.target.checked); bump(x => x + 1); }} /> Show salaries in dollars too (that season's money). Off: everything is a share of the salary cap – the same in every era.</label>
         <div className="field"><span>Theme</span>
@@ -929,7 +926,7 @@ function PrefsScreen({ onBack }: any) {
         </div>
         <p className="note">Season length, playoff format, the salary cap and injuries are set for each league when you start it (and later under “Season format” inside the league).</p>
       </div>
-    </div>
+    </div></Scene>
   );
 }
 
@@ -1084,27 +1081,23 @@ function Setup({ onStart, onBack, host }: any) {
   const label = `${start - 1}–${String(start).slice(2)}`;
   const pickYear = (y: number) => { setStart(y); if (user && !seasonInfo(y).teams[user]) setUser(''); setAlso(xs => xs.filter(t => seasonInfo(y).teams[t])); };
   return (
-    <div className="setup">
+    <Scene><div className="setup">
       <div className="setup-card">
-        <p className="eyebrow">{label} season · {teams.length} teams · real rosters</p>
-        <h1>Basketball Simulator</h1>
-        <button className="ghost small menu-back" onClick={onBack}>← Main menu</button>
+        <button className="ghost small menu-back" onClick={onBack}><Ic k="back" size={16} /> Main menu</button>
+        <h1>New game</h1>
         {host && <p className="hint">You are setting up a league to host online: once it starts, sign in and create the online league – your friends join with its code.</p>}
-        <p className="lede">The league starts with the real players of {label}. Pick the season and your team – everything else is optional.</p>
+        <p className="lede">Pick a season and a team. Everything else is optional.</p>
         <label className="field" htmlFor="start">
           <span>Starting season</span>
           <select id="start" value={start} onChange={e => pickYear(+e.target.value)}>
             {years.map(y => <option key={y} value={y}>{y - 1}–{String(y).slice(2)}{y > LAST_SEASON ? ' – today\'s rosters' : ''}</option>)}
           </select>
-          <small>{future ? `Today's NBA: the real ${LAST_SEASON}–${String(LAST_SEASON + 1).slice(2)} opening-night rosters, ${LAST_SEASON} rookies included.` : 'Teams and rosters as they were that season; history starts here.'}</small>
+          <small>{future ? `Today's NBA: the real ${LAST_SEASON}–${String(LAST_SEASON + 1).slice(2)} opening-night rosters, ${LAST_SEASON} rookies included.` : `The ${teams.length} teams and their rosters as they were in ${label}.`}</small>
         </label>
-        <label className="field" htmlFor="team">
+        <div className="field">
           <span>Your team</span>
-          <select id="team" value={user} onChange={e => setUser(e.target.value)}>
-            <option value="">None – just watching</option>
-            {teams.map(([tid, t]) => <option key={tid} value={tid}>{t.name}</option>)}
-          </select>
-        </label>
+          <TeamPicker teams={future ? teams.map(([t, x]) => [t, { ...x, w: null }] as [string, any]) : teams} value={user} onChange={t => { setUser(t); setAlso(xs => xs.filter(x => x !== t)); }} />
+        </div>
         {user && <details className="field also-teams" open={also.length > 0}>
           <summary><span>More teams you run</span> <span className="dim">{also.length ? also.map(t => si.teams[t]?.abbr ?? t).join(', ') : 'optional'}</span></summary>
           <small>Run several teams yourself (or share the league with friends on this device). The game stops for each of them – picks, contracts, free agents, trade offers – and “Playing as” at the top switches between them. You can change this later in “My teams”.</small>
@@ -1162,7 +1155,7 @@ function Setup({ onStart, onBack, host }: any) {
         </div>
         <button className="primary big" onClick={() => onStart(generated ? 0 : d / 100, seed, user || null, settingsOf(form), fantasy ? { rr } : false, start, mode, fmode, user ? also.filter(t => t !== user) : [])}>{fantasy ? 'To the fantasy draft' : 'Start the league'}</button>
       </div>
-    </div>
+    </div></Scene>
   );
 }
 
@@ -1250,7 +1243,7 @@ function Overview({ lg, openTeam, openPlayer, openGame, watch, clutch, busy, pla
     <>
     <MyTeamBanner lg={lg} openTeam={openTeam} />
     <LeadersStrip lg={lg} openPlayer={openPlayer} />
-    {lg.phase === 'regular' && <div className="ov-bar"><button className="ov-side-btn" onClick={() => setPrevOpen(true)}>📋 Season preview <span className="dim small-t">– title favourites, team by team</span> ›</button></div>}
+    {lg.phase === 'regular' && <div className="ov-bar"><button className="ov-side-btn" onClick={() => setPrevOpen(true)}>Season preview <span className="dim small-t">title favourites, team by team</span> ›</button></div>}
     {prevOpen && <div className="overlay" onClick={() => setPrevOpen(false)}><aside className="drawer wide" role="dialog" aria-label="Season preview" onClick={e => e.stopPropagation()}><button className="close ghost" onClick={() => setPrevOpen(false)} aria-label="Close">✕</button><SeasonPreview lg={lg} forceOpen openTeam={(t: string) => { setPrevOpen(false); openTeam(t); }} /></aside></div>}
     {lg.phase === 'regular' && <Fold id="standings" title="Standings"><Standings lg={lg} openTeam={openTeam} /></Fold>}
     {lg.phase === 'playoffs' && <div className="po-hub"><p className="po-tip">Tap a series to watch, sim or coach today's game – or see its preview.</p><Bracket lg={lg} openTeam={openTeam} openGame={openGame} watch={watch} clutch={clutch} busy={busy} playable={playable} readyInfo={readyInfo} /></div>}
@@ -1359,10 +1352,10 @@ function Bracket({ lg, openTeam, openGame, watch, clutch, busy, playable = () =>
           {playable(g.home, g.away) && <span className="sa-speed"><span className="dim small-t">Speed</span><span className="seg">{[1, 2, 4, 8, 16].map(v => <button key={v} className={(spd ?? 0) === v ? 'on' : ''} onClick={() => { setLiveSpeedPref(v); setSpd(v); }}>×{v}</button>)}</span>{spd == null && <span className="dim small-t">(default: ×4, last minutes ×2)</span>}</span>}
         </div>;   };
   const rounds = [...new Set(lg.series.map((s: any) => s.round))].sort();
-  const names = ['First round', 'Conference semifinals', 'Conference finals', 'Finals'];
+  const names = ['First round', 'Conf. semifinals', 'Conf. finals', 'Finals'];
   const f = playoffFormat(lg.season, lg);
   const R = f.bestOf.length;
-  const nameOf = (r: number) => ['Finals', 'Conference finals', 'Conference semifinals', 'First round'][Math.max(0, R - r)] ?? `Round ${r}`;
+  const nameOf = (r: number) => ['Finals', 'Conf. finals', 'Conf. semifinals', 'First round'][Math.max(0, R - r)] ?? `Round ${r}`;
   return (
     <div className="panel">
       <h2>{lg.season} Playoffs</h2>

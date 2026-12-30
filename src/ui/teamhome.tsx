@@ -2,6 +2,7 @@
 // The team's front page: a banner in the team's colours with the emblem, the record and where it stands, the key
 // facts as cards, the starting five with big faces and the bench, recent form, this season's leaders and the
 // franchise's story (record, titles, the last seasons as bars).
+import { lastOf } from './names';
 import { useMemo } from 'react';
 import { Logo, PFace, colorsOf } from './art';
 import { PL, TL } from './nav';
@@ -46,8 +47,8 @@ export function TeamHero({ lg, t, teams, setTid, strat, chem, chemAvg }: any) {
       <div className="th-logo"><Logo t={t} size={104} /></div>
       <div className="th-main">
         <div className="th-namerow">
-          <h2 className="th-name-h">{t.name}</h2>
-          <select className="th-pick" aria-label="Switch team" title="Switch team" value={t.tid} onChange={e => setTid(e.target.value)}>
+          <h2 className="sr-only">{t.name}</h2>
+          <select className="th-pick tr-sel" aria-label="Switch team" title="Switch team" value={t.tid} onChange={e => setTid(e.target.value)}>
             {teams.map((x: any) => <option key={x.tid} value={x.tid}>{x.name}</option>)}
           </select>
         </div>
@@ -96,7 +97,7 @@ export function TeamHome({ lg, t, openPlayer, chem, chemAvg }: any) {
         {r?.net != null && <Card k="Net rating" v={(r.net > 0 ? '+' : '') + r.net.toFixed(1)} sub={`Off ${r.ortg.toFixed(1)} (#${r.ortgRk}) · Def ${r.drtg.toFixed(1)} (#${r.drtgRk})`} cls={r.net > 0 ? 'pos' : 'neg'} />}
         <Card k="Payroll" v={`${Math.round(pay * 100)}%`} sub="of the salary cap" />
         <Card k="Chemistry" v={`${Math.round(chem * 100)}%`} sub={`league avg ${Math.round(chemAvg * 100)}%`} cls={chem >= chemAvg + 0.1 ? 'pos' : chem <= chemAvg - 0.1 ? 'neg' : ''} />
-        <Card k="Locker room" v={lr.label} sub={lr.leaders.length ? `leader: ${lr.leaders[0].name.split(' ').slice(-1)[0]}` : 'no clear leader'} cls={lr.mood >= 0.45 ? 'pos' : lr.mood < -0.05 ? 'neg' : ''} />
+        <Card k="Locker room" v={lr.label} sub={lr.leaders.length ? `leader: ${lastOf(lr.leaders[0].name)}` : 'no clear leader'} cls={lr.mood >= 0.45 ? 'pos' : lr.mood < -0.05 ? 'neg' : ''} />
         {r && <Card k="Average age" v={r.age.toFixed(1)} sub="rotation, by quality" />}
       </div>
 

@@ -7,6 +7,7 @@
 // engine (milking the clock, holding for the last shot, 2-for-1, intentional
 // fouls) change how the possession is played. Players accelerate and steer
 // toward their targets; defenders guard their man, help, close out and box out.
+import { lastOf } from './names';
 import type { PbpEv } from '../engine/game';
 import { hash01 } from '../rng';
 import { Timeline } from './timeline';
@@ -111,7 +112,7 @@ const SP: Record<string, [number, number]> = {
   ls: [24, 13], rs: [24, 37],   // the slots, either side of the top
 };
 
-const surname = (n: string) => { const p = n.split(' '); return (p.length > 1 ? p.slice(1).join(' ') : n).toUpperCase(); };
+const surname = (n: string) => lastOf(n).toUpperCase();
 function posNumOf(pos: string) {
   const m: Record<string, number> = { PG: 1, SG: 2, G: 1.5, GF: 2.5, SF: 3, F: 3.5, FC: 4.5, PF: 4, C: 5 };
   return m[pos] ?? m[pos.split('-')[0]] ?? 3;
@@ -494,7 +495,7 @@ export class PixelCourt {
     const txt = e.txt.replace('{h}', this.o.home.abbr).replace('{a}', this.o.away.abbr);
     const d = e.m && e.k.startsWith('m') ? this.o.names[e.m] : null;
     const note = this.notes.get(k);
-    this.caption = { text: note ? note : d ? `${txt} · guarded by ${d.split(' ').slice(-1)[0]}` : txt, side: e.s, kind: e.k, t: 0 };
+    this.caption = { text: note ? note : d ? `${txt} · guarded by ${surname(d)}` : txt, side: e.s, kind: e.k, t: 0 };
   }
   /** what the team is doing (shown until the play happens) */
   private call(side: Side, text: string) { this.caption = { text, side, kind: 'call', t: 0 }; }
