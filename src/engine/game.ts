@@ -733,12 +733,15 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     pending = [];
   };
   const lineupKey = () => H.on.map(g => g.p.id).sort().join() + '|' + A.on.map(g => g.p.id).sort().join();
-  let lastLineup = '';
+  let lastLineup = '', loggedH: GP[] | null = null, loggedA: GP[] | null = null;
   const logSubs = (prevH: GP[], prevA: GP[]) => {
     if (!log) return;
     const key = lineupKey();
     if (key === lastLineup) return;
     lastLineup = key;
+    // against the five the log last showed: a change made as the quarter ran out is announced when the next one starts
+    if (loggedH && loggedA) { prevH = loggedH; prevA = loggedA; }
+    loggedH = H.on.slice(); loggedA = A.on.slice();
     const parts: string[] = [];
     for (const [side, prev] of [[H, prevH], [A, prevA]] as const) {
       const inn = side.on.filter(g => !prev.includes(g)).map(g => short(g.p.name));

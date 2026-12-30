@@ -70,7 +70,10 @@ export class Timeline {
     this.end = v;
   }
   /** Is event i the last free throw of its trip? */
-  lastFt(i: number) { const n = this.evs[i + 1]; return !n || (n.k !== 'ft' && n.k !== 'ftm'); }
+  lastFt(i: number) {
+    const m = /(\d)\/(\d)/.exec(this.evs[i].txt); if (m) return m[1] === m[2];   // (a substitution may come between two of them)
+    const n = this.evs[i + 1]; return !n || (n.k !== 'ft' && n.k !== 'ftm');
+  }
 
   /** Index of the window containing v (the first item whose moment b is >= v). */
   itemAt(v: number) {

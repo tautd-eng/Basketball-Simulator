@@ -21,7 +21,7 @@ export interface Body {
   teamSocks?: boolean;                   // socks in the team colour
   fingerTape?: boolean;
 }
-export type AthPose = 'fall' | 'stumble' | 'stand' | 'run' | 'shoot' | 'jump' | 'stance' | 'celebrate' | 'rest' | 'dribble' | 'sit' | 'gather' | 'layup' | 'dunk' | 'hang' | 'hook' | 'block' | 'contest' | 'pass' | 'screen' | 'boxout' | 'reb' | 'follow' | 'fade' | 'goggles' | 'flex' | 'dismay' | 'windmill' | 'tomahawk' | 'fadekick' | 'shh' | 'nightnight' | 'shimmy' | 'land' | 'bpass' | 'shootlow' | 'swipe' | 'chin' | 'protect' | 'backdown' | 'poke' | 'ready' | 'hips';
+export type AthPose = 'fall' | 'stumble' | 'stand' | 'run' | 'shoot' | 'jump' | 'stance' | 'celebrate' | 'rest' | 'dribble' | 'sit' | 'gather' | 'layup' | 'dunk' | 'hang' | 'hook' | 'block' | 'contest' | 'pass' | 'screen' | 'boxout' | 'reb' | 'follow' | 'fade' | 'goggles' | 'flex' | 'dismay' | 'windmill' | 'tomahawk' | 'fadekick' | 'shh' | 'nightnight' | 'shimmy' | 'land' | 'bpass' | 'shootlow' | 'swipe' | 'chin' | 'protect' | 'shield' | 'backdown' | 'poke' | 'ready' | 'hips';
 export interface AthOpts {
   H: number;          // standing height in canvas pixels
   face: number;       // 1 = facing right, -1 = left
@@ -266,16 +266,16 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         uA = Math.PI - 0.2; fA = Math.PI - 0.1; uB = Math.PI - 0.45; fB = Math.PI - 0.2;
         break;
       case 'celebrate':
-        thA = 0.15; bdA = 0.2; thB = -0.1; bdB = 0.1;
+        thA = 0.15; bdA = 0.2; thB = -0.1; bdB = 0.1; if (amp > 0.25 && !air) runLegs();
         uA = Math.PI - 0.55; fA = Math.PI - 0.15; uB = -(Math.PI - 0.55); fB = -(Math.PI - 0.15); spreadA = 0.5; spreadB = 0.5;
         break;
       case 'goggles': // three fingers up, the other hand an eye-goggle
-        thA = 0.15; bdA = 0.2; thB = -0.1; bdB = 0.1;
+        thA = 0.15; bdA = 0.2; thB = -0.1; bdB = 0.1; if (amp > 0.25 && !air) runLegs();
         uA = Math.PI - 0.25; fA = Math.PI - 0.05; spreadA = 0.4;
         uB = 2.1; fB = 3.9; spreadB = 0.2;
         break;
       case 'flex': // and-one: both arms bent, fists up
-        thA = 0.3; bdA = 0.35; thB = -0.25; bdB = 0.3; hipY += 2 * u;
+        thA = 0.3; bdA = 0.35; thB = -0.25; bdB = 0.3; hipY += 2 * u; if (amp > 0.25 && !air) runLegs();
         uA = 1.55; fA = Math.PI - 0.15; uB = -1.55; fB = -(Math.PI - 0.15); spreadA = 0.9; spreadB = 0.9;
         break;
       case 'dismay': // hands on the head after a big miss
@@ -289,7 +289,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         break;
       case 'gather': // dip before the jump, ball at the chest
         hipY += 6 * u; lean = 0.1;
-        thA = 0.35; bdA = 0.8; thB = -0.1; bdB = 0.65;
+        thA = 0.35; bdA = 0.8; thB = -0.1; bdB = 0.65; if (amp > 0.3 && !air) { runLegs(); hipY += 3 * u; lean = 0.16; }   // the two steps into it
         uA = 0.55; fA = 1.9; uB = 0.45; fB = 1.75;
         break;
       case 'follow': // follow-through: shooting arm up, wrist snapped down
@@ -326,11 +326,11 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         uA = Math.PI - 0.12; fA = Math.PI + 0.06; uB = Math.PI - 0.55; fB = Math.PI - 0.25;
         break;
       case 'shh': // a finger to the lips for the crowd
-        thA = 0.1; bdA = 0.15; thB = -0.08; bdB = 0.1; lean = -0.06;
+        thA = 0.1; bdA = 0.15; thB = -0.08; bdB = 0.1; if (amp > 0.25 && !air) runLegs(); lean = -0.06;
         uA = 0.55; fA = Math.PI + 0.25; uB = -0.08; fB = 0.08;
         break;
       case 'nightnight': // hands together by the tilted head: put them to sleep
-        thA = 0.1; bdA = 0.2; thB = -0.06; bdB = 0.12; lean = -0.1;
+        thA = 0.1; bdA = 0.2; thB = -0.06; bdB = 0.12; if (amp > 0.25 && !air) runLegs(); lean = -0.1;
         uA = 2.25; fA = 3.85; uB = 2.05; fB = 3.7; spreadA = 0.3; spreadB = 0.3;
         break;
       case 'shimmy': // shoulders shaking, arms out
@@ -356,6 +356,11 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         hipY += 6 * u + 0.6 * u * Math.sin(ps * 2); lean = 0.24;
         thA = 0.32; bdA = 0.62; thB = -0.2; bdB = 0.45;
         uA = 0.25; fA = 0.6; uB = 0.95; fB = 1.75; spreadB = 0.6;   // the off arm bent, a forearm bar
+        break;
+      case 'shield': // his man right in front of him: the ball on the far hip, a forearm between it and him
+        hipY += 6.5 * u + 0.6 * u * Math.sin(ps * 2); lean = 0.14;
+        thA = -0.12; bdA = 0.5; thB = 0.4; bdB = 0.62;
+        uA = -0.5; fA = -0.05; uB = 0.9; fB = 1.9; spreadA = 0.5; spreadB = 0.7; splay = 0.3;
         break;
       case 'backdown': // backing his man down: low, wide, leaning back into him, the ball on the far side
         hipY += 7 * u; lean = -0.22 + 0.06 * Math.sin(ps * 2); splay = 0.35;
