@@ -189,7 +189,7 @@ export function Guide({ onBack }: any) {
             </table>
           </div>
         ))}
-        <p className="note">Tactics give an edge – fitting them to your roster and the opponent matters more than any single choice. Matchups (who guards whom) are set per opponent in Team management.</p>
+        <p className="note">Tactics give an edge – fitting them to your roster and the opponent matters more than any single choice. One or two clear fits (▲) on each side bring most of it: ticking a fitting option in every group adds next to nothing, while options that work against your players (▼) really cost you. The best tactics are worth a few points a game, not a different team. Matchups (who guards whom) are set per opponent in Team management.</p>
         <p><b>Systems:</b> {SYSTEMS.map((x, i) => <span key={x.k}>{i ? ' · ' : ''}<b>{x.t}</b> – {x.d}</span>)}</p>
       </Sec>
 

@@ -221,7 +221,11 @@ export type FitNorms = Record<string, [number, number]>;
 export const USG_CAP = { k: 0.33, late: 0.5 };
 // center: how much of the lineup's overall level is taken out of the z-scores (1: fit is only about style – a tactic
 // pays for what this five is good at compared with its own other strengths, so a stronger five does not win twice)
-export const FIT = { k: 0.21, to: 0.2, clip: 2.5, cx: 0.06, center: 1 };
+// cap: a side's emphases together are worth at most this much (in the same units) however many of them suit the roster –
+// one or two clear fits get most of it, and picking a fitting option in every group at once adds next to nothing
+// (before, all of them simply added up: an average roster coached that way won 76 games)
+export const FIT = { k: 0.21, to: 0.2, clip: 2.5, cx: 0.06, center: 1, lin: 0.5, cap: 0.5, toLin: 0.6, toCap: 0.75, cxCap: 0.38 };
+export const fitSat = (f: number, lin = FIT.lin, cap = FIT.cap) => cap * Math.tanh(lin * f / cap);
 export function fitZ(t: Record<string, number>, norms: FitNorms) {
   const z: Record<string, number> = {};
   let sum = 0, n = 0;
@@ -1039,9 +1043,9 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   function tacFit(off: Side, def: Side) {
     const OT = off.tac, DT = def.tac;
     if (!fitN || (OT === NO_TAC && DT === NO_TAC)) return { o: 0, d: 0, to: 0 };
-    const o = (OT !== NO_TAC ? offFit(OT, fitZ(tacTraits(off.on), fitN)) : 0) + (FIT.cx / FIT.k) * counterEdge(OT, DT);
+    const o = (OT !== NO_TAC ? fitSat(offFit(OT, fitZ(tacTraits(off.on), fitN))) : 0) + fitSat(counterEdge(OT, DT), FIT.cx / FIT.k, FIT.cxCap);
     const dd = DT !== NO_TAC ? defFit(DT, fitZ(tacTraits(def.on), fitN), defCall === 'pressure') : { d: 0, to: 0 };
-    return { o, d: dd.d, to: dd.to };
+    return { o, d: fitSat(dd.d), to: fitSat(dd.to, FIT.toLin, FIT.toCap) };
   }
 
   function aiCalls(off: Side, def: Side, period: number, rem: number) {

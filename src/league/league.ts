@@ -7,7 +7,7 @@ import { regMatrix } from './h2h';
 import { noteGms, gmBaseline, gmPlayoffs, gmOfYear } from './gms';
 import { trackGame, playoffFinish } from './records';
 import { Rng, hash01 } from '../rng';
-import { simGame, planPreview, gameGen, PbpEv, GameState, Decision, prep, tacTraits, FitNorms, fitZ, offFit, defFit, counterEdge, FIT } from '../engine/game';
+import { simGame, planPreview, gameGen, PbpEv, GameState, Decision, prep, tacTraits, FitNorms, fitZ, offFit, defFit, counterEdge, FIT, fitSat } from '../engine/game';
 import { GROUPS, tacFrom, famOf, famUpdate, FAM, resetFam } from './tactics';
 import { aiTradeRound, ensurePicks, pastDeadline, deadlineDay, complyHardCap, isFreeAgent } from '../ai/trades';
 import {
@@ -480,14 +480,14 @@ export function fitNormsAll(lg: League): FitNorms {
     const five = t.roster.map(pid => lg.players[pid]).filter(p => p && !(p.injury > 0)).map(p => prep(p, lg.season)).sort((a, b) => b.bpm - a.bpm).slice(0, 5);
     if (five.length < 5) continue;
     const z = fitZ(tacTraits(five), base);
-    o += offFit(tac, z); const dd = defFit(tac, z, false); d += dd.d;
+    o += fitSat(offFit(tac, z)); const dd = defFit(tac, z, false); d += fitSat(dd.d);
   }
   const N = Math.max(1, n);
   // and the average tactic-against-tactic edge over all the pairings (counters are relative, the league mean is not)
   const tacs = activeTeams(lg).map(t => { const m = isHuman(lg, t.tid) || (t.mgmt as any)?.imported ? t.mgmt : undefined; return (m?.choice ? tacFrom(m.choice) : aiTactics(lg, t.tid)) ?? { pace: 0, three: 0, crash: 0, press: 0 }; });
   let cx = 0, pairs = 0;
-  for (const a of tacs) for (const b of tacs) if (a !== b) { cx += counterEdge(a, b); pairs++; }
-  cx = pairs ? (cx / pairs) * (FIT.cx / FIT.k) : 0;
+  for (const a of tacs) for (const b of tacs) if (a !== b) { cx += fitSat(counterEdge(a, b), FIT.cx / FIT.k, FIT.cxCap); pairs++; }
+  cx = pairs ? cx / pairs : 0;
   const out = { ...base, _off: [AI_TAC.dilute * (o - d) / N + cx, 0] as [number, number], _ft: [N * N / (tripD * tripO), 0] as [number, number], _pf: [N / pfS, 0] as [number, number], _tov: [-tovS / N, 0] as [number, number], _pace: [paceS / N, 0] as [number, number], _tpa: [tpaS / N, 0] as [number, number] };
   FITOFF.set(lg, { key, n: out });
   return out;

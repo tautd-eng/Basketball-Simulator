@@ -1232,14 +1232,16 @@ export function refuseMargin(lg: League, b: string, aGets: TradeAsset[], bGets: 
   if (mGive <= 0.5) return -Infinity;
   const seller = h === 'tank' || h === 'rebuild' || t.mode === 'rising';
   const pickW = seller ? 1.8 : 1.4;
-  let mGet = 0;
-  for (const x of bGets) { const v = marketValue(lg, [x]); mGet += x.pid ? v : v * pickW; }
+  // picks weigh the same on both sides: a pick for a pick is an ordinary deal, not an offer nobody refuses
+  // (else the same two firsts could go back and forth, with a second-rounder on top each time)
+  const weigh = (xs: TradeAsset[]) => xs.reduce((a, x) => { const v = marketValue(lg, [x]); return a + (x.pid ? v : v * pickW); }, 0);
+  const mGet = weigh(bGets), mGiveW = weigh(aGets);
   let ratio = h === 'tank' ? 1.15 : h === 'rebuild' ? 1.25 : h === 'allin' ? 1.8 : h === 'contend' ? 1.6 : 1.4;
   // their best player costs more still
   const outB = aGets.filter(x => x.pid).map(x => lg.players[x.pid!]);
   const best = Math.max(...t.roster.map(id => marketValue(lg, [{ pid: id }])));
   if (outB.some(p => marketValue(lg, [{ pid: p.id }]) >= best - 1e-9)) ratio += seller ? 0.15 : 0.4;
-  return mGet - (ratio * mGive + 1);
+  return mGet - (ratio * mGiveW + 1);
 }
 
 /** What a player is worth to a team in a trade (for the trade screen). */
