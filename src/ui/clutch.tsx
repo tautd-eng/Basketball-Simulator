@@ -31,6 +31,8 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   const [rev, setRev] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [paused, setPaused] = useState(false);
+  const [replays, setReplays0] = useState(() => { try { return localStorage.getItem('replays') !== '0'; } catch { return true; } });
+  const setReplays = (on: boolean) => { setReplays0(on); try { localStorage.setItem('replays', on ? '1' : '0'); } catch { /* optional */ } };
   const full = !!cs.full, spect = !!cs.spect;
   const coachAll = !!(cs as any).coachAll;
   const [autoOff, setAutoOff] = useState(full && !coachAll);
@@ -203,7 +205,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
         )}
         {stage === 'play' && (
           <div className="clutch-bar play-bar">
-            <ViewSpeed mode={mode} setMode={setMode} speed={speed} setSpeed={setSpeed} full={full} paused={paused} setPaused={setPaused} simEnd={simEnd} />
+            <ViewSpeed mode={mode} setMode={setMode} speed={speed} setSpeed={setSpeed} full={full} paused={paused} setPaused={setPaused} simEnd={simEnd} replays={replays} setReplays={setReplays} />
             <button onClick={() => { clutchAuto(cs); setWaiting(false); setPaused(false); setSpeed(8); setRev(r => r + 1); }} title="Play out the rest, animated at ×8">Play to the end ⏭</button>
             {canSkip(300) && <button onClick={() => skipTo(300)}>Skip to last 5:00</button>}
             {canSkip(120) && <button onClick={() => skipTo(120)}>Skip to last 2:00</button>}
@@ -212,7 +214,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
         )}
         <div className="clutch-stage">
           {mode === 'chart' ? <ShotChart shown={log.slice(0, shownUpto)} names={maps.names} sides={maps.sides} abbr={{ h: home.abbr, a: away.abbr }} done={!!final && stage === 'final'} /> : <CourtCanvas key={courtKey} mode={mode} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos}
-            events={log} upto={upto} speed={speed} paused={paused} onIdle={() => idleRef.current()} onShown={(n: number) => setShownN(n)} />}
+            events={log} upto={upto} speed={speed} paused={paused} replays={replays} onIdle={() => idleRef.current()} onShown={(n: number) => setShownN(n)} />}
           {mode !== 'chart' && <SoundBtn />}
           {mode === 'chart' && !paused && <ChartPump upto={upto} shown={shownN} speed={speed} onShown={setShownN} onIdle={() => idleRef.current()} />}
           {stage === 'intro' && mode === 'chart' && (
@@ -330,7 +332,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   );
 }
 
-function ViewSpeed({ mode, setMode, speed, setSpeed, full, paused, setPaused, simEnd }: any) {
+function ViewSpeed({ mode, setMode, speed, setSpeed, full, paused, setPaused, simEnd, replays, setReplays }: any) {
   return <>
     {setPaused && <button className={paused ? 'primary' : ''} onClick={() => setPaused(!paused)} title="Pause or resume the game (Space)">{paused ? '▶ Resume' : '⏸ Pause'}</button>}
     {simEnd && <button onClick={simEnd} title="Play the rest at once and go straight to the final score">Sim to end ⏭⏭</button>}
@@ -342,6 +344,7 @@ function ViewSpeed({ mode, setMode, speed, setSpeed, full, paused, setPaused, si
     <div className="seg" role="group" aria-label="Animation speed">
       {(full ? [1, 2, 4, 8, 16, 32] : [1, 2, 4, 8]).map(v => <button key={v} className={speed === v ? 'on' : ''} onClick={() => setSpeed(v)}>×{v}</button>)}
     </div>
+    {setReplays && mode === 'arena' && <label className="chk" title="Slow-motion replays of dunks, blocks and late daggers (at ×1–×2)"><input type="checkbox" checked={replays} onChange={e => setReplays(e.target.checked)} /> Replays</label>}
   </>;
 }
 

@@ -7,7 +7,7 @@ import { CourtCanvas, SoundBtn, BoxPair, rosterMaps, fmtTxt, mmss, periodName, l
 import { colorsOf, TLogo } from './art';
 import { natural, posLabel } from './positions';
 import { Timeline } from './timeline';
-import { REPLAY } from './pixel';
+import { REPLAY, PACE } from './pixel';
 import { nav } from './nav';
 import { commentary, keyPlays, KeyPlays, ShotChart } from './recap';
 
@@ -46,7 +46,7 @@ export function LiveGame({ lg, data, close, openPlayer, hold }: any) {
       const dt = (now - last) / 1000; last = now;
       setV(x => {
         if (REPLAY.on) return x; // the game clock waits while a replay is shown
-        const nx = Math.min(endV, x + dt * speed);
+        const nx = Math.min(endV, x + dt * PACE.of(speed));
         if (nx >= endV) setPlaying(false);
         return nx;
       });

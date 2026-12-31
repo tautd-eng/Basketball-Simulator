@@ -911,6 +911,10 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     let team = 0; for (const e of L) if (e.k === 'foul' && e.p === f.p && e.s === f.s) team++;
     const at = Math.round(Math.max(2, Math.min(9, gap * 0.45)));
     if (!first || L.slice(from).some(e => e.k === 'foul') || gap < 5 || gap - at < 3 || team >= (f.p > 4 ? 3 : 4) || rem0 - gap < 1) { f.q = 1; L.push(f); return; }
+    // the numbers booked since the last event (the basket and its assist) stay with that event, only the foul moves
+    const own = (f.d ?? []).filter(d => d[1] === 'pf'), rest = (f.d ?? []).filter(d => d[1] !== 'pf'), lastE = L[L.length - 1];
+    if (rest.length) lastE.d = [...(lastE.d ?? []), ...rest];
+    f.d = own.length ? own : undefined;
     const prev = L[from - 1];
     f.t = Math.round(t0) + at; f.c = Math.max(0, Math.round(rem0 - at)); f.hs = prev?.hs ?? 0; f.as = prev?.as ?? 0;
     if (prev && f.t < prev.t) { f.t = prev.t; f.c = prev.c; }

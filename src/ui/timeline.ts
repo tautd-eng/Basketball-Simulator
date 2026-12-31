@@ -46,7 +46,8 @@ export class Timeline {
       else if (k === 'foul') len = /^Intentional/.test(e.txt) ? 2.6 : prev && isShot(prev.k) ? 0.9 : 1.1;   // (an intentional foul: the ball comes in and he has to get to his man)
       else if (k === 'ft' || k === 'ftm') len = prev && (prev.k === 'ft' || prev.k === 'ftm') ? 2.7 : prev && prev.k === 'foul' && /^Intentional/.test(prev.txt) ? 5.5 : 3.2;   // fouled in the back court: he has the length of the floor to walk
       else if (k === 'timeout') len = 7;   // a real stop: they walk to the huddle and back
-      else if (k === 'period' || k === 'end') len = 2.8;
+      else if (k === 'end') len = 2.8;
+      else if (k === 'period') len = e.p === 2 ? 9 : 7.5;   // the teams at their benches, the numbers on the screen
       else if (k === 'inj') len = 1.6;
       else if (k === 'sub') len = i === 0 ? 0.2 : prev && (prev.k === 'period' || prev.k === 'timeout') ? 1.2 : 2.8; // the subs need a moment to come on and the others to walk off
       else if (isShot(k) || k === 'tov') { len = 1.5; debt += 1.5; }

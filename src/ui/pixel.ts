@@ -133,6 +133,9 @@ const TOON = { body: 0.74, head: 1.85 };
 
 /** A slow-motion replay is on screen: the live viewer holds its clock until it ends. */
 export const REPLAY = { on: false };
+/** How fast the broadcast may run at the moment (×): it holds for the starting fives before the tip and takes its time over
+ *  a break, so what is on the screen can be read at ×4 too. From ×16 up nobody is reading: no limit. */
+export const PACE = { cap: Infinity, of(speed: number) { return speed <= 8 ? Math.min(speed, this.cap) : speed; } };
 
 export class PixelCourt {
   ctx: CanvasRenderingContext2D;
@@ -195,7 +198,7 @@ export class PixelCourt {
   shake = 0;
   hot = new Map<string, boolean>(); // players on fire (three makes in a row)
   streak = new Map<string, number>();
-  replay: { from: number; to: number; t: number } | null = null;
+  replay: { from: number; to: number; t: number; back: number } | null = null;   // back: where the live game goes on from
   replaying = false;
   replays = true;                 // the viewer can turn slow-motion replays off
   pending: { from: number; to: number; at: number } | null = null;
@@ -210,7 +213,7 @@ export class PixelCourt {
   scheme: 'man' | 'zone' | 'switch' | 'press' = 'man'; // the defence on this trip
   pressUntil = -1;                                     // full-court pick-up until this broadcast time // the lower-third graphic with a player's line
   featured = new Map<string, number>(); lastLower = -999;
-  card: { kind: 'period' | 'timeout'; k: number; t: number } | null = null; // who is going to pick up the loose ball
+  card: { kind: 'period' | 'timeout'; k: number; t: number; out?: number } | null = null; // who is going to pick up the loose ball
   waiting: { pid: string; side: Side; i: number }[] = []; // subs crouched at the scorer's table, waiting for a whistle // what happened, explained (turnovers): shown with the play-by-play line
   canvas: HTMLCanvasElement;
   constructor(canvas: HTMLCanvasElement, o: CourtOpts) {
@@ -240,7 +243,7 @@ export class PixelCourt {
     };
     this.raf = requestAnimationFrame(loop);
   }
-  stop() { cancelAnimationFrame(this.raf); REPLAY.on = false; }
+  stop() { cancelAnimationFrame(this.raf); REPLAY.on = false; PACE.cap = Infinity; }
 
   /** How sharp to draw: the canvas' size on screen in device pixels, in steps of 640 (2 = 1280 wide, 3 = 1920). */
   private resQ() {
@@ -314,7 +317,7 @@ export class PixelCourt {
     if (!this.tl) return;
     const it = this.tl.items[Math.min(upto, this.tl.items.length) - 1];
     const lim = it ? it.b + 0.5 : 0;
-    if (!this.auto) { this.auto = true; this.seek(lim); }
+    if (!this.auto) { this.auto = true; this.seek(upto <= 1 ? 0 : lim); }   // (a new game: the starting fives are introduced first)
     this.limit = lim;
     if (this.v < lim - 1e-6) this.idleFired = false;
   }
@@ -327,19 +330,21 @@ export class PixelCourt {
       // slow-motion replay of the last play, then back to live
       this.replay.t += dt;
       const u = this.replay.from + this.replay.t * 0.42;
-      if (u >= this.replay.to || this.ext == null || this.ext < this.replay.from - 0.5) { this.replay = null; this.replaying = false; REPLAY.on = false; this.seek(this.ext ?? this.v); }
+      if (u >= this.replay.to || (this.ext != null && this.ext < this.replay.from - 0.5)) { const back = this.ext ?? this.replay.back; this.replay = null; this.replaying = false; REPLAY.on = false; this.seek(back); }
       else if (u > this.v) this.advance(u - this.v);
     } else {
+      const now = this.tl?.items[this.cur]?.e.k;
+      PACE.cap = !this.arena ? Infinity : this.introT < 4 && this.v < 0.4 ? 0 : now === 'period' ? 2 : now === 'timeout' ? 3 : Infinity;
       let target = this.v;
       if (this.ext != null) target = this.ext;
-      else if (this.auto) target = Math.min(this.limit, this.v + dt * this.speed);
+      else if (this.auto) target = Math.min(this.limit, this.v + dt * PACE.of(this.speed));
       const dv = target - this.v;
       if (this.tl && (dv < -0.01 || dv > 3)) { this.pending = null; this.seek(target); }
       else if (dv > 1e-6) { this.advance(dv); this.watchdog(dv); }
       else if (this.auto) { this.behave(); this.lanes(); this.referee(dt); this.contact(); this.physics(dt); this.ballStep(dt); this.crewStep(dt); } // waiting for the coach: players settle
       if (this.pending && this.v >= this.pending.at) {
         const pr = this.pending; this.pending = null;
-        if (this.ext != null && this.extRate < 2.6 && this.replays) { this.replay = { from: pr.from, to: pr.to, t: 0 }; this.replaying = true; REPLAY.on = true; this.seek(pr.from); }
+        if ((this.ext != null ? this.extRate : this.speed) < 2.6 && this.replays && (this.ext != null || this.auto)) { this.replay = { from: pr.from, to: pr.to, t: 0, back: this.v }; this.replaying = true; REPLAY.on = true; this.seek(pr.from); }
       }
     }
     if (this.auto && !this.idleFired && this.v >= this.limit - 1e-6) { this.idleFired = true; this.onIdle?.(); }
@@ -350,7 +355,7 @@ export class PixelCourt {
     if (this.rimFx && (this.rimFx.t += dt) > 0.7) this.rimFx = null;
     if (this.hl && (this.hl.t -= dt) <= 0) this.hl = null;
     if (this.caption) this.caption.t += dt;
-    if (this.tl) { if (this.introT < 0) this.introT = this.v < 3 ? 0 : 99; else if (this.introT < 99) { this.introT += dt; if (this.v > 5 && this.introT < 6) this.introT = 6; } }   // the card is gone by the tip, at any speed
+    if (this.tl) { if (this.introT < 0) this.introT = this.v < 3 ? 0 : 99; else if (this.introT < 99) { this.introT += dt; if ((this.introT >= 4 || this.v > 0.4) && this.introT < 6) this.introT = 6; } }   // the card is gone by the tip, at any speed
     if (this.label) { this.label.t -= dt; if (this.label.t <= 0) this.label = null; }
     if (this.label2) { this.label2.t -= dt; if (this.label2.t <= 0) this.label2 = null; }
     this.cheer = Math.max(0, this.cheer - dt);
@@ -360,8 +365,9 @@ export class PixelCourt {
     if (this.card) {
       // the card belongs to the stoppage: at a high speed it goes when play resumes, not seconds into the next possession
       const it = this.tl?.items[this.card.k];
-      if (it && this.v > it.b + 0.2 && this.card.t < 2.75) this.card.t = 2.75;
-      if ((this.card.t += dt) > 3.2) this.card = null;
+      this.card.t += dt;
+      if (this.card.out != null) { if ((this.card.out -= dt) <= 0) this.card = null; }
+      else if (!it || this.v > it.b - 0.2 || this.card.t > (this.card.kind === 'timeout' ? 5 : 14)) this.card.out = 0.3;
     }
     this.net.h = Math.max(0, this.net.h - dt); this.net.a = Math.max(0, this.net.a - dt);
     const bp = this.proj(this.ball.x, this.ball.d);
@@ -441,9 +447,8 @@ export class PixelCourt {
   private register(k: number) {
     const it = this.tl!.items[k], e = it.e;
     if ((e.k !== 'sub' || k > 0) && !e.q) this.setCaption(e, k);
-    if (!this.ff && !this.replaying && (e.k === 'period' || e.k === 'end' || e.k === 'timeout')) this.card = { kind: e.k === 'timeout' ? 'timeout' : 'period', k, t: 0 };
     // highlights get a slow-motion replay: dunks, blocks, late daggers
-    if (!this.ff && !this.replaying && this.ext != null && e.t - this.lastReplayT > 75) {
+    if (!this.ff && !this.replaying && (this.ext != null || this.auto) && e.t - this.lastReplayT > 75) {
       const shooter = this.pidOf(e, 'fga');
       const big = e.k === 'make2' && e.sk === 'dunk' && (this.starOf(shooter ?? '') > 0 || hash01('rp' + k) < 0.5)
         || (e.k === 'miss2' || e.k === 'miss3') && !!this.pidOf(e, 'blk') && hash01('rb' + k) < 0.5
@@ -569,7 +574,8 @@ export class PixelCourt {
     // a star touches the ball: the broadcast shows his line (not too often)
     if (!this.ff && this.arena && this.starOf(pid) > 0 && this.tl) {
       const t = this.tl.items[Math.min(this.cur, this.tl.items.length - 1)]?.e.t ?? 0;
-      if (t - (this.featured.get(pid) ?? -999) > 240 && t - this.lastLower > 45) { this.featured.set(pid, t); this.lastLower = t; this.lower = { pid, t: 0 }; }
+      const ln = t - (this.featured.get(pid) ?? -999) > 240 && t - this.lastLower > 45 ? this.lineNow(pid) : null;
+      if (ln && (ln.pts ?? 0) + (ln.orb ?? 0) + (ln.drb ?? 0) + (ln.ast ?? 0) >= 3) { this.featured.set(pid, t); this.lastLower = t; this.lower = { pid, t: 0 }; }
     }
   }
   /** the ball has to get to him: a quick pass from a teammate, a pickup if it is loose nearby – never a jump */
@@ -1880,12 +1886,15 @@ export class PixelCourt {
       case 'orb': case 'drb': this.planReb(k, L, add); break;
       case 'ft': case 'ftm': this.planFt(k, L, add, r); break;
       case 'hold': this.possession(k, L, 0.4, null, add, r); break; // ball handler walks it up and lets the clock die
-      case 'timeout': add(0, () => { this.say('TIMEOUT', '#ffffff', false, 1.4); this.huddle(); }); break;
+      case 'timeout': add(0, () => { if (!this.arena) this.say('TIMEOUT', '#ffffff', false, 1.4); this.huddle(); }); add(0.5, () => { if (!this.replaying) this.card = { kind: 'timeout', k, t: this.ff ? 1 : 0 }; }); break;
       case 'period': case 'end': add(0, () => {
-        this.say(e.k === 'end' ? 'FINAL' : e.txt.toUpperCase(), '#ffd34d', true, 2);
+        if (!this.arena) this.say(e.k === 'end' ? 'FINAL' : e.txt.toUpperCase(), '#ffd34d', true, 2);
+        
         if (e.k === 'end') { const win: Side = e.hs > e.as ? 'h' : 'a'; for (const p of this.on(win)) { this.go(p, p.x + (r() - 0.5) * 6, p.d + (r() - 0.5) * 6, JOG); this.setPose(p, 'celebrate', 3); } this.cheer = 2; this.cheerSide = win; }
         else this.huddle();
-      }); break;
+      });
+        if (e.k === 'period') add(1.1, () => { if (this.arena && !this.replaying) this.card = { kind: 'period', k, t: this.ff ? 1 : 0 }; });
+        break;
       case 'inj': { const pid = this.pidOf(e, 'inj') ?? e.d?.[0]?.[0] ?? null; add(0, () => { const p = this.P(pid); if (p) this.go(p, p.side === 'h' ? 14 : 80, -3, WALK * 0.6); }); break; }
     }
     return keys.sort((a, b) => a.at - b.at);
@@ -2538,15 +2547,16 @@ export class PixelCourt {
         const steps = 3, tgt = sd > 11 ? S : { x: S.x - s * 0.5, d: S.d };
         for (let i = 0; i < steps; i++) add(T(1.35 + i * 0.55), () => {
           const a = A(); if (!a) return;
-          const f = (i + 1) / steps, q = catchAt(), gx = q.x + (tgt.x - q.x) * f * 0.85, gd = q.d + (tgt.d - q.d) * f * 0.85;
+          const f = (i + 1) / steps, q = catchAt(), gx = q.x + (tgt.x - q.x) * f * 0.7, gd = q.d + (tgt.d - q.d) * f * 0.7;
           const far = hyp(a.x - gx, a.d - gd);
           if (far > 4) { this.go(a, gx, gd, RUN / c); return; }      // not there yet: he gets to the block first
           if (this.ball.holder === actor) this.postPid = actor;
           this.go(a, gx, gd, Math.max(WALK * 0.75, far / 0.55)); a.face = -s;
           const da = DA(); if (da) { da.stun = 0.18; this.setPose(da, 'stance', 0.3); }
         });
-        add(T(3.05), () => { this.postPid = null; this.go(A(), S.x, S.d, RUN / c); });
-        add(T(3.6), () => { this.postPid = null; });
+        // his shoulder is in the man's chest until the move itself: the last bump, then he turns
+        add(Math.max(T(3.05), release - 0.95), () => { const a = A(); if (!a) return; this.go(a, S.x, S.d, Math.max(WALK, hyp(a.x - S.x, a.d - S.d) / 0.45)); if (this.ball.holder === actor) { const da = DA(); if (da) { da.stun = 0.15; this.setPose(da, 'stance', 0.3); } } });
+        add(Math.max(T(3.1), release - 0.5), () => { this.postPid = null; });
         break;
       }
       case 'blitz': {
@@ -2872,7 +2882,7 @@ export class PixelCourt {
     // far away (just got the ball back at the other end): head there right from the start
     // behind schedule at any point (he is still at the other end): he heads for his spot right away
     for (let t0 = 0; t0 < due - 1.9; t0 += 1.2) { const tt = t0; add(tt, () => { const a = A(); if (!a) return; const Q = P0at(a); if (a.beh.k !== 'arrive' && hyp(a.x - Q.x, a.d - Q.d) / (RUN * 0.9) > due - tt - 1.6) a.beh = { k: 'arrive', x: Q.x, d: Q.d, at: abs(due), carry: attack ? carryOf(a) : undefined }; }); }
-    for (const lead of type === 'fb' ? [3.2, 1.9, 0.9] : (type === 'kickdrive' || type === 'double' || type === 'blitz') && rim ? [0.7] : [1.9, 0.9]) add(Math.max(0, due - lead), () => { const a = A(); if (!a) return; const Q = P0at(a); if (hyp(a.x - Q.x, a.d - Q.d) > 0.5) a.beh = { k: 'arrive', x: Q.x, d: Q.d, at: abs(due), carry: attack ? carryOf(a) : undefined }; });
+    for (const lead of type === 'fb' ? [3.2, 1.9, 0.9] : type === 'post' ? [0.6] : (type === 'kickdrive' || type === 'double' || type === 'blitz') && rim ? [0.7] : [1.9, 0.9]) add(Math.max(0, due - lead), () => { const a = A(); if (!a) return; const Q = P0at(a); if (hyp(a.x - Q.x, a.d - Q.d) > (type === 'post' ? 1.6 : 0.5)) a.beh = { k: 'arrive', x: Q.x, d: Q.d, at: abs(due), carry: attack ? carryOf(a) : undefined }; });
     // the move into the shot
     const showOff = (txt: string) => { if (star > 0 || r() < 0.35) this.sayAt(actor, txt, '#ffd34d', 1.0); };
     let dunkStyle = '';
@@ -2901,7 +2911,7 @@ export class PixelCourt {
     if (!blocker && type !== 'putback' && motion !== 'dunk') add(Math.max(0, release - 0.05), () => {
       const [t2, c2] = verdict === 'beaten' ? (rim ? ['BEAT HIS MAN', '#7dff9a'] : ['OPEN', '#7dff9a']) : verdict === 'on' ? ['SMOTHERED', '#ff8a7a'] : ['CONTESTED', '#ffd34d'];
       const a = A(), nd = a ? Math.min(...this.on(def).filter(q => !(q.pt > 0 && (q.pose === 'fall' || q.pose === 'stumble'))).map(q => hyp(q.x - a.x, q.d - a.d))) : 9;
-      this.tag = { pid: actor ?? '', text: t2 === 'OPEN' && nd < 3.4 ? 'GOOD LOOK' : t2 === 'SMOTHERED' && nd > 4.5 ? 'CONTESTED' : t2, color: c2, t: 0, dur: 1.1 };
+      this.tag = { pid: actor ?? '', text: t2 === 'OPEN' && (nd < 4.2 || type === 'post') ? 'GOOD LOOK' : t2 === 'SMOTHERED' && nd > 4.5 ? 'CONTESTED' : t2, color: c2, t: 0, dur: 1.1 };
     });
     if (rim && ['drive', 'iso', 'pnrDrive', 'kickdrive'].includes(type) && beaten) add(Math.max(0, release - 1.0), () => {
       const da = DA(); if (!da || da.side === A()?.side) return;
@@ -3306,7 +3316,7 @@ export class PixelCourt {
     const v = e.v ?? (stl ? 'pick' : 'bad');
     const md = e.m && this.players.has(e.m) ? e.m : null;
     const nm = (p: string | null | undefined) => (p ? surname(this.o.names[p] ?? '').toLowerCase().replace(/(^|[ -])\w/g, ch => ch.toUpperCase()) : '');
-    const finDur = v === 'clock' ? 1.2 : v === 'pick' || v === 'bad' ? 1.3 : 1.6;
+    const finDur = v === 'clock' ? 1.2 : v === 'pick' || v === 'bad' ? 1.9 : 1.6;
     const P = this.possession(k, L, finDur, pid, add, r, { fb: !!(e as any).fb });
     const T = (x: number) => P.tD + x * P.sc;
     const A = () => this.P(pid);
@@ -3393,10 +3403,10 @@ export class PixelCourt {
           const ix = bp.x + lx * u, id = bp.d + ld * u;
           // the ball and the thief get there together: a long dive means a slower, lofted pass (it is why he can read it)
           const reach = hyp(st.x - ix, st.d - id) / (SPRINT * 1.2);
-          const fl = Math.max(0.3, Math.min(0.62, Math.max(0.12 + Math.sqrt(ll) * u / 45, reach + 0.05)));
+          const fl = Math.max(0.3, Math.sqrt(ll) * u / 62, Math.min(0.62, Math.max(0.12 + Math.sqrt(ll) * u / 45, reach + 0.05)));
           this.go(st, ix, id, SPRINT * 1.2); st.beh = { k: 'spot' };
           this.flyBall(ix, id, 4.2, 4.8, fl, () => { if (this.P(stl)) this.give(stl); }, stl ?? undefined); if (this.sk(stl, 'stl') >= 0.78) { this.setPose(st, 'swipe', 0.45); if (this.traits(stl).ath >= 0.75) st.ghost = this.v + 0.7; } }   // a great thief dives into the lane
-        else { const outD = tgt.d < 25 ? -5 : WID + 5; this.flyBall(tgt.x - s * 5, outD, 3, 9, 0.55); this.jump(tgt, 1.8, 0.5, 'reb'); }
+        else { const bp = this.ballPos(), outD = tgt.d < 25 ? -5 : WID + 5; this.flyBall(tgt.x - s * 5, outD, 3, 9, Math.max(0.55, hyp(tgt.x - s * 5 - bp.x, outD - bp.d) / 58)); this.jump(tgt, 1.8, 0.5, 'reb'); }
       });
     }
     add(L, () => {
@@ -4205,38 +4215,79 @@ export class PixelCourt {
       if (fp) this.portrait(g, pid, x + 27, y + h / 2 - 3, 20);
       g.globalAlpha = 1;
     }
-    if (this.card) {
-      const it = this.tl.items[this.card.k]; if (!it) return;
-      const e = it.e, a = fade(this.card.t, 3.2);
-      g.globalAlpha = a;
-      const W = 420, H = this.card.kind === 'period' ? 132 : 70, x = (VW * S - W) / 2, y = 64;
-      g.fillStyle = 'rgba(10,13,19,0.92)'; g.fillRect(x, y, W, H);
-      g.fillStyle = '#2d6cdf'; g.fillRect(x, y, W, 3);
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      if (this.card.kind === 'timeout') {
-        const tm = e.s === 'h' ? this.o.home.abbr : e.s === 'a' ? this.o.away.abbr : '';
-        // the run that forced it
-        let ph = 0, pa = 0;
-        for (let i = this.card.k; i >= 0 && i > this.card.k - 40; i--) { const x2 = this.tl.items[i].e; if (e.t - x2.t > 180) break; for (const d of x2.d ?? []) if (d[1] === 'pts') { if (this.o.side[d[0]] === 'h') ph += d[2]; else pa += d[2]; } }
-        g.fillStyle = '#ffffff'; g.font = font('700', 20); g.fillText(`TIMEOUT ${tm}`, x + W / 2, y + 25);
-        g.fillStyle = '#c9d2e3'; g.font = font('500', 14); g.fillText(`Last 3 minutes: ${this.o.home.abbr} ${ph} – ${pa} ${this.o.away.abbr}`, x + W / 2, y + 50);
-      } else {
-        // quarter break: score, shooting, leading scorers
-        const tot: Record<Side, { fgm: number; fga: number; tpm: number; reb: number }> = { h: { fgm: 0, fga: 0, tpm: 0, reb: 0 }, a: { fgm: 0, fga: 0, tpm: 0, reb: 0 } };
-        const pts: Record<string, number> = {};
-        for (let i = 0; i <= this.card.k; i++) for (const d of this.tl.items[i].e.d ?? []) { const sd = this.o.side[d[0]] as Side; if (!sd) continue; if (d[1] === 'fgm' || d[1] === 'fga' || d[1] === 'tpm') tot[sd][d[1] as 'fgm'] += d[2]; if (d[1] === 'orb' || d[1] === 'drb') tot[sd].reb += d[2]; if (d[1] === 'pts') pts[d[0]] = (pts[d[0]] ?? 0) + d[2]; }
-        const best = (sd: Side) => Object.entries(pts).filter(([p]) => this.o.side[p] === sd).sort((a2, b2) => b2[1] - a2[1])[0];
-        g.fillStyle = '#ffd34d'; g.font = font('700', 17); g.fillText(e.txt.toUpperCase(), x + W / 2, y + 22);
-        g.fillStyle = '#ffffff'; g.font = font('700', 24); g.fillText(`${this.o.away.abbr} ${e.as}  –  ${e.hs} ${this.o.home.abbr}`, x + W / 2, y + 52);
-        g.font = font('500', 13); g.fillStyle = '#c9d2e3';
-        const pct = (t: { fgm: number; fga: number }) => (t.fga ? Math.round(100 * t.fgm / t.fga) : 0);
-        g.fillText(`FG ${pct(tot.a)}% · 3PM ${tot.a.tpm} · REB ${tot.a.reb}          FG ${pct(tot.h)}% · 3PM ${tot.h.tpm} · REB ${tot.h.reb}`, x + W / 2, y + 80);
-        const ba = best('a'), bh = best('h');
-        const sn = (p: string) => surname(this.o.names[p] ?? '');
-        g.fillText(`${ba ? `${sn(ba[0])} ${ba[1]}` : ''}          ${bh ? `${sn(bh[0])} ${bh[1]}` : ''}`, x + W / 2, y + 104);
-      }
-      g.globalAlpha = 1;
+    if (this.card && this.card.t > 0) this.drawBreak(font);
+  }
+
+  /** on a phone the picture is small: the cards take more of it */
+  private bigger(g: CanvasRenderingContext2D, k: number) { const w = this.canvas.clientWidth || 640; if (w >= 520) return; const W = VW * S; g.translate(W / 2, 0); g.scale(k, k); g.translate(-W / 2, 0); }
+  private cardMemo: { k: number; q: Record<Side, number[]>; tot: Record<Side, Record<string, number>>; pl: Record<string, Record<string, number>> } | null = null;
+  /** A break in play: a timeout (who called it, the run that forced it) or the end of a quarter (the score by quarters,
+   *  how the two teams have played, each side's best man so far). Up while the teams are in their huddles. */
+  private drawBreak(font: (w: string, px: number) => string) {
+    const C = this.card!, items = this.tl!.items, it = items[C.k]; if (!it) return;
+    const g = this.ctx, e = it.e, W = VW * S, in_ = Math.min(1, C.t * 4), out = C.out != null ? Math.max(0, C.out / 0.3) : 1, ease = 1 - Math.pow(1 - in_, 3);
+    const panel = (x: number, y: number, w: number, h: number) => {
+      const bg = g.createLinearGradient(x, y, x, y + h); bg.addColorStop(0, 'rgba(14,18,28,0.95)'); bg.addColorStop(1, 'rgba(6,8,14,0.95)');
+      g.fillStyle = bg; this.round(g, x, y, w, h, 8); g.fill();
+      const edge = g.createLinearGradient(x, 0, x + w, 0); edge.addColorStop(0, this.tc('a')[0]); edge.addColorStop(0.5, '#ffffff'); edge.addColorStop(1, this.tc('h')[0]);
+      g.fillStyle = edge; g.fillRect(x + 8, y, w - 16, 3);
+    };
+    g.save(); g.globalAlpha = Math.min(ease, out); g.translate(0, (1 - ease) * -14); g.textBaseline = 'middle';
+    this.bigger(g, C.kind === 'timeout' ? 1.4 : 1.17);
+    if (C.kind === 'timeout') {
+      const sd = e.s === 'h' || e.s === 'a' ? e.s : null, w = 330, h = 72, x = (W - w) / 2, y = 44;
+      let ph = 0, pa = 0;
+      for (let i = C.k; i >= 0 && i > C.k - 60; i--) { const x2 = items[i].e; if (e.t - x2.t > 180) break; for (const d of x2.d ?? []) if (d[1] === 'pts') { if (this.o.side[d[0]] === 'h') ph += d[2]; else pa += d[2]; } }
+      panel(x, y, w, h);
+      const im = sd ? this.embOf(sd) : null; if (im) g.drawImage(im, x + 18, y + 16, 42, 42);
+      g.textAlign = 'left'; const tx = x + (im ? 76 : 24);
+      g.fillStyle = '#ffd34d'; g.font = font('800', 19); g.fillText(`TIMEOUT${sd ? ` ${this.abbr(sd)}` : ''}`, tx, y + 27);
+      g.fillStyle = '#c9d2e3'; g.font = font('600', 12.5); g.fillText(`Last three minutes: ${this.o.away.abbr} ${pa}, ${this.o.home.abbr} ${ph}`, tx, y + 50);
+      g.restore(); return;
     }
+    if (this.cardMemo?.k !== C.k) {
+      const q: Record<Side, number[]> = { h: [], a: [] }, tot: Record<Side, Record<string, number>> = { h: {}, a: {} }, pl: Record<string, Record<string, number>> = {};
+      for (let i = 0; i <= C.k; i++) {
+        const x2 = items[i].e; q.h[x2.p - 1] = x2.hs; q.a[x2.p - 1] = x2.as;
+        for (const d of x2.d ?? []) { const sd = this.o.side[d[0]] as Side; if (!sd) continue; tot[sd][d[1]] = (tot[sd][d[1]] ?? 0) + d[2]; const o = (pl[d[0]] ??= {}); o[d[1]] = (o[d[1]] ?? 0) + d[2]; }
+      }
+      for (const sd of ['h', 'a'] as Side[]) q[sd] = q[sd].map((v, i) => v - (i ? q[sd][i - 1] : 0));
+      this.cardMemo = { k: C.k, q, tot, pl };
+    }
+    const M = this.cardMemo!, n = M.q.h.length, w = 540, h = 214, x = (W - w) / 2, y = 30;
+    panel(x, y, w, h);
+    g.textAlign = 'center'; g.fillStyle = '#ffd34d'; g.font = font('800', 15); g.fillText(e.p === 2 ? 'HALF-TIME' : (e.txt.split(' – ')[0] ?? e.txt).toUpperCase(), x + w / 2, y + 20);
+    // the score by quarters
+    const cols = Math.max(4, n), cw = Math.min(46, 200 / cols), qx = x + w - 84 - cols * cw;
+    g.font = font('700', 10); g.fillStyle = '#7f8ba3'; for (let i = 0; i < cols; i++) g.fillText(i < 4 ? `Q${i + 1}` : i === 4 ? 'OT' : `${i - 3}OT`, qx + (i + 0.5) * cw, y + 40);
+    (['a', 'h'] as Side[]).forEach((sd, r) => {
+      const yy = y + 60 + r * 28, im = this.embOf(sd), lead = sd === 'h' ? e.hs >= e.as : e.as >= e.hs, nm = (sd === 'h' ? this.o.homeName : this.o.awayName) ?? this.abbr(sd);
+      if (im) g.drawImage(im, x + 18, yy - 12, 24, 24);
+      g.textAlign = 'left'; g.fillStyle = lead ? '#ffffff' : '#a4aec2'; g.font = font('700', 14); g.fillText(nm, x + 52, yy, qx - x - 60);
+      g.textAlign = 'center'; g.font = font('600', 13); g.fillStyle = '#c9d2e3'; for (let i = 0; i < cols; i++) g.fillText(i < n ? String(M.q[sd][i]) : '–', qx + (i + 0.5) * cw, yy);
+      g.fillStyle = lead ? '#ffffff' : '#a4aec2'; g.font = font('800', 23); g.fillText(String(sd === 'h' ? e.hs : e.as), x + w - 44, yy);
+    });
+    g.fillStyle = 'rgba(255,255,255,0.09)'; g.fillRect(x + 18, y + 107, w - 36, 1);
+    // side by side
+    const T = M.tot, pct = (m: number, t: number) => (t ? Math.round(100 * m / t) : 0), v = (sd: Side, k: string) => T[sd][k] ?? 0;
+    const rows: [string, number, number, string][] = [['FIELD GOALS', pct(v('a', 'fgm'), v('a', 'fga')), pct(v('h', 'fgm'), v('h', 'fga')), '%'], ['THREES', v('a', 'tpm'), v('h', 'tpm'), ''], ['REBOUNDS', v('a', 'orb') + v('a', 'drb'), v('h', 'orb') + v('h', 'drb'), ''], ['TURNOVERS', v('a', 'tov'), v('h', 'tov'), '']];
+    rows.filter(q => (this.o.season ?? 2000) >= 1980 || q[0] !== 'THREES').forEach(([lb, a1, h1, u], i) => {
+      const yy = y + 124 + i * 23, cx = x + w / 2, bw = 74, s1 = a1 + h1 || 1;
+      g.textAlign = 'center'; g.fillStyle = '#7f8ba3'; g.font = font('700', 9); g.fillText(lb, cx, yy - 5);
+      g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(cx - bw, yy + 4, bw * 2, 3.5);
+      const m = cx - bw + bw * 2 * a1 / s1; g.fillStyle = this.tc('a')[0]; g.fillRect(cx - bw, yy + 4, Math.max(0, m - cx + bw - 1), 3.5); g.fillStyle = this.tc('h')[0]; g.fillRect(m + 1, yy + 4, Math.max(0, cx + bw - m - 1), 3.5);
+      g.font = font('800', 13); g.textAlign = 'right'; g.fillStyle = '#ffffff'; g.fillText(a1 + u, cx - bw - 7, yy + 2); g.textAlign = 'left'; g.fillText(h1 + u, cx + bw + 7, yy + 2);
+    });
+    // each side's best man so far
+    const val = (o: Record<string, number>) => (o.pts ?? 0) + 0.7 * ((o.orb ?? 0) + (o.drb ?? 0)) * 0.6 + 0.7 * (o.ast ?? 0) - 0.5 * ((o.fga ?? 0) - (o.fgm ?? 0));
+    for (const sd of ['a', 'h'] as Side[]) {
+      const b = Object.entries(M.pl).filter(([p]) => this.o.side[p] === sd).sort((p, q2) => val(q2[1]) - val(p[1]))[0]; if (!b) continue;
+      const cx = sd === 'a' ? x + 82 : x + w - 82, o = b[1];
+      this.portrait(g, b[0], cx, y + 138, 21);
+      g.textAlign = 'center'; g.fillStyle = '#ffd34d'; g.font = font('800', 12.5); g.fillText(surname(this.o.names[b[0]] ?? ''), cx, y + 172, 128);
+      g.fillStyle = '#c9d2e3'; g.font = font('600', 11); g.fillText(`${o.pts ?? 0} pts · ${(o.orb ?? 0) + (o.drb ?? 0)} reb · ${o.ast ?? 0} ast`, cx, y + 188);
+    }
+    g.restore();
   }
 
   /** Before the tip: tonight's matchup and both starting fives. Shown over the first seconds of the broadcast. */
@@ -4245,7 +4296,7 @@ export class PixelCourt {
     if (!this.tl || T < 0 || T > D || this.ff || this.replaying) return false;
     const g = this.ctx, a = Math.min(1, (D - T) * 2, T * 3);
     const W = VW * S, cw = 540, ch = 218, x = (W - cw) / 2, y = 28;
-    g.save(); g.globalAlpha = Math.max(0, a);
+    g.save(); g.globalAlpha = Math.max(0, a); this.bigger(g, 1.17);
     const bg = g.createLinearGradient(x, y, x, y + ch); bg.addColorStop(0, 'rgba(14,18,28,0.95)'); bg.addColorStop(1, 'rgba(6,8,14,0.95)');
     g.fillStyle = bg; this.round(g, x, y, cw, ch, 8); g.fill();
     const [ac] = this.tc('a'), [hc] = this.tc('h');
@@ -4287,7 +4338,7 @@ export class PixelCourt {
     const gs = (o: Record<string, number>) => (o.pts ?? 0) + 0.4 * (o.fgm ?? 0) - 0.7 * (o.fga ?? 0) - 0.4 * ((o.fta ?? 0) - (o.ftm ?? 0)) + 0.7 * (o.orb ?? 0) + 0.3 * (o.drb ?? 0) + (o.stl ?? 0) + 0.7 * (o.ast ?? 0) + 0.7 * (o.blk ?? 0) - 0.4 * (o.pf ?? 0) - (o.tov ?? 0);
     const win: Side = e.hs > e.as ? 'h' : 'a';
     const best = Object.entries(tot).filter(([pid]) => this.o.side[pid] === win).sort((p, q) => gs(q[1]) - gs(p[1]))[0];
-    g.save();
+    g.save(); this.bigger(g, 1.27);
     const bg = g.createLinearGradient(x, y, x, y + ch); bg.addColorStop(0, 'rgba(14,18,28,0.95)'); bg.addColorStop(1, 'rgba(6,8,14,0.95)');
     g.fillStyle = bg; this.round(g, x, y, cw, ch, 8); g.fill();
     g.fillStyle = this.tc(win)[0]; g.fillRect(x + 8, y, cw - 16, 3);
@@ -4498,7 +4549,7 @@ export class PixelCourt {
   /** A post player backing his man down: a big (or a post scorer) with the ball inside 17 ft, his man between him and
    *  the rim and right on him, moving slowly toward the basket. */
   backingDown(p: PSprite) {
-    if (this.ball.holder !== p.pid || this.ball.fly || !this.pre()) return false;
+    if (this.ball.holder !== p.pid || this.ball.fly || (!this.pre() && this.postPid !== p.pid)) return false;   // (before the final action, and in his own post-up right up to the move)
     if (this.posN(p.pid) < 3.75 && this.sk(p.pid, 'post') < 0.62 && p.pid !== this.postPid) return false;
     const B = this.basket(p.side), dB = hyp(p.x - B.x, p.d - B.d);
     if (dB > 18 || dB < 4 || hyp(p.vx, p.vd) > 9) return false;
