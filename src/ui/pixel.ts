@@ -2194,13 +2194,21 @@ export class PixelCourt {
           break;
         }
         case 'away': {
-          // screen away: a big screens for a wing on the other side, they swap spots
-          const scr = bigs[0] ?? mates[0], cut = mates.find(p => p !== scr) ?? mates[0];
-          add(at, () => { this.act = new Set([scr.pid, cut.pid]); });
-          add(at, () => { const dd = this.defOf(cut.pid); const tgt = dd ?? cut; this.go(scr, tgt.x + (r() - 0.5), tgt.d + (cut.d < 25 ? 2 : -2), JOG); });
-          add(at + 0.75, () => this.setPose(scr, 'screen', 0.8));
-          add(at + 0.9, () => { this.go(cut, scr.x - s * 3, scr.d + (cut.d < 25 ? 6 : -6), RUN); });
-          add(at + 1.6, () => { const q = this.spot(off, cut.d < 25 ? 'le' : 're', 3, r); this.go(scr, q.x, q.d, JOG); });
+          // screen away, on the side without the ball: a big sets it at the elbow, the wing comes up off it to the slot, the
+          // big slides down to the block – the ball side stays empty
+          let scr = bigs[0] ?? mates[0], cut = mates.find(p => p !== scr) ?? mates[0], L1 = true;
+          add(at, () => {
+            const hd = this.P(vh0)?.td ?? 25, W = mates.filter(p => p !== scr && this.posN(p.pid) <= 3.75), pool = W.length ? W : mates.filter(p => p !== scr);
+            cut = pool.slice().sort((p, q) => Math.abs(q.d - hd) - Math.abs(p.d - hd))[0] ?? cut;
+            L1 = Math.abs(hd - 25) > 4 ? hd > 25 : cut.d < 25;
+            this.act = new Set([scr.pid, cut.pid]);
+            const e1 = this.spot(off, L1 ? 'le' : 're'), w1 = this.spot(off, L1 ? 'lw' : 'rw'); this.go(scr, e1.x, e1.d, RUN); this.go(cut, w1.x, w1.d, hyp(cut.x - w1.x, cut.d - w1.d) > 14 ? RUN : JOG);
+            // nobody else stands on that side
+            for (const q of mates) if (q !== scr && q !== cut && (L1 ? q.d < 25 : q.d > 25) && hyp(q.tx - w1.x, q.td - w1.d) < 13) { const c1 = this.spot(off, L1 ? 'rc' : 'lc'); this.go(q, c1.x, c1.d, RUN); }
+          });
+          add(at + 0.8, () => this.setPose(scr, 'screen', 0.9));
+          add(at + 1.0, () => { const q = this.spot(off, L1 ? 'ls' : 'rs'); this.go(cut, q.x, q.d, RUN); });
+          add(at + 1.7, () => { const q = this.spot(off, L1 ? 'lb' : 'rb'); this.go(scr, q.x, q.d, JOG); });
           break;
         }
         case 'post': {
