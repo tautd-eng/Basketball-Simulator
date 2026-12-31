@@ -43,6 +43,16 @@ export interface AthOpts {
   from?: AthPose;     // the pose he is coming out of
   blend?: number;     // 0 = still in `from`, 1 = fully in `pose`
   t?: number;         // time left in a timed pose (animations that unfold)
+  age?: number;       // seconds he has been in this pose
+  ageF?: number;      // … and how long he had been in the one before
+  ju?: number;        // how far through his jump he is, 0..1 (not given: not jumping)
+  gr?: number;        // seconds since his feet touched down
+  hit?: number;       // how hard he came down, 0..1
+  rel?: number;       // seconds until he lets the shot go (below zero: it is gone)
+  db?: number;        // his dribble: 1 = the ball in his hand, 0 = on the floor
+  has?: boolean;      // the ball is in his hands
+  rcv?: boolean;      // a pass is on its way to him
+  va?: number;        // 0..1, his own way of doing things
   tilt?: number;      // extra lean from speeding up (+, into it) or putting on the brakes (−, sitting back)
   light?: boolean;    // arena light from above: the head and shoulders catch it, the legs fall into shade
 }
@@ -194,6 +204,10 @@ function oval(ctx: Ctx, cx: number, cy: number, rx: number, ry: number, c: strin
   if (clip) ctx.restore();
 }
 
+/** The foot through a running stride (0 = the leg passing under him, a quarter on = out in front, a half = standing on it,
+ *  three quarters = pushing off the toes). */
+const FOOTK = [1.15, 0.5, -0.2, 0, 0, 0.28, 0.95, 1.3];
+const FOOT = (ph: number) => { const x = ((ph / (Math.PI * 2)) % 1 + 1) % 1 * 8, i = Math.floor(x), f = x - i, e = f * f * (3 - 2 * f); return FOOTK[i % 8] + (FOOTK[(i + 1) % 8] - FOOTK[i % 8]) * e; };
 /** Draws the player with feet at (X, Y) and returns where his hands and head are. */
 export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   const u = o.H / 100, f = o.face || 1;
@@ -209,39 +223,64 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   const amp = Math.min(1, o.amp);
   const ps = o.ph, pb = o.ph + Math.PI;
   const air = o.air;
+  const sm = (x: number) => { const c = x < 0 ? 0 : x > 1 ? 1 : x; return c * c * (3 - 2 * c); };
+  const mx2 = (a: number, b: number, k: number) => a + (b - a) * k;
+  const ju = o.ju ?? ((o.gr ?? 9) < 0.6 ? 1 : undefined), rel = o.rel, va = o.va ?? 0.3;   // (just landed: the jump is over, not half-way)
   /** joint angles for a pose (blended with the previous pose for a few frames, so nothing snaps) */
-  const rigOf = (pose: AthPose) => {
+  const rigOf = (pose: AthPose, age: number) => {
     let hipY = -50 * u, lean = 0;
     let thA = 0.04, bdA = 0.06, thB = -0.04, bdB = 0.06;      // A = front leg, B = back leg
     let uA = 0.12, fA = 0.3, uB = -0.12, fB = 0.1;             // arm angles: 0 = hanging, + = forward, π = straight up
     let spreadA = 0, spreadB = 0;                               // arms out to the side (front/back views)
     let splay = 0;                                              // knees and feet apart (seen from the front/back)
+    let ftA = 0, ftB = 0;                                       // the feet: 0 = flat, + = toes down
+    let wA = 0, wB = 0;                                         // the wrists: + = bent back, − = snapped forward
+    let up2 = 0;                                                // both feet off the floor for a moment (running)
+    let hd = 0, tw = 0;                                         // the head's nod (− = looking up) and the shoulders' turn against the hips
     const runLegs = () => {
       // a runner's stride: the knee drives up in front (more than the leg pushes back behind), the heel folds up
       // under the hip as the leg comes through, the support leg nearly straight under him
-      thA = amp * (0.16 + 0.74 * Math.sin(ps)); bdA = amp * (0.18 + 1.45 * Math.pow(Math.max(0, Math.cos(ps - 0.15)), 1.3)) + 0.06;
-      thB = amp * (0.16 + 0.74 * Math.sin(pb)); bdB = amp * (0.18 + 1.45 * Math.pow(Math.max(0, Math.cos(pb - 0.15)), 1.3)) + 0.06;
+      // (a walk is a real step too, only shorter and with the knee lower: nobody glides along on straight legs)
+      const A = sm(amp / 0.1) * (0.38 + 0.62 * amp), kl = 0.45 + 0.55 * Math.min(1, amp * 1.4);
+      const bend = (q: number) => A * (0.16 + 1.45 * kl * Math.pow(Math.max(0, Math.cos(q - 0.15)), 1.3) + 0.16 * Math.max(0, -Math.cos(q))) + 0.06;
+      const mid = 0.06 + 0.1 * amp;
+      thA = A * (mid + 0.74 * Math.sin(ps)); bdA = bend(ps);
+      thB = A * (mid + 0.74 * Math.sin(pb)); bdB = bend(pb);
+      up2 = amp * amp * 8.5 * u * sm((Math.abs(Math.sin(ps)) - 0.4) / 0.55);   // a runner leaves the floor between one foot and the other
       hipY -= 2 * u * amp * Math.abs(Math.sin(ps));
-      lean = 0.14 * amp;
+      lean = 0.06 * amp + 0.12 * amp * amp;
+      ftA = FOOT(ps) * A; ftB = FOOT(pb) * A;
+      tw = 0.9 * amp * Math.sin(ps); hd = -lean * 0.45;
+    };
+    /** in the air: the push off the toes, the legs trailing loose, then reaching for the floor */
+    const airLegs = (a1: number, b1: number, a2: number, b2: number) => {
+      const j = ju ?? 0.45, off = 1 - sm(j / 0.2), dn = sm((j - 0.62) / 0.3);
+      const k = Math.max(off, dn * 0.8);
+      thA = mx2(a1, 0.05, k); bdA = mx2(b1, 0.1, k); thB = mx2(a2, -0.04, k); bdB = mx2(b2, 0.08, k);
+      ftA = mx2(0.75, 0.12, dn) + 0.25 * off; ftB = mx2(0.9, 0.2, dn) + 0.15 * off;
     };
     /** low and guarded, on the move: short steps, the feet never cross */
-    const shuffle = () => { if (amp < 0.1) return; const m = Math.min(1, amp * 2.4), q = Math.sin(ps); thA += 0.34 * m * q; thB -= 0.34 * m * q; bdA += 0.42 * m * Math.max(0, Math.cos(ps)); bdB += 0.42 * m * Math.max(0, -Math.cos(ps)); };
+    const shuffle = () => { if (amp < 0.1) return; const m = Math.min(1, amp * 2.4), q = Math.sin(ps); thA += 0.2 * m * q; thB -= 0.2 * m * q; bdA += 0.34 * m * Math.max(0, Math.cos(ps)); bdB += 0.34 * m * Math.max(0, -Math.cos(ps)); ftB += 0.3 * m * Math.max(0, q); };
     switch (pose) {
-      case 'run':
+      case 'run': {
         runLegs();
         // arms bent near ninety degrees, swinging from the shoulder against the legs: the hand comes up to the chest
         // in front (the elbow closes) and back past the hip behind (it opens)
-        uA = -0.62 * amp * Math.sin(ps) - 0.05; fA = uA + 0.35 + 1.0 * amp + 0.35 * amp * Math.max(0, -Math.sin(ps));
-        uB = -0.62 * amp * Math.sin(pb) - 0.05; fB = uB + 0.35 + 1.0 * amp + 0.35 * amp * Math.max(0, -Math.sin(pb));
+        const as = 0.3 + 0.7 * amp;
+        uA = -0.62 * as * Math.sin(ps) - 0.05; fA = uA + 0.3 + 1.1 * Math.sqrt(amp) + 0.3 * amp * Math.max(0, -Math.sin(ps));
+        uB = -0.62 * as * Math.sin(pb) - 0.05; fB = uB + 0.3 + 1.1 * Math.sqrt(amp) + 0.3 * amp * Math.max(0, -Math.sin(pb));
         break;
-      case 'dribble':
-        if (amp > 0.15) { runLegs(); hipY += 3.5 * u * amp; lean = 0.2 + 0.1 * amp; }   // on the move: lower, chest over the ball
-        else { thA = 0.18; bdA = 0.45; thB = -0.15; bdB = 0.3; hipY += 3 * u; lean = 0.12; }
-        // the dribble hand pumps with the bounce (two a stride), pushing it out in front; the off arm is bent up as a bar
-        { const pump = amp > 0.15 ? Math.max(0, Math.sin(ps * 2)) : 0.5 + 0.5 * Math.sin(ps * 2.4);
-          uA = 0.22 + 0.08 * amp; fA = uA + 0.45 + 0.4 * pump; }
+      }
+      case 'dribble': {
+        if (amp > 0.15) { runLegs(); hipY += 3.5 * u * amp; lean = 0.2 + 0.1 * amp; hd = -0.16; }   // on the move: lower, chest over the ball
+        else { thA = 0.24; bdA = 0.55; thB = -0.15; bdB = 0.4; hipY += 3 * u; lean = 0.14; hd = -0.08; }
+        // the hand meets the ball at the top of the bounce, gives with it, and pushes it down from the elbow and the wrist;
+        // the off arm is bent up as a bar
+        { const t = o.db ?? 0.5 + 0.5 * Math.sin(ps * 2), up = sm((t - 0.62) / 0.38);
+          uA = 0.12 + 0.1 * amp - 0.1 * up; fA = 0.62 + 0.75 * up; wA = 0.55 - 0.45 * (1 - up); tw = tw * 0.5 + 0.5 * (1 - up); }
         uB = 0.62 + 0.15 * amp; fB = 1.75; spreadB = 0.5;
         break;
+      }
       case 'stand':
         hipY += 0.5 * u * (1 + Math.sin(ps)); // breathing
         uA = 0.12 + 0.03 * Math.sin(ps); uB = -0.12 - 0.03 * Math.sin(ps); fA = uA + 0.22; fB = uB + 0.18;   // arms loose, a little bend at the elbow
@@ -251,36 +290,44 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         hipY += 0.6 * u * Math.sin(ps * 1.6); // bouncing on his toes
         hipY += 11 * u; lean = 0.34;
         // a defensive slide: low, both knees bent over the toes, the feet push apart and come back together
-        { const sl = amp > 0.12 ? 0.2 * Math.sin(ps) * Math.min(1, amp * 2) : 0; thA = 0.72 + sl; bdA = 1.05; thB = 0.42 + sl; bdB = 0.86; }   // sitting down in it: both knees out over the toes, shins slanted back
+        { const sl = amp > 0.12 ? 0.27 * Math.sin(ps) * Math.min(1, amp * 2) : 0; thA = 0.72 + sl; bdA = 1.05; thB = 0.42 - sl; bdB = 0.86; if (sl) { bdA += 0.3 * Math.max(0, Math.cos(ps)) * Math.min(1, amp * 2); bdB += 0.3 * Math.max(0, -Math.cos(ps)) * Math.min(1, amp * 2); } }   // sitting down in it: both knees out over the toes, shins slanted back
+        hd = -0.2;
         // active hands, elbows bent: the front one up at shoulder height in the passing lane, the other low by the
         // hip to swipe at the dribble – and they never stop moving
         { const hw = Math.sin(ps * 1.4), hw2 = Math.sin(ps * 1.1 + 1.3);
           uA = 0.62 + 0.1 * hw; fA = 2.25 + 0.18 * hw2; uB = 0.38 + 0.06 * hw2; fB = 1.25 + 0.12 * hw; spreadA = 0.6; spreadB = 0.75; splay = 0.42; }
         break;
-      case 'shoot':
-        thA = 0.12; bdA = air ? 0.45 : 0.25; thB = -0.05; bdB = air ? 0.55 : 0.2;
-        // the set point: the shooting elbow under the ball, the forearm straight up; the guide hand on the side of it
-        uA = Math.PI - 0.62; fA = Math.PI - 0.08; spreadA = -0.42;   // (seen from the front: the ball over his forehead)
-        uB = Math.PI - 1.2; fB = Math.PI - 0.3; spreadB = 0.2;
-        lean = -0.04;
+      case 'shoot': {
+        if (air) airLegs(0.14, 0.46, -0.02, 0.62); else { thA = 0.1; bdA = 0.2; thB = -0.05; bdB = 0.16; ftA = ftB = 0.35; }
+        // the set point: the elbow under the ball, the wrist cocked, the guide hand on its side; then the arm goes straight up
+        // through the ball and the wrist snaps
+        const e = rel === undefined ? 0.4 : sm(1 - (rel - 0.01) / 0.15);
+        uA = mx2(Math.PI - 0.98, Math.PI - 0.46, e); fA = mx2(Math.PI + 0.16, Math.PI - 0.16, e); wA = mx2(0.85, -0.25, e); spreadA = -0.42;   // (seen from the front: the ball over his forehead)
+        uB = mx2(Math.PI - 1.25, Math.PI - 1.0, e); fB = mx2(Math.PI - 0.1, Math.PI - 0.38, e); wB = 0.3; spreadB = 0.2;
+        lean = -0.04; hd = -0.24;
         break;
+      }
       case 'jump':
-        thA = 0.2; bdA = 0.6; thB = -0.1; bdB = 0.5;
-        uA = Math.PI - 0.2; fA = Math.PI - 0.1; uB = Math.PI - 0.45; fB = Math.PI - 0.2;
+        if (air) airLegs(0.2, 0.6, -0.1, 0.5); else { thA = 0.2; bdA = 0.6; thB = -0.1; bdB = 0.5; }
+        uA = Math.PI - 0.2; fA = Math.PI - 0.1; uB = Math.PI - 0.45; fB = Math.PI - 0.2; hd = -0.25;
         break;
-      case 'celebrate':
+      case 'celebrate': {
         thA = 0.15; bdA = 0.2; thB = -0.1; bdB = 0.1; if (amp > 0.25 && !air) runLegs();
-        uA = Math.PI - 0.55; fA = Math.PI - 0.15; uB = -(Math.PI - 0.55); fB = -(Math.PI - 0.15); spreadA = 0.5; spreadB = 0.5;
+        const pu = 0.28 * Math.sin(age * 8.5);   // the arms pump
+        uA = Math.PI - 0.55 + pu * 0.5; fA = Math.PI - 0.15 - pu; uB = -(Math.PI - 0.55) - pu * 0.5; fB = -(Math.PI - 0.15) + pu; spreadA = 0.5; spreadB = 0.5; hd = -0.15;
         break;
+      }
       case 'goggles': // three fingers up, the other hand an eye-goggle
         thA = 0.15; bdA = 0.2; thB = -0.1; bdB = 0.1; if (amp > 0.25 && !air) runLegs();
         uA = Math.PI - 0.25; fA = Math.PI - 0.05; spreadA = 0.4;
         uB = 2.1; fB = 3.9; spreadB = 0.2;
         break;
-      case 'flex': // and-one: both arms bent, fists up
+      case 'flex': { // and-one: both arms bent, fists up
         thA = 0.3; bdA = 0.35; thB = -0.25; bdB = 0.3; hipY += 2 * u; if (amp > 0.25 && !air) runLegs();
-        uA = 1.55; fA = Math.PI - 0.15; uB = -1.55; fB = -(Math.PI - 0.15); spreadA = 0.9; spreadB = 0.9;
+        const sq = sm(age / 0.16) - 0.12 * Math.sin(Math.max(0, age - 0.16) * 14) * Math.exp(-Math.max(0, age - 0.16) * 4);   // pulled in hard, then held shaking
+        uA = 1.05 + 0.5 * sq; fA = Math.PI - 0.95 + 0.8 * sq; uB = -uA; fB = -fA; spreadA = 0.9; spreadB = 0.9; hd = 0.1; lean = 0.08;
         break;
+      }
       case 'dismay': // hands on the head after a big miss
         thA = 0.05; bdA = 0.1; thB = -0.05; bdB = 0.1; lean = -0.05;
         uA = 2.45; fA = 4.0; uB = -2.45; fB = -4.0; spreadA = 0.7; spreadB = 0.7;
@@ -290,43 +337,61 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         thA = 0.25; bdA = 0.55; thB = -0.1; bdB = 0.35;
         uA = 0.55; fA = 0.2; uB = 0.35; fB = 0.15;
         break;
-      case 'gather': // dip before the jump, ball at the chest
-        hipY += 6 * u; lean = 0.1;
-        thA = 0.35; bdA = 0.8; thB = -0.1; bdB = 0.65; if (amp > 0.3 && !air) { runLegs(); hipY += 3 * u; lean = 0.16; }   // the two steps into it
-        uA = 0.55; fA = 1.9; uB = 0.45; fB = 1.75;
+      case 'gather': { // the dip before the jump: the knees and hips load, the ball comes up from the hip to the chin
+        const a = pose === o.pose && o.t ? Math.min(1, age / Math.max(0.12, age + o.t - 0.12)) : age / 0.42, dip = a < 0.62 ? sm(a / 0.62) : 1 - 0.75 * sm((a - 0.62) / 0.4), up = sm((a - 0.35) / 0.65);
+        hipY += 6 * u; lean = 0.08 + 0.12 * dip; hd = -0.12 - 0.1 * up;
+        thA = 0.2 + 0.34 * dip; bdA = 0.4 + 0.72 * dip; thB = -0.08 + 0.12 * dip; bdB = 0.3 + 0.62 * dip; ftB = 0.12 * dip;
+        if (amp > 0.3 && !air) { runLegs(); hipY += 3 * u; lean = 0.16; }   // the two steps into it
+        uA = 0.3 + 0.55 * up; fA = 1.35 + 1.0 * up; uB = 0.25 + 0.45 * up; fB = 1.25 + 0.95 * up; wA = 0.5 * up; wB = 0.25;
         break;
-      case 'follow': // follow-through: shooting arm up, wrist snapped down
-        thA = 0.15; bdA = air ? 0.5 : 0.25; thB = -0.05; bdB = air ? 0.6 : 0.2;
-        uA = Math.PI - 0.38; fA = Math.PI - 0.95; uB = Math.PI - 1.2; fB = Math.PI - 0.9; spreadA = -0.3; spreadB = 0.3;
+      }
+      case 'follow': { // the follow-through: the arm stays up, the wrist hangs over the rim, and only then comes down
+        if (air) airLegs(0.14, 0.42, -0.02, 0.58); else { thA = 0.12; bdA = 0.24; thB = -0.06; bdB = 0.2; }
+        const dn = sm((age - 0.42) / 0.4);
+        uA = mx2(Math.PI - 0.5, 0.75, dn); fA = mx2(Math.PI - 0.42, 1.65, dn); wA = mx2(-1.35, -0.4, dn);
+        uB = mx2(Math.PI - 1.15, 0.9, sm(age / 0.4)); fB = mx2(Math.PI - 0.7, 1.7, sm(age / 0.4)); spreadA = -0.3; spreadB = 0.3; hd = -0.24 * (1 - dn);
         break;
-      case 'fade': // fadeaway: leaning back, arms high
-        thA = 0.35; bdA = 0.55; thB = 0.2; bdB = 0.7; lean = -0.32;
-        uA = Math.PI - 0.15; fA = Math.PI + 0.05; uB = Math.PI - 0.5; fB = Math.PI - 0.2;
+      }
+      case 'fade': { // fadeaway: leaning back, arms high
+        if (air) airLegs(0.38, 0.55, 0.22, 0.75); else { thA = 0.2; bdA = 0.3; thB = 0.1; bdB = 0.3; }
+        const e = rel === undefined ? 0.6 : sm(1 - (rel - 0.01) / 0.15); lean = -0.3; hd = 0.02;
+        uA = mx2(Math.PI - 0.7, Math.PI - 0.2, e); fA = mx2(Math.PI + 0.35, Math.PI + 0.02, e); wA = mx2(0.8, -0.8, e); uB = Math.PI - 0.75; fB = Math.PI - 0.2; wB = 0.2;
         break;
-      case 'layup': // one knee driving up, ball hand extended to the rim
-        thA = 1.25; bdA = 1.6; thB = -0.25; bdB = 0.35; lean = -0.05;
-        uA = Math.PI - 0.28; fA = Math.PI - 0.12; uB = 1.0; fB = 2.15; spreadB = 0.35;   // the off arm bent up, shielding the ball
+      }
+      case 'layup': { // off one foot: the knee drives up, the arm stretches to the glass; coming down both legs reach for the floor
+        const j = ju ?? 0.45, kn = sm(j / 0.22) * (1 - sm((j - 0.5) / 0.4)), ex = rel === undefined ? sm((j - 0.05) / 0.35) : sm(1 - (rel - 0.02) / 0.3), dn = rel !== undefined && rel < 0 ? sm((-rel - 0.18) / 0.35) : 0;
+        thA = 0.15 + 1.15 * kn; bdA = 0.25 + 1.4 * kn; thB = mx2(-0.1, -0.34, kn); bdB = 0.14 + 0.25 * kn; ftA = 0.35 + 0.3 * kn; ftB = 0.2 + 0.7 * kn; lean = -0.05 + 0.06 * (1 - kn); hd = -0.3;
+        uA = mx2(mx2(1.0, Math.PI - 0.26, ex), 1.6, dn); fA = mx2(mx2(2.35, Math.PI - 0.06, ex), 1.9, dn); wA = mx2(mx2(0.5, -0.1, ex), -0.9, rel !== undefined ? sm(-rel / 0.1) : 0);
+        uB = 0.95; fB = 2.15; spreadB = 0.35;   // the off arm bent up, shielding the ball
         break;
-      case 'dunk': // both arms over the head, body arched
-        thA = 0.55; bdA = 1.2; thB = 0.35; bdB = 1.1; lean = -0.12;
-        uA = Math.PI - 0.05; fA = Math.PI + 0.25; uB = Math.PI - 0.2; fB = Math.PI + 0.1;
+      }
+      case 'dunk': { // the ball ripped up from the hip, cocked behind the head with the back arched, and thrown down through the rim
+        const r1 = rel ?? 0.12, ck = sm((0.5 - r1) / 0.24), sl = sm((0.09 - r1) / 0.1), one = va > 0.42;
+        thA = mx2(0.35, 0.85, ck) - 0.45 * sl; bdA = mx2(0.7, 1.6, ck) - 0.65 * sl; thB = mx2(-0.1, 0.12, ck) - 0.25 * sl; bdB = mx2(0.5, 1.45, ck) - 0.4 * sl; ftA = 0.8; ftB = 1.0;
+        lean = mx2(0.05, -0.2, ck) + 0.34 * sl; hd = -0.28 + 0.4 * sl;
+        uA = mx2(mx2(1.0, Math.PI - 0.02, ck), Math.PI - 0.5, sl); fA = mx2(mx2(2.2, Math.PI + 1.0, ck), Math.PI - 0.85, sl); wA = mx2(0.3, -0.7, sl);
+        if (one) { uB = mx2(0.9, 1.25, ck) - 0.7 * sl; fB = mx2(1.7, 1.75, ck) - 0.7 * sl; spreadB = 0.7; }
+        else { uB = mx2(mx2(0.9, Math.PI - 0.18, ck), Math.PI - 0.62, sl); fB = mx2(mx2(2.1, Math.PI + 0.85, ck), Math.PI - 0.95, sl); wB = wA; }
         break;
+      }
       case 'windmill': { // the ball sweeps in a full circle on the way up: down, back, over the top and through
         const w = Math.max(0, Math.min(1, 1 - (o.t ?? 0) / 1.05));
-        thA = 0.6; bdA = 1.25; thB = 0.4; bdB = 1.15; lean = -0.1;
+        thA = 0.85 - 0.5 * sm((w - 0.7) / 0.3); bdA = 1.5 - 0.6 * sm((w - 0.7) / 0.3); thB = 0.15 - 0.3 * w; bdB = 1.35 - 0.3 * w; ftA = 0.8; ftB = 1; lean = -0.16 + 0.3 * sm((w - 0.72) / 0.28); hd = -0.25;
         uA = 0.45 - w * 4.1; fA = uA - 0.12; uB = Math.PI - 0.5; fB = Math.PI - 0.3;
         break;
       }
       case 'tomahawk': { // cocked far behind the head, then hammered down through the rim
         const w = Math.max(0, Math.min(1, 1 - (o.t ?? 0) / 1.05));
-        thA = 0.7; bdA = 1.3; thB = 0.25; bdB = 1.0; lean = -0.22 + 0.2 * Math.max(0, w - 0.55);
+        const hm = sm((w - 0.55) / 0.35);
+        thA = 0.9 - 0.5 * hm; bdA = 1.55 - 0.6 * hm; thB = 0.1 - 0.3 * hm; bdB = 1.35 - 0.35 * hm; ftA = 0.8; ftB = 1; lean = -0.26 + 0.42 * hm; hd = -0.25 + 0.3 * hm; wA = 0.3 - 1.0 * hm;
         uA = w < 0.55 ? Math.PI + 0.8 : Math.PI + 0.8 - (w - 0.55) / 0.45 * 1.25; fA = uA + 0.45 * (w < 0.55 ? 1 : 1 - (w - 0.55) / 0.45);
         uB = 0.9; fB = 1.35;
         break;
       }
       case 'fadekick': // the one-legged fadeaway: leaning back, the front knee kicked out
-        thA = 1.15; bdA = 0.25; thB = 0.12; bdB = 0.55; lean = -0.4;
-        uA = Math.PI - 0.12; fA = Math.PI + 0.06; uB = Math.PI - 0.55; fB = Math.PI - 0.25;
+        { const j = ju ?? 0.45, kk = sm(j / 0.3) * (1 - 0.7 * sm((j - 0.7) / 0.3)), e = rel === undefined ? 0.6 : sm(1 - (rel - 0.01) / 0.15);
+          thA = 0.2 + 0.95 * kk; bdA = 0.35 + 0.35 * Math.sin(Math.min(1, j / 0.35) * Math.PI) - 0.1 * kk; thB = 0.12; bdB = 0.2 + 0.4 * kk; ftA = 0.3; ftB = 0.8; lean = -0.38; hd = 0.08;
+          uA = mx2(Math.PI - 0.65, Math.PI - 0.14, e); fA = mx2(Math.PI + 0.35, Math.PI + 0.04, e); wA = mx2(0.8, -0.8, e); uB = Math.PI - 0.6; fB = Math.PI - 0.25; }
         break;
       case 'shh': // a finger to the lips for the crowd
         thA = 0.1; bdA = 0.15; thB = -0.08; bdB = 0.1; if (amp > 0.25 && !air) runLegs(); lean = -0.06;
@@ -341,19 +406,19 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         uA = 1.25 + 0.3 * Math.sin(ps * 2.2); fA = 2.35; uB = -1.25 + 0.3 * Math.sin(ps * 2.2); fB = -2.35; spreadA = 0.95; spreadB = 0.95;
         break;
       case 'shootlow': // a poor shooter's push: the ball from in front of his face, elbows out, barely leaving the floor
-        thA = 0.14; bdA = air ? 0.35 : 0.3; thB = -0.06; bdB = air ? 0.4 : 0.25; hipY += 2 * u;
-        uA = 1.6; fA = 2.75; uB = 1.45; fB = 2.6; spreadA = 0.85; spreadB = 0.85;
+        if (air) airLegs(0.12, 0.32, -0.04, 0.38); else { thA = 0.14; bdA = 0.3; thB = -0.06; bdB = 0.25; } hipY += 2 * u; hd = -0.2;
+        { const e = rel === undefined ? 0.3 : sm(1 - rel / 0.18); uA = 1.35 + 0.75 * e; fA = 2.7 + 0.1 * e; uB = 1.2 + 0.75 * e; fB = 2.55 + 0.1 * e; wA = 0.4 - 1.0 * e; wB = 0.3 - 0.8 * e; } spreadA = 0.85; spreadB = 0.85;
         lean = 0.02;
         break;
       case 'swipe': // a lunge with a low reach at the ball
         hipY += 9 * u; lean = 0.5;
         thA = 0.85; bdA = 1.25; thB = -0.35; bdB = 0.35;
-        uA = 1.25; fA = 1.4; uB = -0.4; fB = -0.2; spreadA = 0.5;
+        { const g = Math.sin(Math.PI * Math.min(1, age / 0.34)); uA = 0.6 + 0.75 * g; fA = 1.1 + 0.4 * g; wA = 0.5 - 0.9 * g; } uB = -0.4; fB = -0.2; spreadA = 0.5; ftB = 0.5; hd = -0.25;
         break;
       case 'chin': // the rebound chinned: ball under the chin, elbows out, knees bent
         hipY += 5 * u; lean = 0.08; splay = 0.3;
         thA = 0.3; bdA = 0.6; thB = -0.2; bdB = 0.45;
-        uA = 0.75; fA = 2.75; uB = 0.6; fB = 2.6; spreadA = 0.3; spreadB = 0.3;
+        uA = 0.75; fA = 2.75; uB = 0.6; fB = 2.6; spreadA = 0.3; spreadB = 0.3; tw = 0.7 * Math.sin(age * 5); hd = 0.04;   // (swinging the elbows a little to clear some room)
         break;
       case 'protect': // dribbling low under pressure, the off arm out as a bar between the ball and his man
         hipY += 6 * u + 0.6 * u * Math.sin(ps * 2); lean = 0.24;
@@ -373,7 +438,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
       case 'poke': // a quick reach at the ball from his stance
         hipY += 11 * u; lean = 0.42;
         thA = 0.72; bdA = 1.22; thB = 0.02; bdB = 0.72;
-        uA = 1.35; fA = 1.5; uB = 0.5; fB = 0.9; spreadA = 0.7; spreadB = 0.7; splay = 0.42;
+        { const g = Math.sin(Math.PI * Math.min(1, age / 0.26)); uA = 0.75 + 0.7 * g; fA = 1.75 - 0.2 * g; wA = 0.4 - 0.9 * g; } uB = 0.5; fB = 0.9; spreadA = 0.7; spreadB = 0.7; splay = 0.42; hd = -0.2;
         break;
       case 'ready': // off the ball, shot-ready: knees soft, hands up at the chest for the catch
         hipY += 3.5 * u + 0.4 * u * Math.sin(ps); lean = 0.1;
@@ -381,10 +446,10 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         uA = 0.42; fA = 2.05; uB = 0.36; fB = 1.9; spreadA = 0.3; spreadB = 0.3;   // elbows in, palms out for the catch
         break;
       case 'loose': // off the ball while the play is on somewhere else: on his toes, the weight going from one foot to the other, hands low and open
-        { const w = Math.sin(ps * 0.55), w2 = Math.sin(ps * 0.8 + 1);
-          hipY += 4.6 * u + 0.5 * u * Math.sin(ps); lean = 0.13 + 0.03 * w;
-          thA = 0.3 + 0.07 * w; bdA = 0.52 + 0.1 * w; thB = -0.06 + 0.07 * w; bdB = 0.42 - 0.08 * w; splay = 0.2;
-          uA = 0.1 + 0.06 * w2; fA = 1.0 + 0.12 * w; uB = -0.06 - 0.05 * w; fB = 0.8 + 0.12 * w2; spreadA = 0.34; spreadB = 0.34; }
+        { const w = Math.sin(ps * 0.62), w2 = Math.sin(ps * 0.9 + 1), low = va < 0.4 ? 1 : 0;   // (some let their arms hang, others keep them up)
+          hipY += 4.6 * u + 0.5 * u * Math.sin(ps); lean = 0.12 + 0.045 * w; tw = 0.5 * w2; hd = -0.06 - 0.05 * w;
+          thA = 0.3 + 0.13 * w; bdA = 0.52 + 0.2 * w; thB = -0.06 + 0.12 * w; bdB = 0.42 - 0.16 * w; ftB = 0.25 * Math.max(0, w); splay = 0.2;
+          uA = (low ? 0.02 : 0.1) + 0.09 * w2; fA = (low ? 0.5 : 1.0) + 0.16 * w; uB = -0.06 - 0.07 * w; fB = (low ? 0.4 : 0.85) + 0.16 * w2; spreadA = 0.34; spreadB = 0.34; }
         break;
       case 'hips': // a dead ball: hands on his hips, catching his breath
         hipY += 0.5 * u * (1 + Math.sin(ps)); lean = -0.03;
@@ -403,38 +468,58 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         hipY += 0.5 * u; thA = 0.16; bdA = 0.1; thB = -0.14; bdB = 0.12; splay = 0.09; if (amp > 0.25) runLegs();
         uA = 1.5; fA = 1.56; spreadA = 1.3; uB = 0.7; fB = 2.5; spreadB = 0.3;
         break;
-      case 'land': // coming down: knees and hips soak it up, arms out for balance
-        hipY += 7 * u; lean = 0.14;
-        thA = 0.45; bdA = 0.95; thB = -0.02; bdB = 0.7;
+      case 'land': // coming down: arms out for balance (the knees and hips soak it up, see below)
+        lean = 0.12; hd = -0.06;
+        thA = 0.3; bdA = 0.6; thB = -0.04; bdB = 0.44;
         uA = 0.55; fA = 0.95; uB = 0.35; fB = 0.7; spreadA = 0.55; spreadB = 0.55; splay = 0.25;
         break;
       case 'bpass': // the ball whipped around his back to the man beside him
         thA = 0.3; bdA = 0.45; thB = -0.25; bdB = 0.3; lean = 0.1;
         uA = 0.35; fA = 0.75; uB = -1.05; fB = -0.35; spreadB = 0.4;
         break;
-      case 'hang': // hanging on the rim
-        thA = 0.25; bdA = 0.5; thB = 0.1; bdB = 0.6; lean = 0.05;
-        uA = Math.PI - 0.15; fA = Math.PI - 0.05; uB = Math.PI - 0.25; fB = Math.PI - 0.1;
+      case 'hang': { // hanging on the rim: the body swings under it
+        const sw = Math.sin(age * 6.2 + 0.4) * Math.exp(-age * 1.1);
+        thA = 0.28 + 0.5 * sw; bdA = 0.55 + 0.25 * sw; thB = 0.08 + 0.42 * sw; bdB = 0.7 - 0.2 * sw; lean = 0.04 - 0.16 * sw; ftA = 0.8; ftB = 1;
+        uA = Math.PI - 0.15; fA = Math.PI - 0.05; uB = Math.PI - 0.25; fB = Math.PI - 0.1; hd = -0.1;
         break;
-      case 'hook': // sweeping hook: shooting arm high over the head, the other shielding
-        thA = 0.9; bdA = 1.2; thB = -0.15; bdB = 0.3; lean = -0.18;
-        uA = Math.PI - 0.55; fA = Math.PI - 0.25; uB = 1.3; fB = 2.3; spreadB = 0.75;   // the off arm an elbow-out bar
+      }
+      case 'hook': { // sweeping hook: the arm swings up from the hip over the head, the other shielding
+        const e = rel === undefined ? 0.7 : sm(1 - rel / 0.4), kn = sm((ju ?? 0.4) / 0.25) * (1 - sm(((ju ?? 0.4) - 0.55) / 0.35));
+        thA = 0.2 + 0.75 * kn; bdA = 0.3 + 0.95 * kn; thB = -0.15; bdB = 0.2 + 0.15 * kn; ftA = 0.5; ftB = 0.3 + 0.5 * kn; lean = -0.16; hd = -0.25;
+        uA = mx2(0.9, Math.PI - 0.42, e); fA = mx2(1.2, Math.PI - 0.2, e); wA = mx2(0.5, -0.8, rel !== undefined ? sm((0.05 - rel) / 0.1) : 0.4); uB = 1.3; fB = 2.3; spreadB = 0.75;   // the off arm an elbow-out bar
         break;
-      case 'block': case 'reb':
-        thA = 0.25; bdA = 0.7; thB = -0.05; bdB = 0.6;
-        uA = Math.PI - 0.12; fA = Math.PI - 0.04; uB = pose === 'reb' ? Math.PI - 0.3 : 0.6; fB = pose === 'reb' ? Math.PI - 0.15 : 1.1;
+      }
+      case 'block': case 'reb': {
+        if (air) airLegs(0.28, 0.75, -0.04, 0.62); else { thA = 0.25; bdA = 0.6; thB = -0.05; bdB = 0.5; }
+        const j = ju ?? 0.5, up = sm(j / 0.28); hd = -0.32;
+        if (pose === 'reb') { // both hands go up for it; once he has it he rips it down to his chin
+          const got = o.has ? sm((j - 0.42) / 0.3) : 0;
+          uA = mx2(mx2(1.3, Math.PI - 0.12, up), 0.8, got); fA = mx2(mx2(2.2, Math.PI - 0.04, up), 2.75, got); uB = mx2(mx2(1.15, Math.PI - 0.3, up), 0.65, got); fB = mx2(mx2(2.1, Math.PI - 0.15, up), 2.6, got); wA = wB = 0.25 * (1 - got); hd *= 1 - got * 0.8; spreadA = spreadB = 0.3 * got;
+        } else { // one long arm, and the swat through the ball
+          const sw = sm((j - 0.4) / 0.14);
+          uA = mx2(mx2(1.2, Math.PI + 0.12, up), Math.PI - 0.5, sw); fA = mx2(mx2(2.0, Math.PI + 0.3, up), Math.PI - 0.8, sw); wA = mx2(0.4, -0.9, sw); uB = 0.6; fB = 1.1; spreadB = 0.4;
+        }
         break;
+      }
       case 'contest': // a hand up in the shooter's face (on a closeout he is still running at him)
         hipY += 4 * u; lean = 0.08;
         thA = 0.3; bdA = 0.55; thB = -0.3; bdB = 0.3;
         if (amp > 0.3 && !air) { runLegs(); lean = 0.05; }
-        uA = Math.PI - 0.15; fA = Math.PI - 0.08; uB = -0.6; fB = -0.9; spreadB = 0.8;
+        if (air) airLegs(0.18, 0.5, -0.06, 0.6);
+        uA = Math.PI - 0.15 + 0.1 * Math.sin(age * 9); fA = Math.PI - 0.08 + 0.16 * Math.sin(age * 9); wA = 0.2; uB = -0.6; fB = -0.9; spreadB = 0.8; hd = -0.2;
         break;
-      case 'pass': // both arms pushed out toward the target (on the move the legs keep running)
-        thA = 0.3; bdA = 0.45; thB = -0.25; bdB = 0.3; lean = 0.14;
+      case 'pass': { // the ball pushed out from the chest, the wrists turning over behind it (on the move the legs keep running)
+        thA = 0.3; bdA = 0.45; thB = -0.25; bdB = 0.3; lean = 0.14; ftB = 0.4;
         if (amp > 0.3 && !air) runLegs();
-        uA = 1.45; fA = 1.6; uB = 1.3; fB = 1.5;
+        if (o.rcv) { // … or reaching for one that is on its way: elbows soft, palms to the ball
+          const w = 0.05 * Math.sin(age * 7); thA = 0.24; bdA = 0.42; thB = -0.14; bdB = 0.34; ftB = 0; if (amp > 0.3 && !air) runLegs();
+          uA = 1.02 + w; fA = 1.82 - w; wA = 0.55; uB = 0.88 - w; fB = 1.7 + w; wB = 0.55; lean = 0.1;
+          break;
+        }
+        const th2 = sm((age + 0.03) / 0.1), bk2 = sm((age - 0.3) / 0.25);
+        uA = mx2(mx2(0.75, 1.5, th2), 0.7, bk2); fA = mx2(mx2(2.2, 1.6, th2), 1.4, bk2); uB = mx2(mx2(0.65, 1.38, th2), 0.55, bk2); fB = mx2(mx2(2.1, 1.5, th2), 1.3, bk2); wA = wB = mx2(0.5, -0.55, th2) * (1 - bk2);
         break;
+      }
       case 'screen': // feet set wide, arms crossed in front
         hipY += 3 * u; thA = 0.22; bdA = 0.35; thB = -0.22; bdB = 0.35;
         uA = 0.35; fA = 1.75; uB = 0.25; fB = 1.9; splay = 0.22;
@@ -460,30 +545,42 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         uA = 0.35; fA = 1.3; uB = 0.25; fB = 1.2;
         break;
     }
-    return { hipY, lean, thA, bdA, thB, bdB, uA, fA, uB, fB, spreadA, spreadB, splay };
+    if (air && !ftA && !ftB) { ftA = 0.55; ftB = 0.75; }   // nobody flies with flat feet
+    return { hipY, lean, thA, bdA, thB, bdB, uA, fA, uB, fB, spreadA, spreadB, splay, ftA, ftB, wA, wB, hd, tw, up2 };
   };
-  const R0 = rigOf(pose);
-  const R1 = o.from && o.from !== pose && (o.blend ?? 1) < 1 ? rigOf(o.from) : null;
+  const age = o.age ?? 9;
+  const R0 = rigOf(pose, age);
+  const R1 = o.from && o.from !== pose && (o.blend ?? 1) < 1 ? rigOf(o.from, (o.ageF ?? 9) + age) : null;
+  // the floor pushes back: a crouch to jump from, and knees and hips that soak up the landing, whatever he is doing with his arms
+  {
+    const load = !air && o.ju !== undefined && o.ju < 0.12 && pose !== 'shoot' && pose !== 'follow' && pose !== 'layup' && pose !== 'dunk' ? Math.sin(Math.PI * Math.min(1, o.ju / 0.12)) : 0;
+    const g = o.gr ?? 9, soak = !air && g < 0.4 && pose !== 'fall' ? 1.15 * (o.hit ?? 0.6) * Math.sin(Math.PI * Math.pow(g / 0.4, 0.55)) : 0;
+    const k = Math.max(load * 0.9, soak) * (1 - Math.min(0.75, amp)); if (k > 0.02) { R0.thA += 0.42 * k; R0.bdA += 0.85 * k; R0.thB += 0.3 * k; R0.bdB += 0.78 * k; R0.lean += 0.12 * k; }
+  }
   const bl = R1 ? Math.max(0, Math.min(1, o.blend ?? 1)) : 1, e = bl * bl * (3 - 2 * bl);
   const mixR = (key: keyof typeof R0) => (R1 ? R1[key] + (R0[key] - R1[key]) * e : R0[key]);
   const hipY = mixR('hipY'), lean = mixR('lean') + (o.tilt ?? 0);
   const thA = mixR('thA'), bdA = mixR('bdA'), thB = mixR('thB'), bdB = mixR('bdB');
   const uA = mixR('uA'), fA = mixR('fA'), uB = mixR('uB'), fB = mixR('fB'), spreadA = mixR('spreadA'), spreadB = mixR('spreadB'), splay = side ? 0 : mixR('splay');
+  const ftA = mixR('ftA'), ftB = mixR('ftB'), wA = mixR('wA'), wB = mixR('wB'), hd = mixR('hd') - (o.tilt ?? 0) * 0.5, tw = mixR('tw'), up2 = mixR('up2');
   const hx = X, hy = Y + hipY;
   const legSide = (s: number) => side ? s * 2.6 * u * f : s * 4 * u * (view === 'back' ? -1 : 1);
   const leg = (s: number, th: number, bd: number) => {
     const h = { x: hx + legSide(s), y: hy };
     // seen from the front a wide stance shows: the knees out over the toes, the feet apart
     const so = s * (view === 'back' ? -1 : 1);
-    const kn = { x: h.x + Math.sin(th) * Lt * f * sx + so * Math.sin(splay) * Lt, y: h.y + Math.cos(th) * Lt * Math.cos(splay * 0.6) };
+    const lx = side ? 1 : 0.13;   // (coming at us or running away, a stride goes into the picture, not across it)
+    const kn = { x: h.x + Math.sin(th) * Lt * f * lx + so * Math.sin(splay) * Lt, y: h.y + Math.cos(th) * Lt * Math.cos(splay * 0.6) };
     const sa = th - bd;
-    const an = { x: kn.x + Math.sin(sa) * Ls * f * sx + so * Math.sin(splay * 0.45) * Ls, y: kn.y + Math.cos(sa) * Ls };
+    const an = { x: kn.x + Math.sin(sa) * Ls * f * lx + so * Math.sin(splay * 0.45) * Ls, y: kn.y + Math.cos(sa) * Ls };
     return { h, kn, an, sa };
   };
   const LA = leg(1, thA, bdA), LB = leg(-1, thB, bdB);
+  // where the sole of a tilted shoe reaches: the toe when he is up on it, the heel when it strikes first
+  const reach = (ft: number) => side ? (ft > 0 ? 2.8 * Math.cos(ft) + 6.2 * Math.sin(ft) : 2.8 * Math.cos(ft) - 2.2 * Math.sin(ft)) * u - 0.2 * u : (2.6 + 2.4 * Math.max(0, Math.sin(ft))) * u;
   if (pose !== 'sit' && !air) {
-    const low = Math.max(LA.an.y, LB.an.y) + 2.6 * u;
-    const dy = Y - low;
+    const low = Math.max(LA.an.y + reach(ftA), LB.an.y + reach(ftB));
+    const dy = Y - low - up2;
     for (const L of [LA, LB]) { L.h.y += dy; L.kn.y += dy; L.an.y += dy; }
   }
   const hipC = { x: hx, y: (LA.h.y + LB.h.y) / 2 };
@@ -491,7 +588,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   const sh = { x: hipC.x + leanX, y: hipC.y - Math.cos(lean) * torso };
   const shW = (18.6 + 5.4 * build) * u * (side ? 0.96 : 1.16), hipW = (11.6 + 2 * build) * u * (side ? 1 : 1.15);
   const lw = 1.0 + 0.28 * build;
-  const shoulder = (s: number) => side ? { x: sh.x + s * shW * 0.42 * f, y: sh.y + 1.5 * u } : { x: sh.x + s * shW * 0.47 * (view === 'back' ? -1 : 1), y: sh.y + 1.5 * u };
+  const shoulder = (s: number) => side ? { x: sh.x + s * shW * 0.42 * f - s * tw * 1.7 * u * f, y: sh.y + 1.5 * u + s * tw * 0.5 * u } : { x: sh.x + s * shW * 0.47 * (view === 'back' ? -1 : 1), y: sh.y + 1.5 * u };
   const arm = (s: number, ua: number, fa: number, spread: number) => {
     const s0 = shoulder(s);
     const out = side ? 0 : s * (view === 'back' ? -1 : 1);
@@ -551,7 +648,9 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     const sc = b.teamSocks ? k.jersey === '#f4f4f4' || k.jersey === '#ffffff' ? k.trim : k.jersey : b.socks ?? '#f2f2f2';
     { const scol = sc === '#f2f2f2' || sc === '#f4f4f4' ? '#e6e6e3' : sc; limb(ctx, sxk, syk, L.an.x, L.an.y, 4.1 * u * Math.min(1.12, lw), 3.7 * u, back ? shade(scol, 0.86) : scol); limb(ctx, sxk - 2 * u, syk + 0.3 * u, sxk + 2 * u, syk + 0.3 * u, 0.6 * u, 0.6 * u, shade(scol, 0.82)); }   // the sock, a ribbed cuff on top
     if (sockH > 9 * u) for (const t of [0.12, 0.3]) { const yy = syk + (L.an.y - syk) * t, xx = sxk + (L.an.x - sxk) * t; limb(ctx, xx - 2.3 * u, yy, xx + 2.3 * u, yy, 1.1 * u, 1.1 * u, t < 0.2 ? k.trim : k.trim2 === '#ffffff' ? k.trim : shade(k.trim, 0.7)); }
-    // shoe: upper, toe cap, sole, laces, accent stripe
+    // shoe: upper, toe cap, sole, laces, accent stripe – turned about the ankle
+    const ft = L === LA ? ftA : ftB, turned = Math.abs(ft) > 0.03;
+    if (turned) { ctx.save(); ctx.translate(L.an.x, L.an.y); if (side) ctx.rotate(ft * f); else ctx.scale(1, 1 + 0.75 * Math.max(0, Math.sin(ft))); ctx.translate(-L.an.x, -L.an.y); }
     const shoe = b.shoe ?? '#f4f4f4';
     const dir = side ? f : (L === LA ? 0.35 : -0.35) * (view === 'back' ? -1 : 1);
     const len = side ? 6.6 * u : 3.8 * u;
@@ -585,6 +684,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
       limb(ctx, L.an.x + 0.4 * u * f, L.an.y - 0.6 * u, L.an.x + 2.6 * u * f, fy - 2.2 * u, 0.6 * u, 0.6 * u, shade(shoe, 0.6));
       limb(ctx, heel + 1.2 * u * f, fy - 2.2 * u, toe - 1.6 * u * f, fy - 1.6 * u, 0.9 * u, 0.9 * u, b.shoe2 ?? (shoe === '#f4f4f4' ? k.trim : '#f4f4f4'));
     }
+    if (turned) ctx.restore();
   };
   const drawShorts = (L: typeof LA, back: boolean) => {
     const t = o.shorts;
@@ -598,7 +698,9 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     const P = (q: number, side2: number, w: number, dn = 0): [number, number] => [L.h.x + bx * l * q + nx * side2 * w / 2, L.h.y + by * l * q + ny * side2 * w / 2 + dn];
     const A: [number, number] = [L.h.x - w0 / 2, tY], D: [number, number] = [L.h.x + w0 / 2, tY];
     const lowR = ny < 0 ? hang : 0, lowL = ny > 0 ? hang : 0;                // the underside of a raised thigh: the cloth falls away from it
-    const B = P(1, 1, w1, lowL * 0.7), C = P(1, -1, w1, lowR * 0.7), mL = P(0.5, 1, (w0 + w1) / 2 + 1.1 * u, lowL * 0.6), mR = P(0.5, -1, (w0 + w1) / 2 + 1.1 * u, lowR * 0.6), hm = P(1, 0, 0);
+    const lag = side && amp > 0.1 ? -f * amp * 1.5 * u * Math.cos(L === LA ? ps : pb) * t : 0;   // (the hem swings after the leg)
+    const lagP = (q: [number, number]): [number, number] => [q[0] + lag, q[1] + Math.abs(lag) * 0.15];
+    const B = lagP(P(1, 1, w1, lowL * 0.7)), C = lagP(P(1, -1, w1, lowR * 0.7)), mL = P(0.5, 1, (w0 + w1) / 2 + 1.1 * u, lowL * 0.6), mR = P(0.5, -1, (w0 + w1) / 2 + 1.1 * u, lowR * 0.6), hm = P(1, 0, 0);
     const path = () => { ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.quadraticCurveTo(mL[0], mL[1], B[0], B[1]); ctx.quadraticCurveTo(hm[0] + bx * 1.5 * u, hm[1] + by * 1.5 * u + hang * 0.4, C[0], C[1]); ctx.quadraticCurveTo(mR[0], mR[1], D[0], D[1]); ctx.closePath(); };
     path();
     if (FLAT) { ctx.fillStyle = col; ctx.fill(); return; }
@@ -660,7 +762,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     if (b.wrist) { const wx = A.el.x + (A.ha.x - A.el.x) * 0.8, wy = A.el.y + (A.ha.y - A.el.y) * 0.8; limb(ctx, wx, wy, A.ha.x - (A.ha.x - A.el.x) * 0.1, A.ha.y - (A.ha.y - A.el.y) * 0.1, w * 0.86, w * 0.86, k.trim); }
     // hand with fingers toward the end of the forearm
     // the hand: a palm along the forearm, the fingers beyond it, the thumb to the side
-    const fl = Math.hypot(A.ha.x - A.el.x, A.ha.y - A.el.y) || 1, dx = (A.ha.x - A.el.x) / fl, dy = (A.ha.y - A.el.y) / fl, ang = Math.atan2(dy, dx);
+    const fl = Math.hypot(A.ha.x - A.el.x, A.ha.y - A.el.y) || 1, wr = side ? (A === AA ? wA : wB) : 0, dx0 = (A.ha.x - A.el.x) / fl, dy0 = (A.ha.y - A.el.y) / fl, a0 = wr ? Math.atan2(dx0 * f, dy0) + wr : 0, dx = wr ? Math.sin(a0) * f : dx0, dy = wr ? Math.cos(a0) : dy0, ang = Math.atan2(dy, dx);
     const hc0 = back ? skinD : skin, hcS = back ? shade(skinD, 0.9) : shade(skin, 0.86);
     const E = (cx2: number, cy2: number, rx2: number, ry2: number, col: string) => { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(cx2, cy2, rx2, ry2, ang, 0, Math.PI * 2); ctx.fill(); };
     const HS = 1.35;   // a basketball player's hands are big: palm and fingers about a tenth of his height
@@ -761,7 +863,8 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   if (view !== 'back') limb(ctx, sh.x + (side ? 1.4 * u * f : 0), sh.y, head.x + (side ? 1.4 * u * f : 0), head.y + 5 * u, 1.1 * u, 1.1 * u, skinDD);
   if (b.tee && view !== 'back') limb(ctx, sh.x - 2.6 * u, sh.y + 0.4 * u, sh.x + 2.6 * u, sh.y + 0.4 * u, 1.2 * u, 1.2 * u, b.tee);
   if (b.neckTat && view !== 'back') { const ink = shade(skin, 0.55); oval(ctx, sh.x + (side ? 1.2 * u * f : 1.2 * u), sh.y - 1.6 * u, 1.1 * u, 0.9 * u, ink); oval(ctx, sh.x + (side ? 0.2 * u * f : -1.4 * u), sh.y - 2.6 * u, 0.7 * u, 0.6 * u, ink); }
-  drawHead(ctx, head.x, head.y, uh, f, b, skin, skinD, skinL, k, view);
+  if (side && Math.abs(hd) > 0.03) { ctx.save(); ctx.translate(head.x - 1.2 * u * f, head.y + 4.5 * uh); ctx.rotate(hd * f); drawHead(ctx, 1.2 * u * f, -4.5 * uh, uh, f, b, skin, skinD, skinL, k, view); ctx.restore(); }
+  else drawHead(ctx, head.x, head.y, uh, f, b, skin, skinD, skinL, k, view);
   if (side) drawArm(AA, false); else { drawArm(AB, false); drawArm(AA, false); }
   return { front: AA.ha, back: AB.ha, head: { x: head.x, y: head.y - 8 * uh }, feet: [{ x: LA.an.x + (side ? 2 * u * f : 0), y: LA.an.y + 2.8 * u }, { x: LB.an.x + (side ? 2 * u * f : 0), y: LB.an.y + 2.8 * u }] };
 }
