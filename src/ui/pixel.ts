@@ -14,7 +14,7 @@ import { Timeline } from './timeline';
 import { emblemURL, eraColors } from './emblem';
 import { Crew, RefMan, RefScene } from './refs';
 import { SOUND } from './sound';
-import { drawAthleteOutlined as drawAthlete, shrinkAthleteBuffers, shade, Body, Hands, AthPose } from './athlete';
+import { drawAthleteOutlined as drawAthlete, LOD, shrinkAthleteBuffers, shade, Body, Hands, AthPose } from './athlete';
 import { AZ, AXC, AFX, AFY, AYF, VZ, AFONT, aproj, depthScale, renderCourt, floorTexture, renderStands, renderGloss, ballPic, softShadow, Layer, Stands } from './arena';
 
 export const VW = 320, VH = 180;
@@ -238,13 +238,27 @@ export class PixelCourt {
     const loop = (now: number) => {
       const dt = Math.min(0.1, this.last ? (now - this.last) / 1000 : 0);
       this.last = now;
+      const c0 = performance.now();
       this.update(dt);
       this.draw(now / 1000);
+      if (this.arena && dt > 0 && dt < 0.1) this.gauge(dt * 1000, performance.now() - c0);
       this.raf = requestAnimationFrame(loop);
     };
     this.raf = requestAnimationFrame(loop);
   }
-  stop() { cancelAnimationFrame(this.raf); REPLAY.on = false; PACE.cap = Infinity; }
+  stop() { cancelAnimationFrame(this.raf); LOD.edge = 2; REPLAY.on = false; PACE.cap = Infinity; }
+
+  /** A device that cannot keep up gets a lighter picture instead of a jerky one: the figures are repainted less often (they
+   *  still move on every frame), with less light on their edges and a simpler reflection. Measured over two seconds; a
+   *  phone that merely saves power (30 even frames a second, little work in each) keeps the full picture. */
+  lod = 0; private gN = 0; private gT = 0; private gC = 0;
+  private gauge(ms: number, cpu: number) {
+    this.gT += ms; this.gC += cpu;
+    if (++this.gN < 100) return;
+    const t = this.gT / this.gN, c = this.gC / this.gN; this.gN = this.gT = this.gC = 0;
+    if (this.lod < 2 && t > 25 && (c > 10 || t > 42)) this.lod++;
+    else if (this.lod > 0 && t < 17.5 && c < 5) this.lod--;
+  }
 
   /** How sharp to draw: the canvas' size on screen in device pixels, in steps of 640 (2 = 1280 wide, 3 = 1920). */
   private resQ() {
@@ -1395,12 +1409,13 @@ export class PixelCourt {
       else {
         // off the ball: a few steps to a new spot are taken with his eyes on the ball; he turns to run when he has somewhere to go
         (p as any).probing = false;
-        const go = (p as any).away ? Math.abs(p.vx) > 3 && (dist > 3 || spd > 7) : Math.abs(p.vx) > 5 && (dist > 6 || spd > 8.8);
+        const off = dist > 7 && (p.spd ?? 0) >= 9 && Math.abs(p.tx - p.x) > 4;   // he sets off on a run: he turns that way at once, not after the first steps
+        const go = off || (p as any).away ? off || Math.abs(p.vx) > 3 && (dist > 3 || spd > 7) : Math.abs(p.vx) > 5 && (dist > 6 || spd > 8.8);
         (p as any).away = go;
-        want = go || this.ball.holder === pid ? (Math.abs(p.vx) > Math.abs(p.vd) * 0.4 ? toward(p.vx, 3) : pf) : spd < 9 ? toward(bp.x - p.x, 4) : pf;
+        want = off && spd < 6 && this.ball.holder !== pid ? toward(p.tx - p.x, 3) : go || this.ball.holder === pid ? (Math.abs(p.vx) > Math.abs(p.vd) * 0.4 ? toward(p.vx, 3) : pf) : spd < 9 ? toward(bp.x - p.x, 4) : pf;
       }
       if (SOUND.on) { const q = p as any, ac = hyp(p.vx - (q.svx ?? p.vx), p.vd - (q.svd ?? p.vd)) / Math.max(1e-3, dt); q.svx = p.vx; q.svd = p.vd; if (ac > 27 && p.z < 0.1 && hyp(p.vx, p.vd) > 5 && Math.random() < dt * 2.2 && this.heard(2.4)) SOUND.squeak(this.panOf(p.x, p.d)); }
-      if (want !== p.face && (p.ft > ((p as any).turned && watching ? 0.3 : 0.6) || (Math.abs(p.vx) > 11 && p.ft > 0.22))) { p.face = want; p.ft = 0; }
+      if (want !== p.face && (p.ft > ((p as any).turned && watching ? 0.3 : 0.6) || (Math.abs(p.vx) > 11 && p.ft > 0.22) || (!watching && Math.abs(p.vx) > 7 && p.ft > 0.3 && want === Math.sign(p.vx)))) { p.face = want; p.ft = 0; }
 
       if (p.pose === 'screen' && p.pt > 0) {
         const late = (p as any).scrT ?? 0;
@@ -1611,7 +1626,7 @@ export class PixelCourt {
     const W = Math.ceil(H * 2), Hh = Math.ceil(H * 1.6);
     if (!s) { const c = document.createElement('canvas'); s = { c, x: c.getContext('2d')!, ox: 0, oy: 0, key: '', at: -9 }; this.refSpr.set(m.i, s); }
     const key = `${pose}|${m.view}|${m.face}|${H.toFixed(0)}`;
-    if (key !== s.key || bl < 1 || (sp > 0.8 ? this.frameN - s.at > 2 : this.frameN - s.at > 9)) {
+    if (key !== s.key || bl < 1 || (sp > 0.8 ? this.frameN - s.at > 2 + this.lod : this.frameN - s.at > 9)) {
       s.key = key; s.at = this.frameN;
       if (s.c.width < W || s.c.height < Hh) { s.c.width = Math.ceil(W * 1.1); s.c.height = Math.ceil(Hh * 1.1); }
       s.ox = Math.round(s.c.width / 2); s.oy = s.c.height - Math.ceil(H * 0.1);
@@ -4119,8 +4134,8 @@ export class PixelCourt {
     if (!s) { const c = document.createElement('canvas'); s = { c, x: c.getContext('2d')!, ox: 0, oy: 0, X: 0, Y: 0, at: -9 }; this.spr.set(p.pid, s); }
     // a man off the ball with both feet on the floor is redrawn every other frame (he still moves on every one)
     s.X = Math.round(P.X); s.Y = Math.round(P.Y);
-    if (this.frameN - s.at < 2 && this.frameN > s.at && s.c.width >= W && s.c.height >= Hh && p.z < 0.05 && this.ball.holder !== p.pid && !(p.spin && p.spin > 0)) return s;
-    s.at = this.frameN + (s.at === -9 ? -(this.spr.size % 2) : 0);
+    if (this.frameN - s.at < 2 + this.lod && this.frameN > s.at && s.c.width >= W && s.c.height >= Hh && p.z < 0.05 && this.ball.holder !== p.pid && !(p.spin && p.spin > 0)) return s;
+    s.at = this.frameN + (s.at === -9 ? -(this.spr.size % (2 + this.lod)) : 0);
     if (s.c.width < W || s.c.height < Hh) { s.c.width = Math.ceil(W * 1.08); s.c.height = Math.ceil(Hh * 1.08); }
     const foot = Math.ceil(H * 0.1);
     s.ox = Math.round(s.c.width / 2); s.oy = s.c.height - foot;
@@ -4135,7 +4150,8 @@ export class PixelCourt {
   /** His mirror image in the varnish: upside down from his feet, fading within a few feet. */
   private drawReflection(p: PSprite) {
     const s = this.spr.get(p.pid); if (!s) return;
-    const g = this.ctx, n = 7, h = Math.max(4, Math.round(s.c.height * 0.055)), foot = s.c.height - s.oy;
+    if (this.lod > 1) return;
+    const g = this.ctx, n = this.lod || this.z !== AZ ? 4 : 7, h = Math.max(4, Math.round(s.c.height * 0.055)), foot = s.c.height - s.oy;
     g.save(); g.translate(s.X, s.Y); g.scale(1, -1);
     for (let i = 0; i < n; i++) { g.globalAlpha = 0.24 * Math.pow(1 - i / n, 1.4); g.drawImage(s.c, 0, s.oy - (i + 1) * h, s.c.width, h, -s.ox, -(i + 1) * h, s.c.width, h); }
     g.restore(); void foot;
@@ -4185,7 +4201,7 @@ export class PixelCourt {
       // every player once; his mirror image and his shadow on the floor, then everything by depth (the basket's back
       // half, players, the ball, the front of the rim)
       if (this.spr.size > 16) for (const k of [...this.spr.keys()]) if (!this.players.has(k)) this.spr.delete(k);
-      this.frameN++;
+      this.frameN++; LOD.edge = this.lod > 1 ? 0 : this.lod || this.z !== AZ ? 1 : 2;   // (on a phone the darker edge is thinner than a pixel anyway)
       for (const p of this.players.values()) this.spriteOf(p, time);
       for (const p of this.players.values()) this.drawReflection(p);
       for (const p of this.players.values()) this.drawShadow(p);

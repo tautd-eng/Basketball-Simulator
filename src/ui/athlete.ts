@@ -912,6 +912,8 @@ const mixHex = (a: string, b: string, t: number) => {
 let bufA: HTMLCanvasElement | null = null, bufB: HTMLCanvasElement | null = null;
 /** After a one-off big figure (a portrait, a bust): give the shared buffers back their everyday size. */
 export function shrinkAthleteBuffers() { if (bufA) { bufA.width = 1; bufA.height = 1; bufB!.width = 1; bufB!.height = 1; } }
+/** How much light to draw on a figure's edges (a slow phone gets less of it): 2 both sides, 1 the bright one, 0 none. */
+export const LOD = { edge: 2 };
 export function drawAthleteOutlined(ctx: Ctx, X: number, Y: number, o: AthOpts, line = 'rgba(20,14,12,0.62)'): Hands {
   if (typeof document === 'undefined') return drawAthlete(ctx, X, Y, o);
   const W = Math.ceil(o.H * (o.crisp ? 2.2 : 1.4)) + 8, Hh = Math.ceil(o.H * (o.crisp ? 1.9 : 1.45)) + 8;
@@ -931,7 +933,7 @@ export function drawAthleteOutlined(ctx: Ctx, X: number, Y: number, o: AthOpts, 
     a.fillStyle = lg; a.fillRect(0, 0, W, Hh);
     // the rig above and behind him draws a bright edge on his head, shoulders and arms; the side away from it falls off
     const e = Math.max(1.2, o.H / 78);
-    for (const [dx, dy, col, al] of [[e * 0.9, e * 1.15, '#fff3da', 0.5], [-e * 1.25, -e * 0.5, '#160b08', 0.36]] as [number, number, string, number][]) {
+    for (const [dx, dy, col, al] of ([[e * 0.9, e * 1.15, '#fff3da', 0.5], [-e * 1.25, -e * 0.5, '#160b08', 0.36]] as [number, number, string, number][]).slice(0, LOD.edge)) {
       bb.setTransform(1, 0, 0, 1, 0, 0); bb.globalCompositeOperation = 'source-over'; bb.clearRect(0, 0, W, Hh);
       bb.drawImage(bufA, 0, 0, W, Hh, 0, 0, W, Hh);
       bb.globalCompositeOperation = 'destination-out'; bb.drawImage(bufA, 0, 0, W, Hh, dx, dy, W, Hh);
