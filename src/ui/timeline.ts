@@ -12,6 +12,8 @@ export interface TItem {
   g0: number; g1: number;    // game time at a and b
   sc0: number; scb: number;  // shot clock: game time the possession began and its length (24 or the offensive-rebound reset)
   live: boolean;             // the game clock runs in this window
+  pre?: number;              // the ball was dead: this long before it everybody takes his place and an official hands the ball in (the clock stands)
+  out?: boolean;             // … and they come out of the huddles of a break
 }
 
 const isShot = (k: string) => k === 'make2' || k === 'make3' || k === 'miss2' || k === 'miss3';
@@ -27,32 +29,36 @@ export class Timeline {
     let sc0 = 0, scb = 24;
     let prev: PbpEv | null = null;
     let poss: string = '', fresh = false;
+    let dead = 0, out = false, open = false;   // the ball is dead: seconds until it is handed in · the teams are at their benches · the first possession of a quarter
     for (let i = 0; i < this.evs.length; i++) {
       const e = this.evs[i];
       const gap = Math.max(0, e.t - g);
       let len: number;
       const k = e.k;
+      let pre = 0;
+      const wasOut = out;
+      if (!e.q && k !== 'sub' && k !== 'inj' && k !== 'timeout' && k !== 'period' && k !== 'end') { pre = k === 'ft' || k === 'ftm' ? (out ? 2.6 : 0) : gap > 0 ? dead : 0; v += pre; dead = 0; out = false; }
       if (e.q) len = 0.04;   // only noted
       else if (gap > 0) {
         // live play; earlier inserted time (rebounds) is paid back from the next possession
         len = Math.max(gap * 0.55, gap - debt);
         debt = Math.max(0, debt - (gap - len));
         // the ball changed hands: the new offence has to cross the floor before it can shoot
-      const turned = fresh && poss === e.s;
-      const inb = !!prev && (prev.k === 'make2' || prev.k === 'make3' || prev.k === 'ft');   // out of the net: taken out, thrown in, brought up
-      const min = isShot(k) ? ((e as any).fb ? 3.4 : turned ? Math.max(3.7, Math.min(inb ? 6.4 : 5, gap * 1.5 + 1)) : 1.5) : k === 'tov' ? (turned ? Math.max(2.4, Math.min(inb ? 5.6 : 4, gap * 1.5 + 1)) : 1.2) : k === 'foul' ? (/^Intentional/.test(e.txt) ? 2.6 : fresh && inb ? Math.max(1.2, Math.min(5.2, gap * 1.5 + 1)) : 1.2) : 0.4;
+      const turned = (fresh && poss === e.s) || open;
+      const inb = !!prev && (prev.k === 'make2' || prev.k === 'make3' || prev.k === 'ft' || open);   // out of the net: taken out, thrown in, brought up
+      const min = isShot(k) ? ((e as any).fb ? 3.4 : turned ? Math.max(3.7, Math.min(inb ? 6.4 : 5, gap * 1.5 + 1)) : 1.5) : k === 'tov' ? (turned ? Math.max(2.4, Math.min(inb ? 5.6 : 4, gap * 1.5 + 1)) : 1.2) : k === 'foul' ? (/^Intentional/.test(e.txt) ? 2.6 : (fresh || open) && inb ? Math.max(1.2, Math.min(5.2, gap * 1.5 + 1)) : 1.2) : 0.4;
         if (len < min) { debt += min - len; len = min; }
       } else if (k === 'orb' || k === 'drb') { len = prev && (prev.k === 'ftm') ? 1.0 : 1.1; debt += len; }
       else if (k === 'foul') len = /^Intentional/.test(e.txt) ? 2.6 : prev && isShot(prev.k) ? 0.9 : 1.1;   // (an intentional foul: the ball comes in and he has to get to his man)
       else if (k === 'ft' || k === 'ftm') len = prev && (prev.k === 'ft' || prev.k === 'ftm') ? 2.7 : prev && prev.k === 'foul' && /^Intentional/.test(prev.txt) ? 5.5 : 3.2;   // fouled in the back court: he has the length of the floor to walk
-      else if (k === 'timeout') len = 7;   // a real stop: they walk to the huddle and back
+      else if (k === 'timeout') len = 6;   // a real stop: they walk to the huddle
       else if (k === 'end') len = 2.8;
-      else if (k === 'period') len = e.p === 2 ? 9 : e.p >= 4 ? 9.5 : 7.5;   // the teams at their benches, the numbers on the screen
+      else if (k === 'period') len = e.p === 2 ? 8.5 : e.p >= 4 ? 9.5 : 7;   // the teams at their benches, the numbers on the screen
       else if (k === 'inj') len = 5.4;   // he is down, they gather around him, he walks off
       else if (k === 'sub') len = i === 0 ? 0.2 : prev && (prev.k === 'period' || prev.k === 'timeout') ? 1.2 : 2.8; // the subs need a moment to come on and the others to walk off
       else if (isShot(k) || k === 'tov') { len = 1.5; debt += 1.5; }
       else len = 0.5;
-      items.push({ i, e, a: v, b: v + len, g0: g, g1: Math.max(g, e.t), sc0, scb, live: gap > 0 || k === 'orb' || k === 'drb' });
+      items.push({ i, e, a: v, b: v + len, g0: g, g1: Math.max(g, e.t), sc0, scb, live: gap > 0 || k === 'orb' || k === 'drb', ...(pre ? { pre, out: wasOut } : {}) });
       v += len; g = Math.max(g, e.t);
       // shot clock after the event
       if (k === 'make2' || k === 'make3' || k === 'drb' || k === 'tov' || k === 'period' || (k === 'ft' && this.lastFt(i))) { sc0 = g; scb = 24; }
@@ -60,8 +66,15 @@ export class Timeline {
       else if (k === 'orb' && !(prev && (prev as any).bk)) { sc0 = g; scb = this.orbReset; }
       if (e.q) continue;
       prev = e;
-      // a common foul: the whistle, the ball to the official, everybody to his place for the ball in from the side
-      if (k === 'foul' && gap > 0 && !/^Intentional/.test(e.txt)) { const n = this.evs[i + 1]; if (n && n.k !== 'ft' && n.k !== 'ftm' && n.k !== 'timeout') v += 1.5; }
+      if (k === 'timeout' || (k === 'period' && e.p < 4)) { dead = 4.2; out = true; }
+      else if (k === 'period') { dead = 0; out = false; }   // an overtime begins with a jump ball
+      else if (!out) {
+        // a common foul or a violation: the whistle, the ball to the official, everybody to his place for the ball in from the side
+        if (k === 'foul' && !/^Intentional/.test(e.txt)) dead = 2.9;
+        else if (k === 'inj' || (k === 'tov' && !e.d?.some(x => x[1] === 'stl'))) dead = 2.7;
+        else if (k === 'sub' && dead) dead = Math.min(dead, 2.3);   // (the time the subs took counts too)
+      }
+      if (k === 'period') open = e.p < 4; else if (k === 'drb' || k === 'orb' || isShot(k) || k === 'tov' || k === 'ft' || k === 'ftm') open = false;
       // last two minutes of the fourth quarter and of overtime: the clock stops after a made basket until the inbound
       if ((k === 'make2' || k === 'make3') && e.p >= 4 && e.c <= 120 && e.c > 0) v += 2.6;
       // who has the ball after this event
@@ -124,7 +137,8 @@ export class Timeline {
     const period = e.p;
     const left = after ? e.c : Math.max(0, e.c + (it.g1 - g));
     let shot: number | null = after ? null : Math.max(0, it.scb - (g - it.sc0));
-    if (shot != null && (shot >= left || e.k === 'period' || e.k === 'end')) shot = null;
+    if (shot != null && e.k === 'tov' && e.v === 'clock' && e.t > it.sc0) shot = Math.max(0, it.scb * (1 - (g - it.sc0) / (e.t - it.sc0)));   // a shot-clock violation: it runs out exactly then
+    if (shot != null && (shot >= left || e.k === 'period' || e.k === 'end' || e.k === 'ft' || e.k === 'ftm')) shot = null;   // (off while the free throws are shot)
     return { period, left, hs: last?.hs ?? 0, as: last?.as ?? 0, shot };
   }
 }

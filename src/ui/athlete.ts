@@ -21,7 +21,7 @@ export interface Body {
   teamSocks?: boolean;                   // socks in the team colour
   fingerTape?: boolean;
 }
-export type AthPose = 'fall' | 'stumble' | 'stand' | 'run' | 'shoot' | 'jump' | 'stance' | 'celebrate' | 'rest' | 'dribble' | 'sit' | 'gather' | 'layup' | 'dunk' | 'hang' | 'hook' | 'block' | 'contest' | 'pass' | 'screen' | 'boxout' | 'reb' | 'follow' | 'fade' | 'goggles' | 'flex' | 'dismay' | 'windmill' | 'tomahawk' | 'fadekick' | 'shh' | 'nightnight' | 'shimmy' | 'land' | 'bpass' | 'shootlow' | 'swipe' | 'chin' | 'protect' | 'shield' | 'backdown' | 'poke' | 'ready' | 'hips' | 'refup' | 'refgood' | 'refpoint';
+export type AthPose = 'fall' | 'stumble' | 'stand' | 'run' | 'shoot' | 'jump' | 'stance' | 'celebrate' | 'rest' | 'dribble' | 'sit' | 'gather' | 'layup' | 'dunk' | 'hang' | 'hook' | 'block' | 'contest' | 'pass' | 'screen' | 'boxout' | 'reb' | 'follow' | 'fade' | 'goggles' | 'flex' | 'dismay' | 'windmill' | 'tomahawk' | 'fadekick' | 'shh' | 'nightnight' | 'shimmy' | 'land' | 'bpass' | 'shootlow' | 'swipe' | 'chin' | 'protect' | 'shield' | 'backdown' | 'poke' | 'ready' | 'loose' | 'hips' | 'refup' | 'refgood' | 'refpoint';
 export interface AthOpts {
   H: number;          // standing height in canvas pixels
   face: number;       // 1 = facing right, -1 = left
@@ -377,6 +377,12 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         hipY += 3.5 * u + 0.4 * u * Math.sin(ps); lean = 0.1;
         thA = 0.2; bdA = 0.42; thB = -0.12; bdB = 0.32; splay = 0.18;
         uA = 0.42; fA = 2.05; uB = 0.36; fB = 1.9; spreadA = 0.3; spreadB = 0.3;   // elbows in, palms out for the catch
+        break;
+      case 'loose': // off the ball while the play is on somewhere else: on his toes, the weight going from one foot to the other, hands low and open
+        { const w = Math.sin(ps * 0.55), w2 = Math.sin(ps * 0.8 + 1);
+          hipY += 4.6 * u + 0.5 * u * Math.sin(ps); lean = 0.13 + 0.03 * w;
+          thA = 0.3 + 0.07 * w; bdA = 0.52 + 0.1 * w; thB = -0.06 + 0.07 * w; bdB = 0.42 - 0.08 * w; splay = 0.2;
+          uA = 0.1 + 0.06 * w2; fA = 1.0 + 0.12 * w; uB = -0.06 - 0.05 * w; fB = 0.8 + 0.12 * w2; spreadA = 0.34; spreadB = 0.34; }
         break;
       case 'hips': // a dead ball: hands on his hips, catching his breath
         hipY += 0.5 * u * (1 + Math.sin(ps)); lean = -0.03;

@@ -57,6 +57,13 @@ export class Crew {
     return { x: at(Math.max(20.5, Math.min(70, rel * 0.72 + 4))), d: WID + 0.8 };
   }
 
+  /** play is about to go on toward this end with a throw-in from here: whoever of the two is nearer hands the ball in, the other goes under the basket */
+  take(att: number, x: number, d: number) {
+    this.att = att; this.flip = 0;
+    const T = this.men.find(m => m.role === 'trail'), L = this.men.find(m => m.role === 'lead'); if (!T || !L) return T ?? this.men[0] ?? null;
+    if (Math.hypot(L.x - x, L.d - d) < Math.hypot(T.x - x, T.d - d) - 3) { L.role = 'trail'; T.role = 'lead'; return L; }
+    return T;
+  }
   near(x: number, d: number) { return [...this.men].sort((a, b) => Math.hypot(a.x - x, a.d - d) - Math.hypot(b.x - x, b.d - d))[0] ?? null; }
   /** the man under the basket for the free throws: whoever of the two is closer takes it */
   under(x: number) {
