@@ -3,7 +3,7 @@
 // user coaching one team (play calls, isolation, defence, substitutions, timeouts).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clutchStep, clutchAuto, seriesText } from '../league/league';
-import { CourtCanvas, SoundBtn, BoxPair, rosterMaps, fmtTxt, mmss, periodName, statsAt, onAt, looksFor } from './court';
+import { CourtCanvas, SoundBtn, occasionOf, BoxPair, rosterMaps, fmtTxt, mmss, periodName, statsAt, onAt, looksFor } from './court';
 import { OnFloor } from './live';
 import { colorsOf, TLogo } from './art';
 import { ShotChart } from './recap';
@@ -30,6 +30,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   const [stage, setStage] = useState<'intro' | 'play' | 'final'>('intro');
   const [rev, setRev] = useState(0);
   const [waiting, setWaiting] = useState(false);
+  const occ = useMemo(() => occasionOf(home.tid, away.tid), []);   // (as the series stood before the game)
   const [paused, setPaused] = useState(false);
   const [replays, setReplays0] = useState(() => { try { return localStorage.getItem('replays') !== '0'; } catch { return true; } });
   const setReplays = (on: boolean) => { setReplays0(on); try { localStorage.setItem('replays', on ? '1' : '0'); } catch { /* optional */ } };
@@ -214,7 +215,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
         )}
         <div className="clutch-stage">
           {mode === 'chart' ? <ShotChart shown={log.slice(0, shownUpto)} names={maps.names} sides={maps.sides} abbr={{ h: home.abbr, a: away.abbr }} done={!!final && stage === 'final'} /> : <CourtCanvas key={courtKey} mode={mode} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos}
-            events={log} upto={upto} speed={speed} paused={paused} replays={replays} onIdle={() => idleRef.current()} onShown={(n: number) => setShownN(n)} />}
+            events={log} upto={upto} speed={speed} paused={paused} replays={replays} occ={occ} onIdle={() => idleRef.current()} onShown={(n: number) => setShownN(n)} />}
           {mode !== 'chart' && <SoundBtn />}
           {mode === 'chart' && !paused && <ChartPump upto={upto} shown={shownN} speed={speed} onShown={setShownN} onIdle={() => idleRef.current()} />}
           {stage === 'intro' && mode === 'chart' && (

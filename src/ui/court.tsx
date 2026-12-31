@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PixelCourt, posNumOf } from './pixel';
 import { nav } from './nav';
 import { SOUND } from './sound';
+import { playoffFormat, seriesText } from '../league/league';
 import { faceOf, colorsOf } from './art';
 import { portraitURL } from './portrait';
 import { hash01 } from '../rng';
@@ -73,7 +74,7 @@ export function looksFor(names: Record<string, string>) {
  * The pixel court. Live viewer: pass `v` (broadcast time from the timeline). Clutch mode: pass `upto`
  * (events to play) and the court plays forward on its own at `speed`, calling onIdle when it catches up.
  */
-export function CourtCanvas({ home, away, names, sides, pos, events, v, upto, speed = 1, onIdle, onShown, mode = 'classic', replays = true, toon = false, paused = false }: any) {
+export function CourtCanvas({ home, away, names, sides, pos, events, v, upto, speed = 1, onIdle, onShown, mode = 'classic', replays = true, toon = false, paused = false, occ }: any) {
   const ref = useRef<HTMLCanvasElement>(null);
   const court = useRef<PixelCourt | null>(null);
   const idle = useRef(onIdle);
@@ -83,7 +84,7 @@ export function CourtCanvas({ home, away, names, sides, pos, events, v, upto, sp
 
   useEffect(() => {
     const season = nav.lg?.season ?? 2000;
-    const c = new PixelCourt(ref.current!, { home, away, names, side: sides, pos, style: mode, looks: looksFor(names), orbReset: season >= 2019 ? 14 : 24, season, homeName: nav.lg?.teams?.[home.tid]?.name, awayName: nav.lg?.teams?.[away.tid]?.name });
+    const c = new PixelCourt(ref.current!, { home, away, names, side: sides, pos, style: mode, looks: looksFor(names), orbReset: season >= 2019 ? 14 : 24, season, occ, homeName: nav.lg?.teams?.[home.tid]?.name, awayName: nav.lg?.teams?.[away.tid]?.name });
     court.current = c;
     (window as any).__court = c; // handy for debugging the director from the console
     c.onIdle = () => idle.current?.();
@@ -107,6 +108,17 @@ export function CourtCanvas({ home, away, names, sides, pos, events, v, upto, sp
   useEffect(() => { court.current?.setStyle(mode, looksFor(names)); }, [mode]);
 
   return <canvas ref={ref} className="pixel-court" aria-label="Court" />;
+}
+
+/** What is at stake tonight: a playoff game's round, number and series, and who would close it out by winning. */
+export function occasionOf(home: string, away: string, before?: string, after?: string) {
+  const lg = nav.lg; if (!lg || lg.phase !== 'playoffs') return undefined;
+  const all = (lg.series ?? []).filter((x: any) => (x.hi === home && x.lo === away) || (x.hi === away && x.lo === home)), s = all.find((x: any) => !x.winner) ?? all[all.length - 1];
+  if (!s) return lg.playIn?.some((x: any) => (x.a === home && x.b === away) || (x.a === away && x.b === home)) ? { title: 'Play-in', line: '', finals: false, clinch: { h: false, a: false } } : undefined;
+  const R = playoffFormat(lg.season, lg).bestOf.length, need = Math.ceil(s.bestOf / 2), wins = (t: string) => (t === s.hi ? s.hw : s.lw);
+  const finals = s.conf === 'F' || s.round === R, n = +(/Game (\d+)/.exec(before ?? '')?.[1] ?? 0) || s.hw + s.lw + (s.winner ? 0 : 1);
+  const done = !!after && /wins/.test(after);
+  return { title: `${finals ? 'The Finals' : s.round === R - 1 ? 'Conference finals' : s.round === R - 2 ? 'Conference semifinals' : 'First round'} · Game ${n}`, line: s.winner ? '' : seriesText(lg, s), finals, clinch: after ? { h: done, a: done } : { h: wins(home) === need - 1, a: wins(away) === need - 1 } };
 }
 
 /** The arena's sound on or off (remembered). The browser wants a tap before it lets anything play. */

@@ -3,7 +3,7 @@
 // on the pixel court or the shot chart, with both teams' box scores side by side.
 import { Skills } from './skills';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CourtCanvas, SoundBtn, BoxPair, rosterMaps, fmtTxt, mmss, periodName, looksFor, FloorCorners } from './court';
+import { CourtCanvas, SoundBtn, occasionOf, BoxPair, rosterMaps, fmtTxt, mmss, periodName, looksFor, FloorCorners } from './court';
 import { colorsOf, TLogo } from './art';
 import { natural, posLabel } from './positions';
 import { Timeline } from './timeline';
@@ -21,6 +21,7 @@ export function LiveGame({ lg, data, close, openPlayer, hold }: any) {
   const home = lg.teams[res.home.tid], away = lg.teams[res.away.tid];
   // broadcast timeline: live play at game speed, extra time for dead balls
   const tl = useMemo(() => new Timeline(pbp, (nav.lg?.season ?? lg.season) >= 2019 ? 14 : 24), [pbp]);
+  const occ = useMemo(() => occasionOf(home.tid, away.tid, data.before, res.ser), []);
   const endV = tl.end;
   const late = (data.startAt ?? 0) >= 2580;
   const [v, setV] = useState(() => Math.min(tl.vOfGame(data.startAt ?? 0), endV));
@@ -151,7 +152,7 @@ export function LiveGame({ lg, data, close, openPlayer, hold }: any) {
         </div>
         {view !== 'chart' && (
           <div className="live-stage" ref={stage}>
-            <CourtCanvas mode={view} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos} events={pbp} v={v} replays={replays} toon={toon} />
+            <CourtCanvas mode={view} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos} events={pbp} v={v} replays={replays} toon={toon} occ={occ} />
             <SoundBtn />
             <button className="stage-full" title="Full screen" aria-label="Full screen" onClick={() => { const el: any = stage.current; try { if (document.fullscreenElement) document.exitFullscreen(); else el?.requestFullscreen?.(); } catch { /* not available */ } }}>⛶</button>
           </div>

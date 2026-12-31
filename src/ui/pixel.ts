@@ -55,6 +55,7 @@ export interface CourtOpts {
   season?: number;
   homeName?: string;            // full team name (painted on the baselines)
   awayName?: string;
+  occ?: { title: string; line: string; finals: boolean; clinch: { h: boolean; a: boolean } };   // a playoff game: the round, the series, who can close it out
 }
 export interface Look extends Body { face?: string; ovr?: number; ath?: number; tz?: number; az?: number; def?: number; arch?: string; zs?: Record<string, number> }
 
@@ -377,7 +378,9 @@ export class PixelCourt {
       const hold = this.P(this.ball.holder);
       const off: Side | null = hold ? hold.side : this.ball.fly ? (this.ball.x > 47 ? 'h' : 'a') : null;
       let fx = this.ball.x;
-      if (off) {
+      const now2 = this.tl?.items[this.cur]?.e, hurt = now2?.k === 'inj' ? this.P(now2.m) : null;
+      if (hurt) fx = hurt.x;   // the picture stays with a man who is down
+      else if (off) {
         const B = this.basket(off);
         const near = Math.abs(B.x - this.ball.x);
         fx = near < 44 ? this.ball.x + (B.x - this.ball.x) * 0.42 : this.ball.x + this.dir(off) * 8;
@@ -915,7 +918,7 @@ export class PixelCourt {
     for (const [pid, p] of this.players) if (!keep.has(pid)) {
       if (snap) { this.players.delete(pid); continue; }
       // the man coming out walks off to his bench
-      if (!p.leaving) { outs[p.side].push(p); p.leaving = true; this.go(p, this.benchX(p.side) + (hash01(pid) - 0.5) * 8, -4.6, JOG * 0.8); p.slap = false; }
+      if (!p.leaving) { outs[p.side].push(p); p.leaving = true; this.go(p, this.benchX(p.side) + (hash01(pid) - 0.5) * 8, -4.6, (p as any).hurt ? WALK * 1.1 : JOG * 0.8); p.slap = false; }
     }
     const n: Record<Side, number> = { h: 0, a: 0 };
     for (const [side, ids] of [['h', h], ['a', a]] as const) for (const pid of ids) {
@@ -1532,7 +1535,7 @@ export class PixelCourt {
     this.hype = Math.max(0, this.hype - dt * 0.7);
     if (Math.abs(this.v - this.tenseAt) > 0.5) {
       this.tenseAt = this.v; const it = this.tl.items[Math.min(this.cur, this.tl.items.length - 1)], e = it?.e;
-      if (e) { const m = Math.abs(e.hs - e.as); this.tense = e.p >= 4 && m <= 9 ? (e.c < 180 ? 1 : 0.7) : m > 22 ? 0.12 : 0.3 + 0.05 * e.p; }
+      if (e) { const m = Math.abs(e.hs - e.as); this.tense = e.p >= 4 && m <= 9 ? (e.c < 180 ? 1 : 0.7) : m > 22 ? 0.12 : 0.3 + 0.05 * e.p; if (this.o.occ) this.tense = Math.min(1, this.tense + 0.2); }
     }
     const up = this.ball.fly && !this.ball.fly.to && this.ball.fly.peak >= 11 ? 0.12 : 0;   // a shot in the air: a held breath, a rising hum
     SOUND.tick(Math.max(this.cheer * (this.cheerSide === 'a' ? 0.35 : 1), this.hype) + up, this.tense);
@@ -1555,7 +1558,7 @@ export class PixelCourt {
       case 'ftm': SOUND.rim(at, 0.8); if (home) SOUND.groan(0.4); else this.hype = 0.6; break;
       case 'tov': if (this.pidOf(e, 'stl')) SOUND.slap(here, 0.5); else { if (e.v === 'clock') SOUND.horn(0.6); SOUND.whistle(here); } if (home) SOUND.groan(0.5); else this.hype = 0.9; break;
       case 'foul': if (!e.q) { SOUND.whistle(here); if (home) SOUND.groan(0.4); } break;
-      case 'timeout': SOUND.whistle(here, true); break;
+      case 'timeout': case 'inj': SOUND.whistle(here, true); break;
       case 'sub': if (k > 0) SOUND.horn(0.35); break;
       case 'period': case 'end': SOUND.horn(1.5); break;
     }
@@ -1567,7 +1570,7 @@ export class PixelCourt {
   private officials() { return this.crew ??= new Crew(`${this.o.home.tid}|${this.o.away.tid}|${Object.keys(this.o.side).length}`, this.o.season ?? 2000); }
   private refScene(): RefScene {
     const it = this.tl?.items[Math.min(this.cur, (this.tl?.items.length ?? 1) - 1)], k = it?.e.k ?? '', hp = this.P(this.ball.holder);
-    const phase = !it || k === 'timeout' || k === 'period' || k === 'end' ? 'break' : this.cur === 0 || (this.cur === 1 && this.v < it.a + 1.1 && this.tl!.items[0].e.k === 'sub') ? 'tip' : k === 'ft' || k === 'ftm' ? 'ft' : 'live';
+    const phase = it && k === 'period' && it.e.p >= 4 && this.v > it.b - 2.4 ? 'tip' : !it || k === 'timeout' || k === 'period' || k === 'end' ? 'break' : this.cur === 0 || (this.cur === 1 && this.v < it.a + 1.1 && this.tl!.items[0].e.k === 'sub') || (this.v < this.tipUntil && it.live) ? 'tip' : k === 'ft' || k === 'ftm' ? 'ft' : 'live';
     const s = phase === 'ft' ? it!.e.s as Side : hp && !this.ball.fly ? hp.side : null, b = this.ballPos();
     const I = this.P(this.inbPid);
     return { att: s ? this.dir(s) : 0, phase, ball: { x: b.x, d: b.d }, set: phase === 'ft' && this.ball.holder === this.pidOf(it!.e, 'fta') && !this.ball.fly || phase === 'ft' && this.v > it!.b - 0.9, bodies: [...this.players.values()], side: I && !this.inbDone && I.td < 0 ? { x: I.tx, d: I.td } : null };
@@ -1579,7 +1582,7 @@ export class PixelCourt {
     if (it && !this.ff && (it.e.k === 'make3' || it.e.k === 'miss3') && this.calledK !== this.cur && this.v >= this.relAt && this.relAt > it.a && this.relBy) { this.calledK = this.cur; const p = this.P(this.relBy); if (p) c.call('three', p.x, p.d); }
     c.step(h, this.refScene());
   }
-  private calledK = -1;
+  private calledK = -1; private tipUntil = -1;
   /** the event at window k, as the officials see it */
   private whistle(k: number) {
     const e = this.tl!.items[k].e, c = this.officials(), b = this.ballPos();
@@ -1641,7 +1644,8 @@ export class PixelCourt {
     for (let j = k - 1; j >= 0; j--) {
       const e = items[j].e;
       switch (e.k) {
-        case 'sub': case 'inj': continue;
+        case 'inj': dead = true; continue;
+        case 'sub': continue;
         case 'timeout': dead = true; tmo = true; continue;
         case 'foul': if (e.q) continue; dead = true; if (!foul) fT = e.t; foul = true; continue;
         case 'make2': case 'make3': return !dead ? { how: 'inbound' } : !foul && !(tmo && advance) ? { how: 'inbound' } : sideAt(over(e));
@@ -1650,7 +1654,7 @@ export class PixelCourt {
         case 'drb': return dead ? sideAt(over(e)) : { how: 'rebound', pid: this.pidOf(e, 'drb') };
         case 'orb': return { how: dead ? 'side' : 'orb', pid: this.pidOf(e, 'orb') };
         case 'tov': { const st = this.pidOf(e, 'stl'); return st && !dead ? { how: 'steal', pid: st } : sideAt(over(e)); }
-        case 'period': return foul ? sideAt(over(e)) : { how: 'period' };
+        case 'period': return foul ? sideAt(over(e)) : { how: e.p >= 4 ? 'tip' : 'period' };
         case 'end': return { how: 'period' };
         default: return { how: 'side' };
       }
@@ -1870,7 +1874,7 @@ export class PixelCourt {
         });
         break;
       }
-      if (nx.k !== 'foul' && nx.k !== 'ft' && nx.k !== 'ftm' && nx.k !== 'timeout') break;
+      if (nx.k !== 'foul' && nx.k !== 'ft' && nx.k !== 'ftm' && nx.k !== 'timeout' && nx.k !== 'inj') break;
     }
     // the coaches on the sideline react
     const es = e.s as Side;
@@ -1890,24 +1894,56 @@ export class PixelCourt {
       case 'period': case 'end': add(0, () => {
         if (!this.arena) this.say(e.k === 'end' ? 'FINAL' : e.txt.toUpperCase(), '#ffd34d', true, 2);
         
-        if (e.k === 'end') { const win: Side = e.hs > e.as ? 'h' : 'a'; for (const p of this.on(win)) { this.go(p, p.x + (r() - 0.5) * 6, p.d + (r() - 0.5) * 6, JOG); this.setPose(p, 'celebrate', 3); } this.cheer = 2; this.cheerSide = win; }
+        if (e.k === 'end') { const win: Side = e.hs > e.as ? 'h' : 'a', title = !!this.o.occ?.clinch[win]; for (const p of this.on(win)) { if (title) { const a = hash01(p.pid) * 6.28; this.go(p, 47 + Math.cos(a) * 5, 26 + Math.sin(a) * 5, RUN); this.setPose(p, 'celebrate', 9); continue; } this.go(p, p.x + (r() - 0.5) * 6, p.d + (r() - 0.5) * 6, JOG); this.setPose(p, 'celebrate', 3); } this.cheer = 2; this.cheerSide = win; }
         else this.huddle();
       });
+        // tied after regulation: they come back out to the circle for the jump ball
+        if (e.k === 'period' && e.p >= 4) { add(L - 3.6, () => { for (const [p, q] of this.ringSpots()) this.go(p, q.x, q.d, Math.max(JOG, Math.min(RUN, hyp(p.x - q.x, p.d - q.d) / 2.8))); }); add(L - 1.6, () => { const b = this.ballPos(); this.ball.holder = null; this.ball.fly = { x0: b.x, d0: b.d, z0: 3, x1: 47, d1: 24.6, z1: 5, peak: 7, t: 0, dur: 0.9, done: () => { this.ball.fly = { x0: 47, d0: 24.6, z0: 5, x1: 47, d1: 24.6, z1: 5, peak: 5, t: 0, dur: 3 }; } }; }); }
         if (e.k === 'period') add(1.1, () => { if (this.arena && !this.replaying) this.card = { kind: 'period', k, t: this.ff ? 1 : 0 }; });
         break;
-      case 'inj': { const pid = this.pidOf(e, 'inj') ?? e.d?.[0]?.[0] ?? null; add(0, () => { const p = this.P(pid); if (p) this.go(p, p.side === 'h' ? 14 : 80, -3, WALK * 0.6); }); break; }
+      case 'inj': this.planHurt(k, L, add); break;
     }
     return keys.sort((a, b) => a.at - b.at);
   }
 
-  private setupTip() {
-    const o = this.ord('h'), d = this.ord('a');
-    // the centres in the circle, the others around it, the two teams in turn
-    const ring = (T: PSprite[], ang: number[], cx: number) => T.forEach((p, i) => {
-      const c = i === T.length - 1, a = ang[i % 4] * Math.PI / 180;
-      p.x = p.tx = c ? cx : 47 + Math.cos(a) * 9.5; p.d = p.td = c ? 25 : 25 + Math.sin(a) * 9; p.beh = { k: 'spot' }; p.vx = p.vd = 0; p.face = p.x < 47 ? 1 : -1;
+  /** A man is hurt: he goes down holding his leg, the whistle, two team-mates come over and the official with them; he
+   *  gets up, bends over for a moment and walks slowly to his bench while the others wait. */
+  private planHurt(k: number, L: number, add: Add) {
+    const e = this.tl!.items[k].e, pid = e.m ?? null, A = () => this.P(pid); if (!pid) return;
+    add(0, () => {
+      const p = A(); if (!p) return;
+      this.setCaption(e, k);
+      // an official takes the ball and keeps it until play goes on
+      { const b = this.ballPos(), z = this.ball.holder ? 3 : this.ball.z, of = this.arena ? this.crew?.near(b.x, b.d) : null; this.ball.holder = null; this.pickup = null;
+        const at = () => ({ x: of!.x + of!.face * 1.1, d: of!.d + 0.1 });
+        if (of) this.ball.fly = { x0: b.x, d0: b.d, z0: z, x1: of.x, d1: of.d, z1: 4, peak: 6, t: 0, dur: Math.max(0.4, hyp(of.x - b.x, of.d - b.d) / 45), at, done: () => { const q = at(); this.ball.fly = { x0: q.x, d0: q.d, z0: 4, x1: q.x, d1: q.d, z1: 4, peak: 4, t: 0, dur: Math.max(0.1, L - 1), at }; } };
+        else { this.ball.fly = null; this.ball.x = b.x; this.ball.d = b.d; this.ball.z = 1; } }
+      for (const q of this.players.values()) if (!q.leaving) { q.beh = { k: 'spot' }; q.tx = q.x + q.vx * 0.2; q.td = Math.max(1, Math.min(WID - 1, q.d + q.vd * 0.2)); q.spd = WALK; }
+      p.x = Math.max(2, Math.min(LEN - 2, p.x)); p.d = Math.max(2, Math.min(WID - 2, p.d)); p.tx = p.x; p.td = p.d; p.vx *= 0.2; p.vd *= 0.2;
+      (p as any).hurt = true; this.setPose(p, 'fall', 2.5); p.next = ['rest', 0.9]; this.sayAt(pid, 'HURT', '#ff8a7a', 1.6); this.label = { pid, t: 2.4 };
+      this.cheer = 0;
+      const mates = this.on(p.side).filter(q => q !== p).sort((a, b) => hyp(a.x - p.x, a.d - p.d) - hyp(b.x - p.x, b.d - p.d)).slice(0, 2);
+      mates.forEach((q, i) => this.go(q, p.x + (i ? 2.6 : -2.6), Math.max(2, Math.min(WID - 2, p.d + (i ? -1 : 0.8))), JOG));
     });
-    ring(o, [200, 145, 95, 250], 45.6); ring(d, [20, 325, 70, 285], 48.4);
+    add(Math.min(3.3, L * 0.62), () => {
+      const p = A(); if (!p) return;
+      // up and off, a hand from a team-mate on the way
+      this.go(p, this.benchX(p.side) + 2, -1.5, WALK * 0.95);
+      const m = this.on(p.side).filter(q => q !== p).sort((a, b) => hyp(a.x - p.x, a.d - p.d) - hyp(b.x - p.x, b.d - p.d))[0]; if (m) this.setPose(m, 'pass', 0.4);
+      this.cheer = Math.max(this.cheer, 0.45); this.cheerSide = 'h';   // the building claps for him, whoever he plays for
+    });
+  }
+
+  /** the jump ball: the centres in the circle, the others around it, the two teams in turn */
+  private ringSpots(): [PSprite, { x: number; d: number }][] {
+    const ring = (T: PSprite[], ang: number[], cx: number) => T.map((p, i): [PSprite, { x: number; d: number }] => {
+      const c = i === T.length - 1, a = ang[i % 4] * Math.PI / 180;
+      return [p, { x: c ? cx : 47 + Math.cos(a) * 9.5, d: c ? 25 : 25 + Math.sin(a) * 9 }];
+    });
+    return [...ring(this.ord('h'), [200, 145, 95, 250], 45.6), ...ring(this.ord('a'), [20, 325, 70, 285], 48.4)];
+  }
+  private setupTip() {
+    for (const [p, q] of this.ringSpots()) { p.x = p.tx = q.x; p.d = p.td = q.d; p.beh = { k: 'spot' }; p.vx = p.vd = 0; p.face = p.x < 47 ? 1 : -1; }
     this.ball = { x: 47, d: 25, z: 6, holder: null, fly: null };
   }
 
@@ -1955,6 +1991,8 @@ export class PixelCourt {
     // who gets the ball first
     let holder = this.ball.holder && this.P(this.ball.holder)?.side === off ? this.ball.holder : null;
     let first: string | null = null, pA = 0;
+    // a jump ball in overtime: the ten are usually standing around the circle already; if not, they walk there first
+    const walk = h.how !== 'tip' || k <= 1 ? 0 : this.ringSpots().every(([p, q]) => hyp(p.x - q.x, p.d - q.d) < 6) ? 0.5 : 3;
     let inb: PSprite | null = null;
     // the inbounder is never the man the play is for (the shooter, the man who needs the ball, the receiver): he has to get open
     const busy = new Set([opts.receiver, needBall, this.pidOf(e, 'fga'), this.pidOf(e, 'tov')].filter(Boolean) as string[]);
@@ -1981,7 +2019,7 @@ export class PixelCourt {
       // a big who grabs an offensive board and does not go right back up kicks it out
       if (!handles(holder) && end > 4 && pg && pg.pid !== holder) { first = opts.receiver ?? pg.pid; pA = 0.6; }
     } else if (h.how === 'tip') {
-      first = opts.receiver ?? pg?.pid ?? null; pA = 1.4;
+      first = opts.receiver ?? pg?.pid ?? null; pA = 1.4 + walk;   // (an overtime: they come out to the circle first)
     } else {
       if (end < 7.5) inb = o.filter(p => p !== pg && free(p)).sort((p, q) => hyp(p.x - 47 + s * 3, p.d) - hyp(q.x - 47 + s * 3, q.d))[0] ?? null;   // no time: whoever is nearest
       inb ??= o.find(p => p !== pg && free(p) && this.posN(p.pid) >= 2 && this.posN(p.pid) <= 3.5) ?? o.find(p => p !== pg && free(p)) ?? o[1] ?? null;
@@ -2014,7 +2052,7 @@ export class PixelCourt {
     }
     if (scheme === 'zone' && !fb) add(Math.max(0.3, tC - 0.8 * sc), () => { this.setZone(def); this.call(def, `${this.abbr(def)} in a ${this.zoneShape(def)} zone`); });
     else if (scheme === 'switch' && !fb) add(Math.max(0.3, tC - 0.5 * sc), () => { if (r() < 0.18) this.call(def, `${this.abbr(def)} switching everything`); });
-    else if (scheme === 'man' && !fb) add(Math.max(0.3, tC - 0.5 * sc), () => this.sayDefence(def));
+    else if (scheme === 'man' && !fb && e.k !== 'hold') add(Math.max(0.3, tC - 0.5 * sc), () => this.sayDefence(def));
     // --- phase A: the ball comes in
     add(0, () => {
       if (h.how !== 'orb' && h.how !== 'steal') this.matchUp(off);
@@ -2055,12 +2093,22 @@ export class PixelCourt {
         for (const q of o) if (q !== I && q.pid !== first && (q.x - 47) * s < 10) { const sp = this.spot(off, hs.get(q.pid) ?? 'lw'); this.go(q, sp.x, sp.d, (q.x - 47) * s < -10 ? RUN : JOG); }
         this.guardAll(off);
       } else if (h.how === 'tip') {
-        const c1 = big, c2 = this.ord(def).at(-1);
-        this.ball.holder = null; this.ball.fly = { x0: 47, d0: 25, z0: 6, x1: 47, d1: 25, z1: 12, peak: 15, t: 0, dur: 0.7 * sc };
-        for (const c of [c1, c2]) if (c) { c.beh = { k: 'spot' }; c.tx = c.x; c.td = c.d; }
-        add(0.42 * sc, () => { this.jump(c1 ?? null, 3.5, 0.72 * sc, 'reb'); this.jump(c2 ?? null, 3.1, 0.72 * sc, 'reb'); });
-        add(0.75 * sc, () => { const f = this.P(first); if (f) { const bx = this.ball.x, bd = this.ball.d; this.flyBall(f.x, f.d, 5, 11, 0.55, () => this.give(first), first); this.ball.fly!.x0 = bx; this.ball.fly!.d0 = bd; } });   // the tap goes straight to him
-        add(0.9 * sc, () => this.guardAll(off));   // nobody moves before the tap
+        const c1 = big, c2 = this.ord(def).at(-1), w = walk * sc; this.tipUntil = k > 1 ? this.v + w + 1 : -1;
+        const toss = () => {
+          this.ball.holder = null; this.ball.fly = { x0: 47, d0: 25, z0: 6, x1: 47, d1: 25, z1: 12, peak: 15, t: 0, dur: 0.7 * sc };
+          for (const c of [c1, c2]) if (c) { c.beh = { k: 'spot' }; c.tx = c.x; c.td = c.d; }
+        };
+        if (!w) toss();
+        else {
+          this.endInbound(); this.pickup = null;
+          for (const [p, q] of this.ringSpots()) this.go(p, q.x, q.d, Math.max(JOG, hyp(p.x - q.x, p.d - q.d) / (w * 0.8)));
+          const b = this.ballPos(); this.ball.holder = null;
+          this.ball.fly = { x0: b.x, d0: b.d, z0: 3, x1: 47, d1: 24.6, z1: 5, peak: 7, t: 0, dur: Math.min(1.1, w * 0.6), done: () => { this.ball.fly = { x0: 47, d0: 24.6, z0: 5, x1: 47, d1: 24.6, z1: 5, peak: 5, t: 0, dur: Math.max(0.1, w * 0.45) }; } };
+          add(w, toss);
+        }
+        add(w + 0.42 * sc, () => { this.jump(c1 ?? null, 3.5, 0.72 * sc, 'reb'); this.jump(c2 ?? null, 3.1, 0.72 * sc, 'reb'); });
+        add(w + 0.75 * sc, () => { const f = this.P(first); if (f) { const bx = this.ball.x, bd = this.ball.d; this.flyBall(f.x, f.d, 5, 11, 0.55, () => this.give(first), first); this.ball.fly!.x0 = bx; this.ball.fly!.d0 = bd; } });   // the tap goes straight to him
+        add(w + 0.9 * sc, () => this.guardAll(off));   // nobody moves before the tap
       } else {
         // the ball is where it is: if he is not on it yet, he picks it up on the way
         const hp0 = this.P(holder);
@@ -2074,9 +2122,11 @@ export class PixelCourt {
       const hs = this.homeSpots(off);
       // the whole floor in transition: a man far from his spot (the other end) runs hard, he does not trail the ball
       const goOut = () => others.forEach(p => { const q = this.spot(off, hs.get(p.pid) ?? 'lc', 3, r); const far = hyp(q.x - p.x, q.d - p.d) > 40; this.go(p, q.x, q.d, (fb ? SPRINT : slow ? (far ? RUN : JOG) : far ? SPRINT * 0.92 : RUN) / sc); });
-      if (h.how === 'tip') add(0.9 * sc, goOut); else goOut();
-      if (fb) this.call(off, `${this.abbr(off)} on the break!`);
-      else if (call === 'milk') this.call(off, `${this.abbr(off)} milk the clock`);
+      if (h.how === 'tip') add((walk + 0.9) * sc, goOut); else goOut();
+      if (/heave/.test(e.txt)) this.call(off, `${this.abbr(off)}: one last throw!`);
+      else if (e.k === 'hold') this.call(off, `${this.abbr(off)} run out the clock`);
+      else if (fb) this.call(off, `${this.abbr(off)} on the break!`);
+      else if (call === 'milk') { const up = off === 'h' ? e.hs - e.as : e.as - e.hs, pts = /^make/.test(e.k) ? +e.k.slice(4) : 0; this.call(off, up - (e.s === off ? pts : 0) > 0 ? `${this.abbr(off)} milk the clock` : `${this.abbr(off)} hold for the last shot`); }
       else if (call === 'hold') this.call(off, `${this.abbr(off)} hold for the last shot`);
       else if (call === 'two4one') this.call(off, `${this.abbr(off)} push for a 2-for-1`);
       else if (call === 'quick') this.call(off, `${this.abbr(off)} need a quick score`);
@@ -2410,7 +2460,7 @@ export class PixelCourt {
     const DA = () => this.P(md) ?? this.defOf(actor);
     // the name as it is written (McDaniels, Gilgeous-Alexander); only an all-caps one is title-cased
     const name = (p: string | null) => { const n = surname(this.o.names[p ?? ''] ?? ''); return n === n.toUpperCase() ? n.toLowerCase().replace(/(^|[ '\-])\w/g, ch => ch.toUpperCase()) : n; };
-    const cap = (txt: string) => add(P.tD, () => this.call(off, txt));
+    const cap = (txt: string) => { if (!/heave/.test(e.txt)) add(P.tD, () => this.call(off, txt)); };
     if (type !== 'fb' && type !== 'putback' && type !== 'drive') add(P.tD, () => this.respace(off, [actor, creator, screener], JOG, r));
     // ---- the final action
     switch (type) {
@@ -2935,7 +2985,7 @@ export class PixelCourt {
       if (T.double) add(t0 + 0.3, () => { const a = A(); if (a && this.ball.holder === actor) { a.xover = 0.28; a.hand = -(a.hand ?? 1); const p1 = perp0(a, a.d < 25 ? 1 : -1, 1.8); a.beh = { k: 'arrive', x: p1.x, d: p1.d, at: abs(t0 + 0.55) }; } });
       add(t0 + (T.double ? 0.45 : 0.25), () => {
         const da = DA(); if (!da || da.side === A()?.side) return;
-        if (drop) { da.stun = 1.2; this.setPose(da, 'fall', 1.0); this.sayAt(actor, 'ANKLES!', '#ffd34d', 1.3); this.cheer = Math.max(this.cheer, 1.5); }
+        if (drop) { da.stun = 1.2; this.setPose(da, 'fall', 1.0); this.sayAt(actor, 'ANKLES!', '#ffd34d', 1.3); this.cheer = Math.max(this.cheer, 1.5); this.cheerSide = off; }
         else { da.stun = 0.6; this.setPose(da, 'stumble', 0.45); if (T.double || r() < 0.4) this.sayAt(actor, 'CROSSOVER', '#ffd34d', 1.0); }
       });
     }
@@ -3136,7 +3186,7 @@ export class PixelCourt {
         if (bp && a) { this.go(bp, a.x + s * (chase ? -1.0 : 1.2), a.d + (chase ? 0.6 : 0), SPRINT); this.jump(bp, 2.8 + 1.4 * this.sk(blocker, 'blk') * (this.o.looks?.[blocker!]?.ath ?? 0.5) * 2, 0.6, 'block'); }
         this.flyBall((a?.x ?? S.x) + s * 1.2, a?.d ?? S.d, 11, 12, 0.18, () => {
           const bs = this.sk(blocker, 'blk'); this.sayAt(blocker, chase ? 'CHASE-DOWN BLOCK!' : bs > 0.7 ? (r() < 0.5 ? 'REJECTED!' : 'NOT IN MY HOUSE!') : 'BLOCKED!', '#ff6b6b', 1.3);
-          if (spike || chase) { this.shake = Math.max(this.shake, 0.4); this.cheer = Math.max(this.cheer, def === 'h' ? 1.6 : 0.6); }
+          if (spike || chase) { this.shake = Math.max(this.shake, 0.4); this.cheer = Math.max(this.cheer, def === 'h' ? 1.6 : 0.6); this.cheerSide = def; }
           this.flyBall((a?.x ?? S.x) - s * (spike ? 8 + r() * 6 : 3 + r() * 6), (a?.d ?? S.d) + (r() - 0.5) * (spike ? 16 : 12), 0.5, spike ? 9 : 6, spike ? 0.7 : 0.55);
         });
         this.label2 = { pid: blocker, t: 1.5 };
@@ -3450,8 +3500,10 @@ export class PixelCourt {
     const prev = items[k - 1]?.e;
     const nm = (p: string | null | undefined) => (p ? surname(this.o.names[p] ?? '').toLowerCase().replace(/(^|[ -])\w/g, ch => ch.toUpperCase()) : '');
     const n = e.txt.match(/\((\d+)\)/)?.[1];
-    if (fouler) this.notes.set(k, prev && isShot(prev.k) && prev.k.startsWith('make') && shooter ? `${nm(fouler)} fouls ${nm(shooter)} on the make – and one!${n ? ` (${n} fouls)` : ''}`
-      : shooter ? `${nm(fouler)} fouls ${nm(shooter)}${prev && isShot(prev.k) ? ' on the shot' : ' on the drive'}${n ? ` – his ${n}${n === '1' ? 'st' : n === '2' ? 'nd' : n === '3' ? 'rd' : 'th'} foul` : ''}`
+    if (n === '6' && !e.q) add(L, () => { this.sayAt(fouler, 'FOULED OUT', '#ff8a7a', 1.8); if (e.s === 'a') { this.cheer = Math.max(this.cheer, 1.2); this.cheerSide = 'h'; } });
+    if (fouler && /^Intentional/.test(e.txt)) this.notes.set(k, `${nm(fouler)} fouls ${shooter ? nm(shooter) : 'at once'} to stop the clock${n === '6' ? ' – and he has fouled out' : ''}`);
+    else if (fouler) this.notes.set(k, prev && isShot(prev.k) && prev.k.startsWith('make') && shooter ? `${nm(fouler)} fouls ${nm(shooter)} on the make – and one!${n ? ` (${n} fouls)` : ''}`
+      : shooter ? `${nm(fouler)} fouls ${nm(shooter)}${prev && isShot(prev.k) ? ' on the shot' : ' on the drive'}${n ? ` – his ${n}${n === '1' ? 'st' : n === '2' ? 'nd' : n === '3' ? 'rd' : 'th'} foul${n === '6' ? ', he is out of the game' : ''}` : ''}`
       : `Foul on ${nm(fouler)}${n ? ` (${n})` : ''}`);
     if (!it.live || it.g1 - it.g0 <= 0) {
       if (prev && isShot(prev.k) && prev.k.startsWith('make') && shooter) add(0.05, () => { const f = this.P(fouler); if (f) this.setPose(f, 'stance', 0.8); });
@@ -4026,7 +4078,7 @@ export class PixelCourt {
     this.loadEmblem();
     const em = this.emblemOk ? this.emblemImg : null;
     if (!this.courtL) this.courtL = renderCourt(this.K, { primary: p, secondary: s2, abbr: this.o.home.abbr, name, season: this.o.season ?? 2000, emblem: em, parquet: this.o.home.tid === 'BOS' });
-    if (!this.standsL) this.standsL = renderStands(this.K, { primary: p, secondary: s2, label: name.toUpperCase(), abbr: this.o.home.abbr, emblem: em });
+    if (!this.standsL) this.standsL = renderStands(this.K, { primary: p, secondary: s2, label: name.toUpperCase(), abbr: this.o.home.abbr, emblem: em, po: this.o.occ ? (this.o.occ.finals ? 'THE FINALS' : 'PLAYOFFS') : undefined });
     if (!this.glossL) this.glossL = renderGloss(p);
     if (!this.sideL) this.sideL = this.renderCourtside();
   }
@@ -4100,11 +4152,12 @@ export class PixelCourt {
       // stands: seated, or on their feet in waves (two frames of it, each block of seats in its own time)
       if (this.standsL) {
         const L = this.standsL;
-        if (this.cheer > 0.15) {
+        const loud = this.cheerSide === 'a' ? 0 : this.cheer;   // (the road team's baskets keep them in their seats)
+        if (loud > 0.15) {
           const cols = 40, w = Math.ceil(L.img.width / cols), x0 = Math.round((L.x0 - this.camX) * K), y0 = Math.round((L.y0 - this.camY) * K);
           for (let i = 0; i < cols; i++) {
             if (x0 + (i + 1) * w < 0 || x0 + i * w > this.buf.width) continue;
-            const ph = Math.sin(time * 8.5 + i * 1.9), img = this.cheer < 0.4 && ph < 0 ? L.img : ph > 0 ? L.cheer : L.cheer2;
+            const ph = Math.sin(time * 8.5 + i * 1.9), img = loud < 0.4 && ph < 0 ? L.img : ph > 0 ? L.cheer : L.cheer2;
             const sw = Math.min(w, L.img.width - i * w); if (sw <= 0) continue;
             g.drawImage(img, i * w, 0, sw, L.img.height, x0 + i * w, y0, sw, L.img.height);
           }
@@ -4178,6 +4231,7 @@ export class PixelCourt {
     const kk = S * this.z * this.R;
     main.setTransform(kk, 0, 0, kk, -this.camX * kk, -this.camY * kk);
     this.drawOverlays(time);
+    this.drawConfetti(time);
     this.drawBottomBar();
     this.drawGraphics();
     this.drawReplay(time);
@@ -4264,7 +4318,7 @@ export class PixelCourt {
     }
     const M = this.cardMemo!, n = M.q.h.length, w = 540, h = 214, x = (W - w) / 2, y = 30;
     panel(x, y, w, h);
-    g.textAlign = 'center'; g.fillStyle = '#ffd34d'; g.font = font('800', 15); g.fillText(e.p === 2 ? 'HALF-TIME' : (e.txt.split(' – ')[0] ?? e.txt).toUpperCase(), x + w / 2, y + 20);
+    g.textAlign = 'center'; g.fillStyle = '#ffd34d'; g.font = font('800', 15); g.fillText(e.p === 2 ? 'HALF-TIME' : e.p === 4 ? 'ALL SQUARE – OVERTIME' : e.p > 4 ? `END OF ${e.p > 5 ? e.p - 4 : ''}OT – STILL LEVEL` : `END OF Q${e.p}`, x + w / 2, y + 20);
     // the score by quarters
     const cols = Math.max(4, n), cw = Math.min(46, 200 / cols), qx = x + w - 84 - cols * cw;
     g.font = font('700', 10); g.fillStyle = '#7f8ba3'; for (let i = 0; i < cols; i++) g.fillText(i < 4 ? `Q${i + 1}` : i === 4 ? 'OT' : `${i - 3}OT`, qx + (i + 0.5) * cw, y + 40);
@@ -4277,13 +4331,15 @@ export class PixelCourt {
     });
     g.fillStyle = 'rgba(255,255,255,0.09)'; g.fillRect(x + 18, y + 107, w - 36, 1);
     // side by side
+    const rgb = (c: string) => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), far = (a: string, b: string) => { const p = rgb(a), q = rgb(b); return Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) + Math.abs(p[2] - q[2]); };
+    const ca = this.tc('a')[0], h0 = this.tc('h'), ch = far(ca, h0[0]) > 110 ? h0[0] : far(ca, h0[1]) > 110 ? h0[1] : '#e8edf6';
     const T = M.tot, pct = (m: number, t: number) => (t ? Math.round(100 * m / t) : 0), v = (sd: Side, k: string) => T[sd][k] ?? 0;
     const rows: [string, number, number, string][] = [['FIELD GOALS', pct(v('a', 'fgm'), v('a', 'fga')), pct(v('h', 'fgm'), v('h', 'fga')), '%'], ['THREES', v('a', 'tpm'), v('h', 'tpm'), ''], ['REBOUNDS', v('a', 'orb') + v('a', 'drb'), v('h', 'orb') + v('h', 'drb'), ''], ['TURNOVERS', v('a', 'tov'), v('h', 'tov'), '']];
     rows.filter(q => (this.o.season ?? 2000) >= 1980 || q[0] !== 'THREES').forEach(([lb, a1, h1, u], i) => {
       const yy = y + 124 + i * 23, cx = x + w / 2, bw = 74, s1 = a1 + h1 || 1;
       g.textAlign = 'center'; g.fillStyle = '#7f8ba3'; g.font = font('700', 9); g.fillText(lb, cx, yy - 5);
       g.fillStyle = 'rgba(255,255,255,0.08)'; g.fillRect(cx - bw, yy + 4, bw * 2, 3.5);
-      const m = cx - bw + bw * 2 * a1 / s1; g.fillStyle = this.tc('a')[0]; g.fillRect(cx - bw, yy + 4, Math.max(0, m - cx + bw - 1), 3.5); g.fillStyle = this.tc('h')[0]; g.fillRect(m + 1, yy + 4, Math.max(0, cx + bw - m - 1), 3.5);
+      const m = cx - bw + bw * 2 * a1 / s1; g.fillStyle = ca; g.fillRect(cx - bw, yy + 4, Math.max(0, m - cx + bw - 1), 3.5); g.fillStyle = ch; g.fillRect(m + 1, yy + 4, Math.max(0, cx + bw - m - 1), 3.5);
       g.font = font('800', 13); g.textAlign = 'right'; g.fillStyle = '#ffffff'; g.fillText(a1 + u, cx - bw - 7, yy + 2); g.textAlign = 'left'; g.fillText(h1 + u, cx + bw + 7, yy + 2);
     });
     // each side's best man so far
@@ -4311,7 +4367,7 @@ export class PixelCourt {
     const edge = g.createLinearGradient(x, 0, x + cw, 0); edge.addColorStop(0, ac); edge.addColorStop(0.5, '#ffffff'); edge.addColorStop(1, hc);
     g.fillStyle = edge; g.fillRect(x + 8, y, cw - 16, 3);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillStyle = '#9fb0cc'; g.font = font('700', 10); g.fillText(`TONIGHT${this.o.season ? ` · ${this.o.season - 1}–${String(this.o.season).slice(2)} SEASON` : ''}`, x + cw / 2, y + 18);
+    g.fillStyle = this.o.occ ? '#ffd34d' : '#9fb0cc'; g.font = font('700', this.o.occ ? 12 : 10); g.fillText(this.o.occ ? this.o.occ.title.toUpperCase() : `TONIGHT${this.o.season ? ` · ${this.o.season - 1}–${String(this.o.season).slice(2)} SEASON` : ''}`, x + cw / 2, y + 18);
     for (const sd of ['a', 'h'] as Side[]) {
       const t = sd === 'h' ? this.o.home : this.o.away, cx = sd === 'a' ? x + 130 : x + cw - 130, im = this.embOf(sd);
       if (im) g.drawImage(im, cx - 22, y + 30, 44, 44);
@@ -4330,6 +4386,7 @@ export class PixelCourt {
       g.textAlign = 'center';
     }
     g.fillStyle = '#ffd34d'; g.font = font('800', 18); g.fillText('AT', x + cw / 2, y + 60);
+    if (this.o.occ?.line) { g.fillStyle = '#c9d2e3'; g.font = font('600', 11); g.fillText(this.o.occ.line, x + cw / 2, y + 82, 110); }
     g.fillStyle = '#7f8ba3'; g.font = font('600', 9); g.fillText('STARTERS', x + cw / 2, y + 118);
     g.restore();
     return true;
@@ -4339,6 +4396,7 @@ export class PixelCourt {
   private drawFinal(font: (w: string, px: number) => string) {
     if (!this.tl || this.v < this.tl.end - 0.05 || this.replaying) return false;
     const items = this.tl.items, e = items[items.length - 1]?.e; if (!e || e.k !== 'end') return false;   // (a live game: the end of what is played so far is not the final buzzer)
+    if (this.partyT && this.nowT - this.partyT < 6.5) return false;   // the title: first the party, then the numbers
     const g = this.ctx, W = VW * S, cw = 440, ch = 170, x = (W - cw) / 2, y = 52;
     // player of the game by game score
     const tot: Record<string, Record<string, number>> = {};
@@ -4352,7 +4410,7 @@ export class PixelCourt {
     g.fillStyle = this.tc(win)[0]; g.fillRect(x + 8, y, cw - 16, 3);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const ot = (items[items.length - 1].e.p ?? 4) - 4;
-    g.fillStyle = '#ffd34d'; g.font = font('800', 14); g.fillText(ot > 0 ? `FINAL / ${ot > 1 ? ot : ''}OT` : 'FINAL', x + cw / 2, y + 20);
+    g.fillStyle = '#ffd34d'; g.font = font('800', 14); { const won = this.o.occ?.clinch[win] ? (this.o.occ.finals ? ` · ${this.abbr(win)} ARE CHAMPIONS!` : ` · ${this.abbr(win)} WIN THE SERIES`) : ''; g.fillText((ot > 0 ? `FINAL / ${ot > 1 ? ot : ''}OT` : 'FINAL') + won, x + cw / 2, y + 20); }
     for (const sd of ['a', 'h'] as Side[]) {
       const cx = sd === 'a' ? x + 110 : x + cw - 110, im = this.embOf(sd), t = sd === 'h' ? this.o.home : this.o.away;
       if (im) g.drawImage(im, cx - 60 - 20, y + 38, 36, 36);
@@ -4373,6 +4431,22 @@ export class PixelCourt {
     g.restore();
     return true;
   }
+
+  /** The title is won: the winner's colours come down from the roof. */
+  private drawConfetti(time: number) {
+    const it = this.tl?.items.at(-1); if (!it || it.e.k !== 'end' || !this.o.occ?.finals || this.v < it.a || this.replaying) return;
+    const win: Side = it.e.hs > it.e.as ? 'h' : 'a'; if (!this.o.occ.clinch[win]) return;
+    this.nowT = time; if (!this.partyT) this.partyT = time;
+    const g = this.ctx, [c1, c2] = this.tc(win), cols = [c1, c1, c2, '#ffd34d', '#ffffff'], W = VW * S, H = VH * S - BAR_H, t0 = time - this.partyT;
+    g.save(); g.setTransform(this.R, 0, 0, this.R, 0, 0); g.beginPath(); g.rect(0, 0, W, H); g.clip();
+    for (let i = 0; i < 190; i++) {
+      const h = (k: string) => hash01(`cf${i}${k}`), sp = 42 + h('s') * 46, t = t0 - h('d') * 5; if (t < 0) continue;
+      const y = (t * sp) % (H + 30) - 15, x = h('x') * W + Math.sin(t * (1.1 + h('w')) + i) * 16, a = t * (2 + 4 * h('r')) + i, w = 4 + 3.5 * h('z');
+      g.save(); g.translate(x, y); g.rotate(a * 0.6); g.scale(1, Math.cos(a * 1.7)); g.fillStyle = cols[i % cols.length]; g.fillRect(-w / 2, -w * 0.32, w, w * 0.64); g.restore();
+    }
+    g.restore();
+  }
+  private partyT = 0; private nowT = 0;
 
   private drawReplay(time: number) {
     if (!this.replaying) return;
@@ -4527,7 +4601,7 @@ export class PixelCourt {
       // standing: a dead ball (free throws) – hands on the hips or the knees; live in the half court without the
       // ball – shot-ready, hands up for the catch
       const it = this.tl?.items[Math.min(this.cur, (this.tl?.items.length ?? 1) - 1)];
-      if (it && !it.live && (it.e.k === 'ft' || it.e.k === 'ftm' || it.e.k === 'foul')) return hash01(p.pid + '|tired') < 0.3 ? 'rest' : 'hips';
+      if (it && !it.live && (it.e.k === 'ft' || it.e.k === 'ftm' || it.e.k === 'foul' || it.e.k === 'inj')) return hash01(p.pid + '|tired') < 0.3 ? 'rest' : 'hips';
       const h = this.P(this.ball.holder);
       if (h && h.side === p.side && h !== p && this.pre() && hyp(p.x - this.basket(p.side).x, p.d - this.basket(p.side).d) < 31) return 'ready';
       return 'stand'; }

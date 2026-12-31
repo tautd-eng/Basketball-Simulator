@@ -712,13 +712,15 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     for (const g of other(s).on) { g.st.pm -= pts; g.st.opp += pts; }
   };
   let pressSide: Side | null = null;   // the side pressing full court on this trip: it burns more energy
+  const hurtNow: [Side, GP][] = [];
+  const sayHurt = () => { for (const [s, g] of hurtNow.splice(0)) ev('inj', s, `${short(g.p.name)} is hurt and leaves the game`, { m: g.p.id }); };
   const tick = (dt: number) => {
     for (const s of [H, A]) for (const g of s.gps) {
       if (g.on) {
         g.st.min += dt / 60; g.e = Math.max(0, g.e - dt * C.drain * g.endurMul * (s === pressSide ? 1.35 : 1));
         if (g.injAt !== undefined && !g.hurt && g.st.min >= g.injAt) {
           g.hurt = true;
-          ev('inj', s, `${short(g.p.name)} is hurt and leaves the game`);
+          hurtNow.push([s, g]);   // (announced when the play is over: he finishes it, then he goes)
         }
       }
       else g.e = Math.min(1, g.e + dt * C.recover);
@@ -740,6 +742,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   const lineupKey = () => H.on.map(g => g.p.id).sort().join() + '|' + A.on.map(g => g.p.id).sort().join();
   let lastLineup = '', loggedH: GP[] | null = null, loggedA: GP[] | null = null;
   const logSubs = (prevH: GP[], prevA: GP[]) => {
+    sayHurt();
     if (!log) return;
     const key = lineupKey();
     if (key === lastLineup) return;
@@ -1034,6 +1037,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     H.q.push(H.pts - startPts[0]); A.q.push(A.pts - startPts[1]);
     curRem = 0;
     const over = period >= 4 && H.pts !== A.pts;
+    sayHurt();
     ev(over ? 'end' : 'period', null, over ? 'Final' : period < 4 ? `End of Q${period}` : period === 4 ? 'Tied – overtime!' : `End of OT${period - 4} – another overtime`);
     if (period >= 4 && H.pts !== A.pts) break;
     if (period >= 4) ot++;

@@ -57,6 +57,7 @@ export class Crew {
     return { x: at(Math.max(20.5, Math.min(70, rel * 0.72 + 4))), d: WID + 0.8 };
   }
 
+  near(x: number, d: number) { return [...this.men].sort((a, b) => Math.hypot(a.x - x, a.d - d) - Math.hypot(b.x - x, b.d - d))[0] ?? null; }
   /** the man under the basket for the free throws: whoever of the two is closer takes it */
   under(x: number) {
     const L = this.men.find(m => m.role === 'lead'), T = this.men.find(m => m.role === 'trail'); if (!L) return null;

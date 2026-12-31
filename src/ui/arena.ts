@@ -206,7 +206,7 @@ const FHAIR = ['#17110d', '#2d1c12', '#4a3020', '#6d4a2c', '#a8854e', '#8b8883',
 function fan(g: C2, x: number, y: number, u: number, id: string, o: { primary: string; secondary: string }, dim: number, up: number, wear: number) {
   const h = (q: string) => hash01(id + q);
   const own = h('t') < wear;
-  const shirt = own ? (h('c') < 0.66 ? o.primary : lumOf(o.secondary) > 0.08 ? o.secondary : '#e9e6df') : SHIRTS[Math.floor(h('s') * SHIRTS.length)];
+  const shirt = own ? (h('c') < (wear > 0.9 ? 0.88 : 0.66) ? o.primary : lumOf(o.secondary) > 0.08 ? o.secondary : '#e9e6df') : SHIRTS[Math.floor(h('s') * SHIRTS.length)];
   const skin = FSKIN[Math.floor(h('k') * FSKIN.length)], hair = FHAIR[Math.floor(h('h') * FHAIR.length)];
   const D = (c: string, f = 1) => shadeHex(c, dim * f);
   const hy = y - 11.2 * u, wide = 6.6 + h('w') * 1.8;
@@ -236,7 +236,7 @@ function fan(g: C2, x: number, y: number, u: number, id: string, o: { primary: s
 
 export interface Stands extends Layer { cheer: HTMLCanvasElement; cheer2: HTMLCanvasElement; led: HTMLCanvasElement[]; ledY: number }
 /** The stands behind the far sideline and the LED boards in front of them. Three frames of the crowd: seated, and two of it on its feet. */
-export function renderStands(k: number, o: { primary: string; secondary: string; label: string; abbr: string; emblem?: CanvasImageSource | null }): Stands {
+export function renderStands(k: number, o: { primary: string; secondary: string; label: string; abbr: string; emblem?: CanvasImageSource | null; po?: string }): Stands {
   const x0 = -30, x1 = 350, y0 = 25, y1 = AYF - 8, W = Math.ceil((x1 - x0) * k), H = Math.ceil((y1 - y0) * k);
   const V = (vy: number) => (vy - y0) * k, X = (vx: number) => (vx - x0) * k;
   const base = AYF - 13;                                          // the foot of the front row (behind the boards)
@@ -263,7 +263,7 @@ export function renderStands(k: number, o: { primary: string; secondary: string;
         if (hash01(id) < 0.06 + r * 0.012) continue;              // an empty one
         const wave = fr > 0 ? hash01(id + 'u' + fr) : 1, up = wave < 0.62 ? 1 : wave < 0.8 ? 0.4 : 0;
         const stand = fr > 0 && hash01(id + 'st') < 0.75 ? 0.9 + 0.5 * hash01(id + 'q' + fr) : 0;
-        fan(g, X(vx + jx), Y - stand * k, u, id, o, dim, up, 0.46);
+        fan(g, X(vx + jx), Y - stand * k, u, id, o, dim, up, o.po ? 0.93 : 0.46);   // (playoffs: a shirt on every seat)
         // a few towels and signs when the place is up
         if (up === 1 && r < 5) { const z = hash01(id + 'z'); if (z < 0.07) { g.save(); g.translate(X(vx + jx) + 3 * u, Y - stand * k - 19 * u); g.rotate((hash01(id + 'zr' + fr) - 0.5) * 1.4); g.fillStyle = shadeHex(z < 0.035 ? '#f2efe8' : o.primary, dim); g.fillRect(-4.5 * u, -3 * u, 9 * u, 5.4 * u); g.restore(); } }
       }
@@ -295,7 +295,7 @@ export function renderStands(k: number, o: { primary: string; secondary: string;
     for (let x = 0; x < W; x += cell, i++) {
       const alt = i % 2 === 1;
       const [bg, fg, txt] = page === 2 ? (alt ? [S2, inkOn(S2, P), 'MAKE SOME NOISE'] : [P, '#ffffff', `LET’S GO ${o.label}`])
-        : page === 0 ? (alt ? ['#0a0f1d', '#e9eefb', 'BASKETBALL SIMULATOR'] : [P, inkOn(P, S2), o.label])
+        : page === 0 ? (alt ? ['#0a0f1d', '#e9eefb', o.po ?? 'BASKETBALL SIMULATOR'] : [P, inkOn(P, S2), o.label])
           : (alt ? [S2, inkOn(S2, P), o.label] : ['#0a0f1d', S2, `${o.abbr}  ·  HOME COURT`]);
       const gr = g.createLinearGradient(x, 0, x + cell, 0); gr.addColorStop(0, shadeHex(bg.startsWith('#') ? bg : '#222222', 0.72)); gr.addColorStop(0.5, bg); gr.addColorStop(1, shadeHex(bg.startsWith('#') ? bg : '#222222', 0.72));
       g.fillStyle = gr; g.fillRect(x, 0, cell + 1, lh);
