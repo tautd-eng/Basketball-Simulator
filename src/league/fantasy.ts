@@ -143,7 +143,7 @@ export function freeUnpickedAbroad(lg: League) {
   for (const p of Object.values(lg.players) as any[]) {
     if (!p.stash || p.retired || picked.has(p.id)) continue;
     if (p.rights && p.draft?.year >= first) continue;   // a real draft pick of a later year: his rights are real
-    delete p.stash; delete p.rights;
+    delete p.stash; delete p.rights; delete p.away;
     p.tid = null;
     p.contract = { sal: MIN_SAL, exp: lg.season };
     n++;

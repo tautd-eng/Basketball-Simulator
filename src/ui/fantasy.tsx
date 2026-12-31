@@ -42,7 +42,7 @@ export function FantasyRoom({ lg, onChange, onTick = () => {}, openPlayer }: any
   const [sortKey, setSortKey] = useState('ovr');
   const [boards, toggleBoards] = useBoards();
   const cols = [
-    { key: 'name', label: 'Player', left: true, get: (p: any) => p.name, fmt: (v: any, p: any) => <><button className="link" onClick={() => openPlayer(p.id)}>{v}</button>{p.stash ? <span className="chip tiny" title="Not in the league this season (playing overseas, or out): the team that drafts him gets his rights, and he joins for his debut season (or earlier, if the team brings him over)"> rights only · debuts {p.stash - 1}–{String(p.stash).slice(2)}</span> : null}</> },
+    { key: 'name', label: 'Player', left: true, get: (p: any) => p.name, fmt: (v: any, p: any) => <><button className="link" onClick={() => openPlayer(p.id)}>{v}</button>{p.stash ? <span className="chip tiny" title="Not in the league this season (playing overseas, or out): the team that drafts him gets his rights, and he joins for his debut season (or earlier, if the team brings him over)"> rights only · {p.away ? 'back' : 'debuts'} {p.stash - 1}–{String(p.stash).slice(2)}</span> : null}</> },
     { key: 'pos', label: 'Pos', title: 'Position', get: (p: any) => natural(p), fmt: (_: any, p: any) => <span className="dim">{posLabel(p)}</span> },
     { key: 'age', label: 'Age', title: 'Age', asc: true, get: (p: any) => ageIn(p, lg.season) },
     { key: 'ovr', label: 'OVR', title: 'Overall', get: (p: any) => ovrOf(p.z, p.id), fmt: (v: any) => <b>{v}</b> },
@@ -86,7 +86,7 @@ export function FantasyRoom({ lg, onChange, onTick = () => {}, openPlayer }: any
           <div className="panel">
             <h2>{lg.teams[lg.userTid].name}</h2>
             {mine.length ? (
-              <ul className="news">{mine.map((p: any, i: number) => <li key={p.id}><span className="yr">{f.picks.find((x: any) => x.pid === p.id)?.pick}</span><span><PL pid={p.id}>{p.name}</PL> <span className="dim">{posLabel(p)} · OVR {ovrOf(p.z, p.id)}{p.stash ? ` · rights, debuts ${p.stash - 1}–${String(p.stash).slice(2)}` : ''}</span></span></li>)}</ul>
+              <ul className="news">{mine.map((p: any, i: number) => <li key={p.id}><span className="yr">{f.picks.find((x: any) => x.pid === p.id)?.pick}</span><span><PL pid={p.id}>{p.name}</PL> <span className="dim">{posLabel(p)} · OVR {ovrOf(p.z, p.id)}{p.stash ? ` · rights, ${p.away ? 'back' : 'debuts'} ${p.stash - 1}–${String(p.stash).slice(2)}` : ''}</span></span></li>)}</ul>
             ) : <p className="note">You haven't picked anyone yet.</p>}
           </div>
         )}
@@ -115,7 +115,7 @@ function MyFantasyTeam({ lg, openPlayer }: any) {
         <span className="dim">{hc < Infinity ? <>hard cap {pct(hc)} · room left <b className={total > hc ? 'neg' : ''}>{pct(hc - total)}</b></> : <>cap 100% · {total <= 1 ? <>space {pct(1 - total)}</> : <>over by {pct(total - 1)}</>}</>}</span>
       </div>
       <div className="fz-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, (total / Math.max(lim, total)) * 100)}%` }} className={total > lim ? 'over' : ''} /></div>
-      {mine.length > 0 && <div className="fz-list">{mine.map((p: any) => { if (p.stash) return <span key={p.id} className="chip"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button> <span className="dim">{ovrOf(p.z, p.id)} · rights, debuts {p.stash - 1}–{String(p.stash).slice(2)}</span></span>; const c = fantasyContract(p, S); return <span key={p.id} className="chip"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button> <span className="dim">{ovrOf(p.z, p.id)} · {money(c.sal, S)} · {c.exp - S + 1}y</span></span>; })}</div>}
+      {mine.length > 0 && <div className="fz-list">{mine.map((p: any) => { if (p.stash) return <span key={p.id} className="chip"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button> <span className="dim">{ovrOf(p.z, p.id)} · rights, {p.away ? 'back' : 'debuts'} {p.stash - 1}–{String(p.stash).slice(2)}</span></span>; const c = fantasyContract(p, S); return <span key={p.id} className="chip"><button className="link" onClick={() => openPlayer(p.id)}>{p.name}</button> <span className="dim">{ovrOf(p.z, p.id)} · {money(c.sal, S)} · {c.exp - S + 1}y</span></span>; })}</div>}
     </div>
   );
 }

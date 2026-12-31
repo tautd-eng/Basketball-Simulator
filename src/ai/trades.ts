@@ -226,12 +226,12 @@ let rankCache: { t: string; s: number }[] | null = null;
 let last: any[] = [];
 function fresh(lg: League) {
   // (compared field by field first: building the string on every call was a measurable share of a season's sim)
-  const f = [lg, lg.seed, lg.season, lg.phase, lg.day, lg.trades?.length ?? 0, lg.fa?.stage ?? 0, lg.fa?.log.length ?? 0];
+  const f = [lg, lg.seed, lg.season, lg.phase, lg.day, lg.trades?.length ?? 0, lg.fa?.stage ?? 0, lg.fa?.log.length ?? 0, lg.off?.step ?? ''];
   let same = last.length === f.length;
   for (let i = 0; same && i < f.length; i++) same = last[i] === f[i];
   if (same) return;
   last = f;
-  const st = `${lg.seed}|${lg.season}|${lg.phase}|${lg.day}|${lg.trades?.length ?? 0}|${lg.fa?.stage ?? 0}|${lg.fa?.log.length ?? 0}`;
+  const st = `${lg.seed}|${lg.season}|${lg.phase}|${lg.day}|${lg.trades?.length ?? 0}|${lg.fa?.stage ?? 0}|${lg.fa?.log.length ?? 0}|${lg.off?.step ?? ''}`;
   if (st !== stamp) { stamp = st; vCache.clear(); pCache.clear(); rankCache = null; rankLater = null; }
 }
 const pCache = new Map<string, { prod: number; cost: number }>();
@@ -499,6 +499,7 @@ function freeAgentCount(lg: League) {
 }
 export function tradeRules(lg: League, a: string, b: string, aGets: TradeAsset[], bGets: TradeAsset[]): string | null {
   if (!aGets.length && !bGets.length) return 'The trade is empty.';
+  { const k = [...aGets, ...bGets].map(aKey); if (new Set(k).size < k.length) return 'The same player or pick is in the trade twice.'; }
   const inA = aGets.filter(x => x.pid).map(x => lg.players[x.pid!]);
   const inB = bGets.filter(x => x.pid).map(x => lg.players[x.pid!]);
   for (const p of [...inA, ...inB]) if (tradeLocked(lg, p)) return `${p.name} signed recently and can't be traded until ${lockLabel(lg, p)}.`;
@@ -1121,6 +1122,8 @@ function findDump(lg: League, A: Team, others: Team[], force = false, minExp = l
  * than the player being kept is worth. `fits` says when there is enough room; only contracts running
  * through `minExp` count (an expiring deal frees nothing).
  */
+/** nobody guts his bench for one signing: at most this many players are released to make room */
+const CLEAR_CUTS = 3;
 export function clearRoom(lg: League, A: Team, room: () => number, worth: number, minExp: number, why: string) {
   if (room() >= -1e-9) return true;
   if (isHuman(lg, A.tid) || hardCap(lg) === Infinity) return false;
@@ -1129,7 +1132,7 @@ export function clearRoom(lg: League, A: Team, room: () => number, worth: number
   const spare = () => A.roster.map(pid => lg.players[pid]).filter(x => x.contract.sal > MIN_SAL * 1.5 && x.contract.exp >= minExp && !keeps(lg, A.tid, x))
     .sort((x, y) => pv(lg, x, h, A.tid) / x.contract.sal - pv(lg, y, h, A.tid) / y.contract.sal);
   // what releases could free (half of each salary), within what the kept player is worth
-  const releasable = () => { let v = 0, f = 0; for (const x of spare()) { v += Math.max(0, pv(lg, x, h, A.tid)); if (v > worth) break; f += x.contract.sal * (1 - DEAD_SHARE); } return f; };
+  const releasable = () => { let v = 0, f = 0; for (const x of spare().slice(0, CLEAR_CUTS)) { v += Math.max(0, pv(lg, x, h, A.tid)); if (v > worth) break; f += x.contract.sal * (1 - DEAD_SHARE); } return f; };
   // nothing to do if even trading every spare contract away would not be enough
   if (spare().reduce((a, x) => a + x.contract.sal, 0) < -room()) return false;
   const others = Object.values(lg.teams).filter(t => t.active && t !== A && !isHuman(lg, t.tid));
@@ -1141,10 +1144,10 @@ export function clearRoom(lg: League, A: Team, room: () => number, worth: number
   }
   if (room() >= -1e-9) return true;
   if (releasable() < -room()) return false;   // releases would not get there: keep everyone
-  let lost = 0;
+  let lost = 0, cuts = 0;
   while (room() < -1e-9) {
     const p = spare()[0];
-    if (!p) break;
+    if (!p || cuts++ >= CLEAR_CUTS) break;
     const v = Math.max(0, pv(lg, p, h, A.tid));
     if (lost + v > worth) break;
     lost += v;
@@ -1154,6 +1157,7 @@ export function clearRoom(lg: League, A: Team, room: () => number, worth: number
     p.contract = { sal: MIN_SAL, exp: lg.season };
     lg.news.push({ s: lg.season, t: `${A.name} release ${tagOf(p, lg.season)} ${why} (half his salary stays on the books).` });
   }
+  if (lg.phase === 'regular') fillRoster(lg, A.tid);
   return room() >= -1e-9;
 }
 /** Value of a player to his team now (for clearRoom). */

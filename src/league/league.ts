@@ -1,3 +1,4 @@
+import { seasonLoad, absentee, absentKnown, thinZ } from './absent';
 import { capNow } from '../athletic';
 import { feedGame, feedGames, feedPower, feedLadder, feedStreak, pushFeed } from './feed';
 import { addRoster } from '../roster';
@@ -76,6 +77,7 @@ export function newLeague(destiny: number, seed: number, settings: Settings = { 
     const hp = H.players[p.id];
     if (hp.d) p.draft = { year: hp.d[0], pick: hp.d[1], round: hp.d[2], tid: hp.d[3], realPick: hp.d[1], realTid: hp.d[3] };
   };
+  const hurt: [Player, string, string][] = [];   // on a team, out for the whole first season
   const rosters: Record<string, string[]> = {};
   if (season === 1980) Object.assign(rosters, H.roster1980);
   else if (future) {
@@ -89,13 +91,13 @@ export function newLeague(destiny: number, seed: number, settings: Settings = { 
       const row = hp.s.find(r => r[0] === season);
       if (row && lg.teams[row[1]]) (rosters[row[1]] ??= []).push(pid);
     }
-    for (const tid in rosters) rosters[tid].sort((a, b) => H.players[b].s.find(r => r[0] === season)![3] - H.players[a].s.find(r => r[0] === season)![3]);
+    for (const tid in rosters) rosters[tid].sort((a, b) => seasonLoad(b, season) - seasonLoad(a, season));
   }
   for (const [tid, pids] of Object.entries(rosters)) {
     pids.forEach((pid, i) => {
       const hp = H.players[pid];
       if (!hp) return;
-      const z = future ? (hp.s.length ? recentZ(pid) : prospectZ(pid, 2026, 0, rng)) : realTarget(pid, season)!.z;
+      const z = future ? (hp.s.length ? recentZ(pid) : prospectZ(pid, 2026, 0, rng)) : thinZ(pid, season, realTarget(pid, season)!.z);
       const p = newPlayer(pid, z, i < 15 ? tid : null, season);
       p.entered = season === 1980 ? (hp.f === 1980 ? 1980 : 1979) : hp.s.length ? Math.min(season, hp.s[0][0]) : season;
       withDraft(p);
@@ -116,11 +118,14 @@ export function newLeague(destiny: number, seed: number, settings: Settings = { 
         continue;
       }
       if (first < season && last > season) {
-        // sat out this season in reality: a free agent
+        // sat out this season in reality: a free agent – unless he was hurt (on his team, out for the year) or away
         const tgt = realTarget(pid, season)!;
-        const p = newPlayer(pid, tgt.z, null, season);
+        const p = newPlayer(pid, absentKnown(pid, season) ? tgt.z : thinZ(pid, season, tgt.z), null, season);
         p.entered = first; withDraft(p); sign(p);
         lg.players[pid] = p;
+        const ab = absentee(lg, p, season);
+        if (ab && 'away' in ab) { (p as any).stash = ab.away; (p as any).rights = ab.rights || null; (p as any).away = 1; }
+        else if (ab) hurt.push([p, ab.tid, ab.k]);
       } else if (first > season && hp.d && hp.d[0] >= 1980 && hp.d[0] < season) {
         // drafted before the league starts, still playing abroad: his rights stay with the drafting team
         const p = newPlayer(pid, prospectZ(pid, hp.d[0], destiny, rng), null, season);
@@ -129,6 +134,16 @@ export function newLeague(destiny: number, seed: number, settings: Settings = { 
         lg.players[pid] = p;
       }
     }
+  }
+  for (const [p, tid, k] of hurt) {
+    const t = lg.teams[tid];
+    // a full roster: its last man makes room and is a free agent
+    if (t.roster.length >= 15) { const out = lg.players[t.roster[t.roster.length - 1]]; t.roster.pop(); out.tid = null; }
+    p.tid = tid; addRoster(t.roster, p.id);
+    if (lg.settings?.noInjuries) continue;
+    const g = seasonGames(lg, season);
+    p.injury = g; p.inj = { k, until: Math.round(g * 2.25) };
+    (p.injHist ??= []).push({ s: season - 1, k, g, w: 'game' });
   }
   // starting payrolls must fit under the hard cap: trim every contract of a team that is over it
   const hc = hardCap(lg);

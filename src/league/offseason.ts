@@ -626,7 +626,10 @@ export function faDemand(lg: League, p: Player, tid: string, years?: number, opt
   const N = lg.season;
   const stage = lg.phase === 'freeagency' ? Math.max(1, Math.min(3, lg.fa?.stage ?? 3)) : 4;
   if (maxPlayer(p, N)) return maxSalary(p, N); // a max player asks for the max, whatever the team or the wave
-  const ask = marketAsk(lg, p, stage);
+  let ask = marketAsk(lg, p, stage);
+  // signing late in the season he takes less for the rest of the year – not for years to come: each further year brings
+  // him back toward his full price (else a good player cut in winter could be had for five years at a discount)
+  if (stage === 4 && years && years > 1) ask = Math.min(maxSalary(p, N), askingSalary(p, N) * Math.min(1, STAGE_MULT[4] + 0.1 * (years - 1)));
   const mult = years ? lengthPrice(p, N, years, Math.min(maxSalary(p, N), askingSalary(p, N))).mult : 1;
   return Math.max(MIN_SAL, Math.min(maxSalary(p, N), ask * (1 - discount(lg, p, tid)) * mult * optMult(opt)));
 }
@@ -665,7 +668,9 @@ export function faOffer(lg: League, pid: string, sal: number, years?: number, op
   // another person's free agent in his exclusive window
   if (lg.fa?.stage === 1 && lg.fa.pending.includes(pid) && p.bird && p.bird !== tid) return { ok: false, msg: `${p.name} is negotiating with the ${lg.teams[p.bird]?.name} first.` };
   if (refuses(p, tid)) return { ok: false, msg: `${p.name} asked you for a trade – he wants a fresh start somewhere else.` };
+  if (p.cut?.tid === tid && p.cut.s === lg.season) return { ok: false, msg: `You let ${p.name} go this season – he can only come back to you next season.` };
   if (lg.fa?.sheets?.some(x => x.pid === pid)) return { ok: false, msg: `${p.name} already signed an offer sheet – waiting to see if it gets matched.` };
+  if (!Number.isFinite(sal)) return { ok: false, msg: 'That is not a salary.' };
   if (sal > maxSalary(p, lg.season) + 1e-9) return { ok: false, msg: `The most you can offer is a max contract: ${(maxSalary(p, lg.season) * 100).toFixed(1)}% of the cap.` };
   sal = Math.max(MIN_SAL, sal);
   const cc = capCheck(lg, tid, p, sal);
@@ -821,6 +826,7 @@ export function faRelease(lg: League, pid: string): { ok: boolean; msg: string }
   releaseDead(lg, tid, p);
   p.tid = null;
   p.contract = { sal: MIN_SAL, exp: lg.season };
+  p.cut = { tid, s: lg.season };   // (no release-and-sign-again for less: he is off this team until next season)
   lg.fa?.log.push({ st: lg.fa.stage, kind: 'release', pid, tid, user: true });
   lg.news.push({ s: lg.season, t: `The ${t.name} released ${tagOf(p, lg.season)}.` });
   return { ok: true, msg: `${p.name} released. Half of his salary stays on the books until his contract ends.` };
@@ -888,7 +894,7 @@ function applyDecisions(lg: League) {
       // not signed: he leaves without a contract (no money on the books) and is a free agent
       if (!keep && p.tid === tid) {
         lg.teams[tid].roster = lg.teams[tid].roster.filter(x => x !== p.id);
-        p.tid = null; p.contract = { sal: MIN_SAL, exp: N - 1 }; p.noRfa = true;
+        p.tid = null; p.contract = { sal: MIN_SAL, exp: N - 1 }; p.noRfa = true; p.cut = { tid: tid!, s: N };
         fa.log.push({ st: 0, kind: 'release', pid: p.id, tid, desc: 'draft pick not signed', user: true });
       }
       continue;
@@ -1780,11 +1786,16 @@ function arrivals(lg: League, rng: Rng) {
     const st = (p as any).stash;
     if (st && st <= N) {
       const rights = (p as any).rights as string;
-      delete (p as any).stash; delete (p as any).rights;
-      if (lg.teams[rights] && lg.teams[rights].roster.length < ROSTER_MAX) {
-        p.tid = rights; addRoster(lg.teams[rights].roster, p.id);
-        p.contract = { sal: askingSalary(p, N), exp: N + 2 };
-      }
+      const away = (p as any).away;
+      delete (p as any).stash; delete (p as any).rights; delete (p as any).away;
+      p.contract = { sal: MIN_SAL, exp: N - 1 };
+      const sal = askingSalary(p, N), R = lg.teams[rights];
+      // over the hard cap with him: he is on the market, and the team keeps the right to go over the cap for him
+      if (R?.active && R.roster.length < ROSTER_MAX && payroll(lg, rights) + sal <= hardCap(lg)) {
+        p.tid = rights; addRoster(R.roster, p.id);
+        p.contract = { sal, exp: N + 2 };
+      } else if (R?.active) p.bird = rights;
+      if (away) lg.news.push({ s: N, t: `${p.name} is back in the league${p.tid ? ` with the ${R.name}` : ' and looks for a team'}.` });
     }
   }
 }
@@ -1796,6 +1807,7 @@ function arrivals(lg: League, rng: Rng) {
 export function recallStash(lg: League, pid: string): { ok: boolean; msg: string } {
   const p = lg.players[pid] as any;
   if (!p || !p.stash) return { ok: false, msg: 'He is not playing overseas.' };
+  if (p.away) return { ok: false, msg: `${p.name} is away from the league – he comes back when he is ready.` };
   const tid = p.rights as string, t = lg.teams[tid];
   if (!t) return { ok: false, msg: 'Nobody holds his rights.' };
   if (lg.phase === 'playoffs' || lg.phase === 'draft') return { ok: false, msg: 'Players can be brought over in free agency or during the regular season.' };
@@ -1821,7 +1833,7 @@ export function recallStash(lg: League, pid: string): { ok: boolean; msg: string
 export function aiRecallStash(lg: League, rng: Rng, chance = 1) {
   const S = lg.phase === 'regular' ? lg.season : lg.season + 1;
   for (const p of Object.values(lg.players) as any[]) {
-    if (!p.stash || p.retired || isHuman(lg, p.rights)) continue;
+    if (!p.stash || p.away || p.retired || isHuman(lg, p.rights)) continue;
     const t = lg.teams[p.rights];
     if (!t?.active || t.roster.length >= ROSTER_MAX) continue;
     const ovr = ovrOf(p.z);

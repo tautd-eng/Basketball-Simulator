@@ -850,7 +850,7 @@ function LoadScreen({ onLoad, onBack, onOnline, onPickTeam }: any) {
           <ul className="save-list">{rows.map((sv: any) => (
             <li key={sv.id}>
               {edit === sv.id
-                ? <span className="save-edit"><input value={name} onChange={e => setName(e.target.value)} aria-label="Save name" /><button className="small primary" onClick={async () => { const l = await loadLeague(sv.id); if (l) { l.saveName = name.trim() || sv.name; await saveLeague(l, sv.id); } setEdit(null); refresh(); }}>Save</button></span>
+                ? <span className="save-edit"><input value={name} onChange={e => setName(e.target.value)} aria-label="Save name" /><button className="small primary" onClick={async () => { await renameSave(sv.id, name.trim() || sv.name); setEdit(null); refresh(); }}>Save</button></span>
                 : <span className="sv-t"><SaveBadge sv={sv} size={34} /><span><b>{sv.name}</b>{sv.id.startsWith('online-') ? <span className="chip tiny">online</span> : null}{signed && !sv.id.startsWith('online-') ? (sv.inAcct ? <span className="chip tiny" title="Kept in your account – opens on any device">account</span> : <span className="chip tiny" title="Not in your account yet – it is copied there the next time it is saved">this device</span>) : null}<br /><span className="dim">{sv.label} · saved {new Date(Math.max(sv.updated, sv.newer || 0)).toLocaleString()}{sv.newer ? (sv.local ? ' · newer copy in your account' : ' · from your account') : ''}</span></span></span>}
               <span className="save-actions">
                 <button className="small primary" disabled={busyId === sv.id} onClick={() => open(sv)}>{busyId === sv.id ? 'Loading…' : 'Load'}</button>
@@ -1702,7 +1702,7 @@ function OverseasRights({ lg, tid, openPlayer }: any) {
             <td>{posLabel(p)}</td><td>{ageIn(p, lg.season)}</td><td><Ovr v={ovrOf(p.z, p.id)} /></td><td><PotGrade v={potOf(p, lg.season)} /></td>
             <td className="l dim">{p.draft ? `${p.draft.year}, No. ${p.draft.pick}` : '–'}</td>
             <td className="l dim">{p.stash - 1}–{String(p.stash).slice(2)}</td>
-            {mine && <td><button className="small primary" onClick={() => { const r = run(lg, { t: 'recall', pid: p.id }); setMsg(r.msg); bump(x => x + 1); if (r.ok) saveLeague(lg); }}>Bring over now</button></td>}
+            {mine && <td>{p.away ? <span className="dim">away</span> : <button className="small primary" onClick={() => { const r = run(lg, { t: 'recall', pid: p.id }); setMsg(r.msg); bump(x => x + 1); if (r.ok) saveLeague(lg); }}>Bring over now</button>}</td>}
           </tr>
         ))}</tbody>
       </table></div>

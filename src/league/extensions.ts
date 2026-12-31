@@ -49,6 +49,8 @@ export function userExtend(lg: League, pid: string, sal: number, years: number, 
   if (!extendable(lg, p)) return { ok: false, msg: 'Extensions are possible in the regular season until the trade deadline, for players whose contract ends this season – after that he goes to free agency.' };
   if (refuses(p, tid)) return { ok: false, msg: `${p.name} has asked for a trade – he won't talk about an extension.` };
   const N = lg.season + 1;
+  if (!Number.isFinite(sal) || !Number.isFinite(years)) return { ok: false, msg: 'That is not a contract.' };
+  years = Math.max(1, Math.min(5, Math.round(years)));
   const max = maxSalary(p, N);
   if (sal > max + 1e-9) return { ok: false, msg: `The most you can offer is a max contract: ${(max * 100).toFixed(1)}% of the cap.` };
   sal = Math.max(MIN_SAL, sal);

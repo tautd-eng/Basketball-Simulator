@@ -253,6 +253,9 @@ export async function renameSave(id: string, name: string) {
   const lg = await loadLeague(id);
   if (!lg) return;
   (lg as any).saveName = name;
+  const was = (await listSaves()).find(s => s.id === id)?.updated;
   await saveLeague(lg, id);
+  // a new name is not a new save: it keeps its place in the list (and “Continue” its league)
+  if (was) await upsertMeta({ id, name, updated: was, label: labelOf(lg), ...whoOf(lg) });
 }
 export async function clearLeague() { await deleteSave(slot); }

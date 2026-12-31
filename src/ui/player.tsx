@@ -338,7 +338,7 @@ export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades, op
 
   const [editFace, setEditFace] = useState(false);
   const [, bump] = useState(0);
-  const status = p.retired ? `Retired in ${p.retired}` : p.tid ? lg.teams[p.tid].name : p.prospect ? `Draft prospect – ${p.draft?.year} class` : (p as any).stash ? `Overseas – rights: ${lg.teams[(p as any).rights]?.abbr ?? '–'}` : 'Free agent';
+  const status = p.retired ? `Retired in ${p.retired}` : p.tid ? lg.teams[p.tid].name : p.prospect ? `Draft prospect – ${p.draft?.year} class` : (p as any).stash ? ((p as any).away ? `Away from the league${(p as any).rights ? ` – rights: ${lg.teams[(p as any).rights]?.abbr}` : ''}` : `Overseas – rights: ${lg.teams[(p as any).rights]?.abbr ?? '–'}`) : 'Free agent';
   const [recallMsg, setRecallMsg] = useState('');
   const [blockMsg, setBlockMsg] = useState('');
   useEffect(() => setBlockMsg(''), [pid]);
@@ -359,7 +359,7 @@ export function PlayerPanel({ lg, pid, close, openTeam, onChange, findTrades, op
             <p className="edit-row"><EditButton lg={lg} p={p} onSaved={() => { bump(x => x + 1); onChange?.(); }} /> <EditedChip lg={lg} p={p} /></p>
             {(p as any).treq && (p as any).treq.tid === p.tid && <p><span className="chip neg-chip" title={(p as any).treq.why === 'mood' ? 'He is unhappy with his situation: no extension, no re-signing – unless he is happy again (more minutes, winning)' : 'He will not extend or re-sign with this team'}>Has asked for a trade</span></p>}
             {p.draft?.tid && <p className="dim">Draft {p.draft.year}: No. {p.draft.pick} ({lg.teams[p.draft.tid]?.abbr ?? p.draft.tid})</p>}
-            {(p as any).stash && <p className="dim">Playing overseas – expected to come over for {(p as any).stash - 1}–{String((p as any).stash).slice(2)}.{(p as any).rights === lg.userTid && <> <button className="small primary" onClick={() => { const r = run(lg, { t: 'recall', pid: p.id }); setRecallMsg(r.msg); onChange?.(); bump(x => x + 1); }}>Bring him over now</button></>}</p>}
+            {(p as any).stash && <p className="dim">{(p as any).away ? 'Not playing in the league now – he came back in' : 'Playing overseas – expected to come over for'} {(p as any).stash - 1}–{String((p as any).stash).slice(2)}.{(p as any).rights === lg.userTid && !(p as any).away && <> <button className="small primary" onClick={() => { const r = run(lg, { t: 'recall', pid: p.id }); setRecallMsg(r.msg); onChange?.(); bump(x => x + 1); }}>Bring him over now</button></>}</p>}
             {recallMsg && <p className="hint">{recallMsg}</p>}
             {findTrades && p.tid && lg.userTid && lg.teams[p.tid]?.active && lg.phase !== 'fantasy' && <p className="def-row"><button className="small" onClick={() => findTrades(p.id)} title={p.tid === lg.userTid ? 'Deals other teams would take for him' : 'What it would take to get him'}>{p.tid === lg.userTid ? 'Find trades for him' : 'Find a trade for him'}</button>
               {p.tid === lg.userTid && (() => {

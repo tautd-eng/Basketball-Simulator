@@ -60,13 +60,16 @@ export interface Parts { prod: number; cost: number; years: number[] }
 
 /** Production and salary cost of a player for a team with this horizon. */
 export function playerParts(lg: League, p: Player, strategy: Horizon, shift = 0): Parts {
-  const S = lg.season;
+  // between the Finals and free agency the season is over: what counts starts with the next one – a contract that has
+  // just run out is only the right to talk to him first, not another year of play
+  const over = (lg.phase as string) === 'draft' || (lg.phase as string) === 'offseason';
+  const S = lg.season + (over ? 1 : 0);
   const age = ageIn(p, S);
   const hb = hiddenBoost(p.id);
-  const proj = projectBpm(p.z, age, 5).map(v => v + hb + shift);
+  const proj = (over && !(lg.off?.y === lg.season && lg.off.devDone) ? projectBpm(p.z, age - 1, 6).slice(1) : projectBpm(p.z, age, 5)).map(v => v + hb + shift);
   const w = HORIZON[strategy];
   // seasons left on his deal (this one included), an extension adds more
-  const left = Math.max(1, p.contract.exp - S + 1);
+  const left = Math.max(over ? 0 : 1, p.contract.exp - S + 1);
   const extLeft = p.ext ? Math.max(0, p.ext.exp - p.contract.exp) : 0;
   // a long injury takes away part of this season
   const n = Object.values(lg.teams).filter(t => t.active).length || 1;
@@ -80,7 +83,7 @@ export function playerParts(lg: League, p: Player, strategy: Horizon, shift = 0)
       const left = p.tid ? lg.schedule.filter(g => !g.done && (g.home === p.tid || g.away === p.tid)).length : G / 2;
       injF = left > 0 ? Math.max(0, 1 - Math.min(out, left) / left) : 0;
       injF1 = Math.max(0.15, 1 - Math.max(0, out - left) / G);
-    } else if (lg.phase === 'playoffs' || lg.phase === 'draft') injF1 = Math.max(0.15, 1 - out / G);
+    } else if (lg.phase === 'playoffs') injF1 = Math.max(0.15, 1 - out / G);
     else injF = Math.max(0.15, 1 - out / G);
     if (out >= 40) { injF *= 0.92; injF1 *= 0.92; }
   }
@@ -97,7 +100,8 @@ export function playerParts(lg: League, p: Player, strategy: Horizon, shift = 0)
     OUT_PTS.forEach((x, i) => (e += OUT_W[i] * prodOf(b + x * sd)));
     return e * hype;
   };
-  const retain = p.contract.rookie ? 0.8 : 0.55; // chance he stays after the deal (rights, restricted free agency)
+  // chance he stays after the deal (rights, restricted free agency); already a free agent in all but name: the rights alone
+  const retain = left + extLeft <= 0 ? (p.contract.rookie ? 0.5 : 0.2) : p.contract.rookie ? 0.8 : 0.55;
   let prod = 0, cost = 0;
   const years: number[] = [];
   for (let y = 0; y < 5; y++) {
