@@ -21,7 +21,7 @@ export interface Body {
   teamSocks?: boolean;                   // socks in the team colour
   fingerTape?: boolean;
 }
-export type AthPose = 'fall' | 'stumble' | 'stand' | 'run' | 'shoot' | 'jump' | 'stance' | 'celebrate' | 'rest' | 'dribble' | 'sit' | 'gather' | 'layup' | 'dunk' | 'hang' | 'hook' | 'block' | 'contest' | 'pass' | 'screen' | 'boxout' | 'reb' | 'follow' | 'fade' | 'goggles' | 'flex' | 'dismay' | 'windmill' | 'tomahawk' | 'fadekick' | 'shh' | 'nightnight' | 'shimmy' | 'land' | 'bpass' | 'shootlow' | 'swipe' | 'chin' | 'protect' | 'shield' | 'backdown' | 'poke' | 'ready' | 'hips';
+export type AthPose = 'fall' | 'stumble' | 'stand' | 'run' | 'shoot' | 'jump' | 'stance' | 'celebrate' | 'rest' | 'dribble' | 'sit' | 'gather' | 'layup' | 'dunk' | 'hang' | 'hook' | 'block' | 'contest' | 'pass' | 'screen' | 'boxout' | 'reb' | 'follow' | 'fade' | 'goggles' | 'flex' | 'dismay' | 'windmill' | 'tomahawk' | 'fadekick' | 'shh' | 'nightnight' | 'shimmy' | 'land' | 'bpass' | 'shootlow' | 'swipe' | 'chin' | 'protect' | 'shield' | 'backdown' | 'poke' | 'ready' | 'hips' | 'refup' | 'refgood' | 'refpoint';
 export interface AthOpts {
   H: number;          // standing height in canvas pixels
   face: number;       // 1 = facing right, -1 = left
@@ -36,6 +36,7 @@ export interface AthOpts {
   view?: 'side' | 'front' | 'back'; // profile, facing the camera, or running away from it
   name?: string;      // surname on the back of the jersey
   suit?: string;      // a coach: suit of this colour (long sleeves and trousers)
+  ref?: boolean;      // an official: the shirt (short sleeves) over trousers of the suit's colour
   hand?: number;      // dribbling hand (1 = front hand)
   headU?: number;     // head size unit (the same for everybody), defaults to H/100
   crisp?: boolean;    // hard pixel edges (cartoon pixel-art look)
@@ -382,6 +383,18 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         thA = 0.06; bdA = 0.1; thB = -0.06; bdB = 0.1; splay = 0.1;
         uA = -0.45; fA = 0.75; uB = -0.45; fB = 0.75; spreadA = 0.8; spreadB = 0.8;
         break;
+      case 'refup': // an official's arm straight up: a three is in the air, a foul, a violation
+        hipY += 0.5 * u; thA = 0.05; bdA = 0.1; thB = -0.03; bdB = 0.08; splay = 0.09; if (amp > 0.25) runLegs();
+        uA = Math.PI - 0.12; fA = Math.PI - 0.02; spreadA = 0.12; uB = -0.1; fB = 0.15; spreadB = 0.12;
+        break;
+      case 'refgood': // both arms up: it counts three
+        hipY += 0.5 * u; thA = 0.05; bdA = 0.1; thB = -0.03; bdB = 0.08; splay = 0.09; if (amp > 0.25) runLegs();
+        uA = Math.PI - 0.22; fA = Math.PI - 0.04; spreadA = 0.3; uB = Math.PI - 0.42; fB = Math.PI - 0.12; spreadB = 0.3;
+        break;
+      case 'refpoint': // that way: the arm straight out, the whistle in the other hand
+        hipY += 0.5 * u; thA = 0.16; bdA = 0.1; thB = -0.14; bdB = 0.12; splay = 0.09; if (amp > 0.25) runLegs();
+        uA = 1.5; fA = 1.56; spreadA = 1.3; uB = 0.7; fB = 2.5; spreadB = 0.3;
+        break;
       case 'land': // coming down: knees and hips soak it up, arms out for balance
         hipY += 7 * u; lean = 0.14;
         thA = 0.45; bdA = 0.95; thB = -0.02; bdB = 0.7;
@@ -607,8 +620,8 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     const sk = back ? skinD : skin;
     const w = 5.3 * u * lw;
     const sleeve = !!b.sleeve && ((b.sleeve > 0) === !back);
-    const sc = o.suit ? (back ? shade(o.suit, 0.8) : o.suit) : sleeve ? (back ? '#1b1b1b' : '#262626') : sk;
-    if (o.suit) {
+    const sc = o.suit && !o.ref ? (back ? shade(o.suit, 0.8) : o.suit) : sleeve ? (back ? '#1b1b1b' : '#262626') : sk;
+    if (o.suit && !o.ref) {
       limb(ctx, A.s0.x, A.s0.y, A.el.x, A.el.y, w * 1.05, w * 0.8, sc);
       const mx = A.el.x + (A.ha.x - A.el.x) * 0.8, my = A.el.y + (A.ha.y - A.el.y) * 0.8;
       limb(ctx, A.el.x, A.el.y, mx, my, w * 0.85, w * 0.8, sc);
@@ -662,11 +675,11 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     // the trapezius sloping from the neck to the shoulders, then the deltoids (the jersey straps sit on them)
     if (view !== 'back' || true) for (const S0 of [s1, s2]) {
       const dir = Math.sign(S0.x - sh.x) || 1;
-      poly(ctx, [[sh.x + dir * 2.2 * u, sh.y - 3.4 * u], [S0.x - dir * 0.5 * u, S0.y - 1.3 * u], [S0.x, S0.y + 1.2 * u], [sh.x, sh.y + 1.2 * u]], S0 === lit ? skin : skinD);
+      poly(ctx, [[sh.x + dir * 2.2 * u, sh.y - 3.4 * u], [S0.x - dir * 0.5 * u, S0.y - 1.3 * u], [S0.x, S0.y + 1.2 * u], [sh.x, sh.y + 1.2 * u]], o.ref ? (S0 === lit ? k.jersey : tone(k.jersey, 0.82)) : S0 === lit ? skin : skinD);
     }
-    oval(ctx, s1.x, s1.y + 0.9 * u, 3.5 * u * lw, 3.4 * u, s1 === lit ? skin : skinD);
-    oval(ctx, s2.x, s2.y + 0.9 * u, 3.5 * u * lw, 3.4 * u, s2 === lit ? skin : skinD);
-    if (!FLAT) { const L0 = lit; oval(ctx, L0.x - 0.6 * u, L0.y, 1.6 * u, 1.3 * u, skinL); }
+    oval(ctx, s1.x, s1.y + 0.9 * u, 3.5 * u * lw, 3.4 * u, o.ref ? (s1 === lit ? k.jersey : tone(k.jersey, 0.82)) : s1 === lit ? skin : skinD);
+    oval(ctx, s2.x, s2.y + 0.9 * u, 3.5 * u * lw, 3.4 * u, o.ref ? (s2 === lit ? k.jersey : tone(k.jersey, 0.82)) : s2 === lit ? skin : skinD);
+    if (!FLAT && !o.ref) { const L0 = lit; oval(ctx, L0.x - 0.6 * u, L0.y, 1.6 * u, 1.3 * u, skinL); }
     const wl = { x: hipC.x - hipW / 2, y: hipC.y - 1 * u }, wr = { x: hipC.x + hipW / 2, y: hipC.y - 1 * u };
     const tl = { x: sh.x - shW / 2 + 3 * u, y: sh.y - 0.5 * u }, tr = { x: sh.x + shW / 2 - 3 * u, y: sh.y - 0.5 * u };
     const al = { x: sh.x - shW / 2 + 1.2 * u, y: sh.y + 7.5 * u }, ar = { x: sh.x + shW / 2 - 1.2 * u, y: sh.y + 7.5 * u };

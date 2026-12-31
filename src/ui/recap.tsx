@@ -64,7 +64,7 @@ export function commentary(pbp: any[], n: number, names: Record<string, string>,
     if (e.k === 'miss3' && late && Math.abs(margin) <= 3 && st) return `${nm(shooter)} for the lead… no good!`;
     if (e.k === 'drb') { const r = who(e, 'drb'); if (r) return pick(seed, [`${nm(r)} cleans the glass.`, `Rebound ${nm(r)}.`, `${nm(r)} comes down with it.`]); }
     if ((e.k === 'ft' || e.k === 'ftm') && shooter) return `${nm(shooter)} at the line${st ? ` – ${st.pts} points tonight` : ''}.`;
-    if (e.k === 'foul') { const f = who(e, 'pf'); if (f) return `Whistle – foul on ${nm(f)}.`; }
+    if (e.k === 'foul') { if (e.q) return ''; const f = who(e, 'pf'); if (f) return `Whistle – foul on ${nm(f)}.`; }
     if ((e.k === 'miss2' || e.k === 'miss3') && st && !e.bk) return pick(seed, [`${nm(shooter)} can't connect.`, `${nm(shooter)} misses${e.k === 'miss3' ? ' from three' : ''}.`, `No good from ${nm(shooter)}.`]);
     if (e.k === 'orb') { const r = who(e, 'orb'); return r ? `${nm(r)} on the offensive glass – another chance.` : ''; }
     if (e.k === 'timeout') return `Timeout ${team || 'on the floor'}${run.a >= 8 ? ` – ${abbr[run.side]} on a ${run.a}–0 run` : ''}.`;

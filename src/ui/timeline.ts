@@ -32,13 +32,15 @@ export class Timeline {
       const gap = Math.max(0, e.t - g);
       let len: number;
       const k = e.k;
-      if (gap > 0) {
+      if (e.q) len = 0.04;   // only noted
+      else if (gap > 0) {
         // live play; earlier inserted time (rebounds) is paid back from the next possession
         len = Math.max(gap * 0.55, gap - debt);
         debt = Math.max(0, debt - (gap - len));
         // the ball changed hands: the new offence has to cross the floor before it can shoot
       const turned = fresh && poss === e.s;
-      const min = isShot(k) ? ((e as any).fb ? 3.4 : turned ? 3.7 : 1.5) : k === 'tov' ? (turned ? 2.4 : 1.2) : k === 'foul' ? (/^Intentional/.test(e.txt) ? 2.6 : 1.2) : 0.4;
+      const inb = !!prev && (prev.k === 'make2' || prev.k === 'make3' || prev.k === 'ft');   // out of the net: taken out, thrown in, brought up
+      const min = isShot(k) ? ((e as any).fb ? 3.4 : turned ? Math.max(3.7, Math.min(inb ? 5.4 : 4.4, gap * 1.4 + 1)) : 1.5) : k === 'tov' ? (turned ? 2.4 : 1.2) : k === 'foul' ? (/^Intentional/.test(e.txt) ? 2.6 : 1.2) : 0.4;
         if (len < min) { debt += min - len; len = min; }
       } else if (k === 'orb' || k === 'drb') { len = prev && (prev.k === 'ftm') ? 1.0 : 1.1; debt += len; }
       else if (k === 'foul') len = /^Intentional/.test(e.txt) ? 2.6 : prev && isShot(prev.k) ? 0.9 : 1.1;   // (an intentional foul: the ball comes in and he has to get to his man)
@@ -55,7 +57,10 @@ export class Timeline {
       if (k === 'make2' || k === 'make3' || k === 'drb' || k === 'tov' || k === 'period' || (k === 'ft' && this.lastFt(i))) { sc0 = g; scb = 24; }
       // a blocked shot never hit the rim: the offence keeps the ball but the shot clock runs on
       else if (k === 'orb' && !(prev && (prev as any).bk)) { sc0 = g; scb = this.orbReset; }
+      if (e.q) continue;
       prev = e;
+      // a common foul: the whistle, the ball to the official, everybody to his place for the ball in from the side
+      if (k === 'foul' && gap > 0 && !/^Intentional/.test(e.txt)) { const n = this.evs[i + 1]; if (n && n.k !== 'ft' && n.k !== 'ftm' && n.k !== 'timeout') v += 1.5; }
       // last two minutes of the fourth quarter and of overtime: the clock stops after a made basket until the inbound
       if ((k === 'make2' || k === 'make3') && e.p >= 4 && e.c <= 120 && e.c > 0) v += 2.6;
       // who has the ball after this event

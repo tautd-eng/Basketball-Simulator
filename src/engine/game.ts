@@ -340,6 +340,7 @@ export interface PbpEv {
   v?: string;                               // turnover type: strip, pick (intercepted pass), bad (pass out of bounds), travel, oob, clock (shot clock), charge (offensive foul)
   fb?: 1;                                   // fast break
   bk?: 1;                                   // the miss was a blocked shot
+  q?: 1;                                    // a foul with nothing to show for it (nobody stops play for it on the broadcast)
   call?: string;                            // the offence's situational call (milk, quick, hold, two4one, three)
   d?: [string, string, number][];          // stat deltas [pid, stat, n]
   on?: { h: string[]; a: string[] };       // lineups after a substitution
@@ -902,6 +903,20 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     return g;
   };
 
+  /** A common foul on the ball (no free throws) belongs in the middle of the trip, before the shot – not after the
+   *  basket. In the play-by-play it goes where it happened: a few seconds in, and the ball comes in from the side. When
+   *  the team is already over the limit (it would mean free throws) or the trip was too quick, it is only noted. */
+  const sideOutFoul = (L: PbpEv[], from: number, t0: number, rem0: number) => {
+    const f = L.pop()!, first = L[from], gap = first ? first.t - t0 : 0;
+    let team = 0; for (const e of L) if (e.k === 'foul' && e.p === f.p && e.s === f.s) team++;
+    const at = Math.round(Math.max(2, Math.min(9, gap * 0.45)));
+    if (!first || L.slice(from).some(e => e.k === 'foul') || gap < 5 || gap - at < 3 || team >= (f.p > 4 ? 3 : 4) || rem0 - gap < 1) { f.q = 1; L.push(f); return; }
+    const prev = L[from - 1];
+    f.t = Math.round(t0) + at; f.c = Math.max(0, Math.round(rem0 - at)); f.hs = prev?.hs ?? 0; f.as = prev?.as ?? 0;
+    if (prev && f.t < prev.t) { f.t = prev.t; f.c = prev.c; }
+    L.splice(from, 0, f);
+  };
+
   logSubs([], []);
   while (true) {
     const plen = period <= 4 ? 720 : 300;
@@ -944,6 +959,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       // a team that crashes the offensive glass gives up more breaks after its misses
       fastBreak = defCall !== 'foul' && rem > 4 && rng.chance((ended === 'stl' ? C.fbStl : ended === 'drb' ? C.fbDrb * (1 + 1.1 * def.tac.crash) * (1 - ((off.tac.dreb ?? 0) < 0 ? 0.9 : 0.6) * (off.tac.dreb ?? 0)) : 0) * pushes * (1 + 0.15 * off.paceZ + 0.15 * off.tac.pace) * Math.exp(ATHX.fbFreq * (avgAth(off.on) - avgAth(def.on))));
       ended = 'dead';
+      const logFrom = log ? log.length : 0, possT = elapsed, possRem = rem;   // where this trip starts in the play-by-play
       // --- one possession (may contain several plays through offensive rebounds)
       let first = true;
       let possEnded = false;
@@ -990,7 +1006,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
         if (rem <= 0) possEnded = true;
       }
       // silent (non-shooting, non-bonus) fouls by the defence
-      if (rem > 0 && rng.chance(C.silentPf * E.pf * leaguePf * 10 * (1 + 0.3 * (def.tac.phys ?? 0)) * (fitN?._pf?.[0] ?? 1))) foulOn(def);
+      if (rem > 0 && rng.chance(C.silentPf * E.pf * leaguePf * 10 * (1 + 0.3 * (def.tac.phys ?? 0)) * (fitN?._pf?.[0] ?? 1))) { foulOn(def); if (log) sideOutFoul(log, logFrom, possT, possRem); }
       offense = def;
       // substitutions only on a dead ball: a whistle (free throws, a violation, a ball out of bounds, a timeout)
       // or a made basket in the last two minutes, when the clock stops – never on a live rebound or a steal.
