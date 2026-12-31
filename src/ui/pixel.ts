@@ -868,7 +868,8 @@ export class PixelCourt {
       if (it.live && this.looseT > 0.4 && !(this.pickup && this.pickup.pid === this.inbPid) && (b.d < 0.3 || b.d > WID - 0.3 || b.x < 0.3 || b.x > LEN - 0.3)) { b.d = Math.max(0.6, Math.min(WID - 0.6, b.d)); b.x = Math.max(0.6, Math.min(LEN - 0.6, b.x)); }
       if (this.looseT > 0.3) {
         const side = this.possSide(this.cur);
-        const p = this.on(side).sort((a, c) => hyp(a.x - b.x, a.d - b.d) - hyp(c.x - b.x, c.d - b.d))[0];
+        const pk = this.pickup && this.looseT < 2 ? this.P(this.pickup.pid) : null;   // (somebody is on his way to it already: nobody else goes)
+        const p = pk && pk.side === side && hyp(pk.x - b.x, pk.d - b.d) < 16 ? pk : this.on(side).sort((a, c) => hyp(a.x - b.x, a.d - b.d) - hyp(c.x - b.x, c.d - b.d))[0];
         if (p) {
           if (hyp(p.x - b.x, p.d - b.d) < 2.4) { this.give(p.pid); this.looseT = 0; }
           // nobody is getting to it (the play has moved on): it is rolled to the nearest man, low along the floor
@@ -1480,7 +1481,7 @@ export class PixelCourt {
     // a loose ball on the floor is picked up when the man going for it gets there
     if (this.pickup) {
       const pl = this.P(this.pickup.pid);
-      if (!pl || this.ball.holder || (this.ball.fly && this.ball.fly.to)) this.pickup = null;
+      if (!pl || this.ball.holder || (this.ball.fly && this.ball.fly.to)) { const then = this.pickup.then; this.pickup = null; if (pl && then && this.ball.holder === pl.pid) this.soon = { at: this.v + 0.2, pid: pl.pid, fn: then }; }   // (he has it already)
       else if (!this.ball.fly && hyp(pl.tx - this.ball.x, pl.td - this.ball.d) > 3 && !(pl.beh.k === 'arrive' && pl.beh.at > this.v)) { const io = pl.pid === this.inbPid; this.go(pl, io ? this.ball.x : Math.max(0.8, Math.min(LEN - 0.8, this.ball.x)), io ? this.ball.d : Math.max(0.8, Math.min(WID - 0.8, this.ball.d)), Math.max(pl.spd, RUN)); }   // whatever else he was told, he goes for the ball first
       else if (!this.ball.fly && hyp(pl.x - this.ball.x, pl.d - this.ball.d) < (this.ball.d < 0 || this.ball.d > WID || this.ball.x < 0 || this.ball.x > LEN ? 3.2 : 2.2)) { const then = this.pickup.then, pid = pl.pid; this.give(pid); this.pickup = null; if (then) this.soon = { at: this.v + 0.24, pid, fn: then }; }   // he gathers it first, then plays it
     }
@@ -1535,7 +1536,7 @@ export class PixelCourt {
       if (!p) { b.holder = null; return; }
       b.x = p.x + p.face * 0.9; b.d = p.d + 0.5;
       const up = p.pose === 'shoot' || p.pose === 'jump' || p.pose === 'rest';
-      b.z = up ? 7.5 + p.z : 0.6 + 2.8 * Math.abs(Math.sin(this.v * 7.5));
+      b.z = up ? 7.5 + p.z : p.pid === this.inbPid ? 4.4 : 0.6 + 2.8 * Math.abs(Math.sin(this.v * 7.5));
     } else {
       // loose: it bounces, each time lower, and rolls a little way
       if (b.vz === undefined) b.vz = 0;
@@ -1597,9 +1598,9 @@ export class PixelCourt {
     const it = this.tl?.items[Math.min(this.cur, (this.tl?.items.length ?? 1) - 1)], k = it?.e.k ?? '', hp = this.P(this.ball.holder);
     const phase = it && k === 'period' && it.e.p >= 4 && this.v > it.b - 2.4 ? 'tip' : !it || k === 'timeout' || k === 'period' || k === 'end' ? 'break' : this.cur === 0 || (this.cur === 1 && this.v < it.a + 1.1 && this.tl!.items[0].e.k === 'sub') || (this.v < this.tipUntil && it.live) ? 'tip' : k === 'ft' || k === 'ftm' ? 'ft' : 'live';
     const out = this.comingOut();
-    const s = phase === 'ft' ? it!.e.s as Side : out ? this.possSide(this.cur) : hp && !this.ball.fly ? hp.side : null, b = this.ballPos();
+    const s = phase === 'ft' ? it!.e.s as Side : out && !it!.net ? this.possSide(this.cur) : hp && !this.ball.fly ? hp.side : null, b = this.ballPos();
     const I = this.P(this.inbPid);
-    return { att: s ? this.dir(s) : 0, phase, ball: { x: b.x, d: b.d }, set: phase === 'ft' && this.ball.holder === this.pidOf(it!.e, 'fta') && !this.ball.fly || phase === 'ft' && this.v > it!.b - 0.9, bodies: [...this.players.values()], side: I && !this.inbDone && (I.td < 0 || out) ? { x: I.tx, d: I.td } : null };
+    return { att: s ? this.dir(s) : 0, phase, ball: { x: b.x, d: b.d }, set: phase === 'ft' && this.ball.holder === this.pidOf(it!.e, 'fta') && !this.ball.fly || phase === 'ft' && this.v > it!.b - 0.9, bodies: [...this.players.values()], side: I && !this.inbDone && (I.td < 0 || (out && !it!.net)) ? { x: I.tx, d: I.td } : null };
   }
   private crewStep(h: number) {
     if (!this.arena) return;
@@ -2032,7 +2033,7 @@ export class PixelCourt {
    * moves around while the shot clock runs, then the final action starts at `finStart` and lasts until `end`.
    * Returns the time the final action starts and who should have the ball then.
    */
-  private possession(k: number, end: number, finDur: number, needBall: string | null, add: Add, r: () => number, opts: { fb?: boolean; quick?: boolean; receiver?: string | null } = {}) {
+  private possession(k: number, end: number, finDur: number, needBall: string | null, add: Add, r: () => number, opts: { fb?: boolean; quick?: boolean; receiver?: string | null; shot?: { pid: string | null; at: number } } = {}) {
     const items = this.tl!.items, e = items[k].e;
     const off = this.possSide(k), def = other(off);
     const B = this.basket(off), O = this.basket(def), s = this.dir(off);
@@ -2064,7 +2065,7 @@ export class PixelCourt {
     // a jump ball in overtime: the ten are usually standing around the circle already; if not, they walk there first
     const walk = h.how !== 'tip' || k <= 1 ? 0 : this.ringSpots().every(([p, q]) => hyp(p.x - q.x, p.d - q.d) < 6) ? 0.5 : 3;
     let inb: PSprite | null = null;
-    const pre = items[k].pre ?? 0;   // they come out of a break: everybody is in his place and the ball is handed over before the clock starts
+    const net = !!items[k].net, pre = items[k].pre ?? 0;   // they come out of a break: everybody is in his place and the ball is handed over before the clock starts
     // the inbounder is never the man the play is for (the shooter, the man who needs the ball, the receiver): he has to get open
     const busy = new Set([opts.receiver, needBall, this.pidOf(e, 'fga'), this.pidOf(e, 'tov')].filter(Boolean) as string[]);
     const free = (p: PSprite) => !busy.has(p.pid);
@@ -2077,8 +2078,8 @@ export class PixelCourt {
       // already standing out of bounds with the ball (the same inbound planned again): he takes it out
       const hOut = this.ball.holder ? this.P(this.ball.holder) : null;
       if (hOut && hOut.side === off && (hOut.x < 0 || hOut.x > LEN)) inb = hOut;
-      if (pre) inb = o.find(p => p !== pg && free(p) && this.posN(p.pid) >= 3) ?? o.find(p => p !== pg && free(p)) ?? inb;
-      first = opts.receiver ?? (inb === pg ? o[1]?.pid : pg?.pid) ?? null; pA = 1.7;
+      if (pre && !net) inb = o.find(p => p !== pg && free(p) && this.posN(p.pid) >= 3) ?? o.find(p => p !== pg && free(p)) ?? inb;
+      first = opts.receiver ?? (inb === pg ? o[1]?.pid : pg?.pid) ?? null; pA = fb ? 2 : end > 11 ? 2.9 : 2.4;   // he has to get the ball, step out behind the line and look up
       if (inb && first === inb.pid) first = (inb === pg ? o[1]?.pid : pg?.pid) ?? null;
       if (pre) pA = 0.6;
     } else if (h.how === 'rebound') {
@@ -2109,7 +2110,7 @@ export class PixelCourt {
     const need = pA + pB + finDur;
     const sc = need > end ? Math.max(0.25, end / need) : 1;
     const tB = pA * sc, tC = tB + pB * sc, tD = Math.max(tC, end - finDur * sc);
-    if (pre && inb) this.comeOut(pre, !!items[k].out, off, h, inb, first, end, r);
+    if (pre && inb && !net) this.comeOut(pre, !!items[k].out, off, h, inb, first, end, r);
     add(0, () => { this.finalAt = this.tl!.items[k].a + tD; });   // until then it is the team's offence against a set defence (also on a trip that ends in a turnover or a foul)
     // the defence's scheme on this trip
     const scheme = (e.dsc ?? 'man') as 'man' | 'zone' | 'switch' | 'press';
@@ -2127,29 +2128,36 @@ export class PixelCourt {
     if (scheme === 'zone' && !fb) add(Math.max(0.3, tC - 0.8 * sc), () => { this.setZone(def); this.call(def, `${this.abbr(def)} in a ${this.zoneShape(def)} zone`); });
     else if (scheme === 'switch' && !fb) add(Math.max(0.3, tC - 0.5 * sc), () => { if (r() < 0.18) this.call(def, `${this.abbr(def)} switching everything`); });
     else if (scheme === 'man' && !fb && e.k !== 'hold') add(Math.max(0.3, tC - 0.5 * sc), () => this.sayDefence(def));
+    const inSide = r() < 0.5 ? -1 : 1;   // the side of the basket he steps out on
+    const takeOut = () => {
+      const I = inb;
+      if (this.inbPid && this.inbPid !== I?.pid) this.endInbound();
+      this.inbPid = I?.pid ?? null; this.inbDone = false;   // the one man the referee lets stand out of bounds
+      // he picks the ball up under the basket, steps out behind the baseline and inbounds it
+      if (I) {
+        const bx = this.ball.holder || this.ball.fly ? O.x + s * 0.5 : this.ball.x, bd = this.ball.holder || this.ball.fly ? 25 : this.ball.d;
+        if (this.ball.holder && this.P(this.ball.holder)?.side !== off) { this.ball.holder = null; this.ball.x = bx; this.ball.d = bd; this.ball.z = 0.3; }
+        // once he has it he steps out behind the line, clear of the backboard, and turns to look up the floor
+        const stepOut = () => { if (this.ball.holder !== I.pid) return; const d1 = 25 + inSide * (4.5 + r() * 2.5); this.go(I, O.x - s * 6.6, d1, RUN / sc); };
+        this.pickup = { pid: I.pid, then: stepOut };
+        this.go(I, bx, bd, RUN / sc);
+      }
+      const f = this.P(first); if (f) this.go(f, O.x + s * 10, 25 + inSide * 8, RUN / sc);
+      this.retreat(def);
+    };
+    if (net && pre && h.how === 'inbound') this.early(pre, () => {
+      this.matchUp(off); takeOut();
+      const hs = this.homeSpots(off); for (const p of this.ord(off)) if (p !== inb && p.pid !== first) { const q = this.spot(off, hs.get(p.pid) ?? 'lc', 3, r); this.go(p, q.x, q.d, JOG * 1.2); }
+    });   // the clock stands: he takes it out before it starts again
     // --- phase A: the ball comes in
     add(0, () => {
       if (h.how !== 'orb' && h.how !== 'steal') this.matchUp(off);
       else if (!this.match.size) this.matchUp(off);
       else this.honest(off);   // keep the matchups, but anyone who came on in a substitution gets a man
       const others = this.ord(off).filter(p => p.pid !== first && p !== inb && p.pid !== holder);
-      if (pre && inb) { if (h.how === 'inbound') this.retreat(def); else this.guardAll(off); }   // they are in their places already, the ball is in his hands
-      else if (h.how === 'inbound') {
-        const I = inb;
-        if (this.inbPid && this.inbPid !== I?.pid) this.endInbound();
-        this.inbPid = I?.pid ?? null; this.inbDone = false;   // the one man the referee lets stand out of bounds
-        // he picks the ball up under the basket, steps out behind the baseline and inbounds it
-        if (I) {
-          const bx = this.ball.holder || this.ball.fly ? O.x + s * 0.5 : this.ball.x, bd = this.ball.holder || this.ball.fly ? 25 : this.ball.d;
-          if (this.ball.holder && this.P(this.ball.holder)?.side !== off) { this.ball.holder = null; this.ball.x = bx; this.ball.d = bd; this.ball.z = 0.3; }
-          this.pickup = { pid: I.pid };
-          const dGo = hyp(I.x - bx, I.d - bd);
-          this.go(I, bx, bd, RUN / sc);
-          add(Math.min(pA * sc * 0.55, 0.15 + dGo / (RUN / sc)), () => { this.go(I, O.x - s * 6.6, 25 + (r() - 0.5) * 7, JOG / sc); });
-        }
-        const f = this.P(first); if (f) this.go(f, O.x + s * 9, 25 + (r() < 0.5 ? -8 : 8), RUN / sc);
-        this.retreat(def);
-      } else if (h.how === 'side' || h.how === 'period') {
+      if (pre && inb && !(net && h.how !== 'inbound')) { if (h.how === 'inbound') this.retreat(def); else this.guardAll(off); }   // they are in their places already, the ball is in his hands
+      else if (h.how === 'inbound') takeOut();
+      else if (h.how === 'side' || h.how === 'period') {
         const keep = this.inbPid ? this.P(this.inbPid) : null;   // the same side-out planned again (a substitution in between): the same man takes it out
         const I = keep && keep.side === off && keep.pid !== first ? keep : inb, sx = this.sideX(off, h, end);   // a back-court side-out, or the front court
         if (this.inbPid && this.inbPid !== I?.pid) this.endInbound();
@@ -2223,13 +2231,22 @@ export class PixelCourt {
       const hp = this.P(holder); if (!hp || this.ball.holder === holder) return;
       const q = this.spot(off, this.homeSpots(off).get(holder) ?? 'lw', 3, r); this.go(hp, q.x, q.d, (fb ? SPRINT : RUN) / sc);
     });
-    if (first && holder !== first && h.how !== 'tip') add(Math.max(0.15, tB - 0.35 * sc), () => {
+    // out of the net: he throws it in from behind the end line, never from under the basket
+    const outYet = () => { const I = this.P(inb?.pid); return !I || this.ball.holder !== I.pid || I.x < -0.2 || I.x > LEN + 0.2; };
+    if (first && h.how === 'inbound' && !pre) {
+      for (let i = 0; i <= 8; i++) add(Math.max(0.15, tB - 0.35 * sc) + i * 0.11, () => {
+        if (this.inbPid !== inb?.pid || this.ball.holder === first || (this.ball.fly && this.ball.fly.to === first)) return;
+        if (i < 8 && (!outYet() || !this.ball.holder)) return;
+        if (this.pickup && !this.ball.holder && (!this.ball.fly || !this.ball.fly.to)) { const f1 = first; this.pickup.then = () => this.pass(f1); return; }
+        this.pass(first);
+      });
+    } else if (first && holder !== first && h.how !== 'tip') add(Math.max(0.15, tB - 0.35 * sc), () => {
       if (this.pickup && !this.ball.holder && (!this.ball.fly || !this.ball.fly.to)) { const f1 = first; this.pickup.then = () => this.pass(f1); return; }   // (also while the official's bounce is still on its way) // he passes it in as soon as he has it
       if (this.ball.holder !== first) this.pass(first);
     });
     // --- phase B: bring it up
     if (pB > 0) add(tB, () => {
-      const f = this.P(this.ball.holder) ?? this.P(first);
+      const f = (this.ball.holder === inb?.pid && first !== inb?.pid ? null : this.P(this.ball.holder)) ?? this.P(first);
       if (f) this.go(f, topX, 25 + (r() - 0.5) * 8, bSpd / sc);
       if (inb && this.pickup?.pid !== inb.pid && this.ball.holder !== inb.pid) { const q = this.spot(off, 're', 3, r); this.go(inb, q.x, q.d, RUN / sc); }   // not before he has passed it in
     });
@@ -2433,7 +2450,12 @@ export class PixelCourt {
     const scAtEnd = items2.scb - (items2.g1 - items2.sc0);
     if (scAtEnd <= 4 && items2.g1 - items2.g0 > 10 && !fb) add(Math.max(tC, end - 3), () => this.call(off, 'Shot clock winding down…'));
     // the ball to the man who starts the final action
-    if (needBall && needBall !== vh) add(Math.max(tC, tD - 0.5 * sc), () => this.pass(needBall));
+    if (needBall && needBall !== vh) add(Math.max(tC, tD - 0.5 * sc), () => {
+      // the shooter has it himself and there is no time for it to go across the floor and come back: he keeps it
+      const S = opts.shot, a = S && (this.ball.holder === S.pid || this.ball.fly?.to === S.pid) && S.pid !== needBall ? this.P(S.pid) : null, c = a ? this.P(needBall) : null;
+      if (S && a && c && this.v + 2 * (hyp(a.x - c.x, a.d - c.d) / 34 + 0.25) + 0.3 > this.tl!.items[k].a + S.at) return;
+      this.pass(needBall);
+    });
     return { tD, sc, off, def, B, s };
   }
 
@@ -2524,7 +2546,7 @@ export class PixelCourt {
       finDur = Math.max(1.2, (hp ? Math.abs(B.x - hp.x) : 50) / SPRINT + 0.5);
     }
     const needBall = type === 'putback' || type === 'fb' ? null : creator === actor && ['post', 'kick', 'offscreen', 'cut', 'highpost', 'dho'].includes(type) ? null : creator;
-    const P = this.possession(k, release, finDur, needBall, add, r, { fb: type === 'fb' });
+    const P = this.possession(k, release, finDur, needBall, add, r, { fb: type === 'fb', shot: { pid: actor, at: release } });
     const c = P.sc, T = (x: number) => P.tD + x * c;
     add(0, () => { this.finalAt = items[k].a + P.tD; this.act = new Set(); });
     add(P.tD, () => { this.act = new Set([actor, creator, screener].filter(Boolean) as string[]); });
@@ -4649,6 +4671,7 @@ export class PixelCourt {
     if (p.pt > 0) return p.pose;
     if (p.leaving) return 'stand';
     if (this.ball.holder === p.pid && !this.ball.fly) {
+      if (p.pid === this.inbPid) return Math.hypot(p.vx, p.vd) > 4 ? 'gather' : 'chin';   // taking it out of bounds: in both hands, no dribble
       // under pressure he protects it; a post player backs his man down
       if (this.backingDown(p)) return 'backdown';
       const dm = this.defOf(p.pid);
