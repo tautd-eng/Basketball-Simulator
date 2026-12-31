@@ -40,7 +40,7 @@ export class Timeline {
         // the ball changed hands: the new offence has to cross the floor before it can shoot
       const turned = fresh && poss === e.s;
       const inb = !!prev && (prev.k === 'make2' || prev.k === 'make3' || prev.k === 'ft');   // out of the net: taken out, thrown in, brought up
-      const min = isShot(k) ? ((e as any).fb ? 3.4 : turned ? Math.max(3.7, Math.min(inb ? 5.4 : 4.4, gap * 1.4 + 1)) : 1.5) : k === 'tov' ? (turned ? 2.4 : 1.2) : k === 'foul' ? (/^Intentional/.test(e.txt) ? 2.6 : 1.2) : 0.4;
+      const min = isShot(k) ? ((e as any).fb ? 3.4 : turned ? Math.max(3.7, Math.min(inb ? 6.4 : 5, gap * 1.5 + 1)) : 1.5) : k === 'tov' ? (turned ? Math.max(2.4, Math.min(inb ? 5.6 : 4, gap * 1.5 + 1)) : 1.2) : k === 'foul' ? (/^Intentional/.test(e.txt) ? 2.6 : fresh && inb ? Math.max(1.2, Math.min(5.2, gap * 1.5 + 1)) : 1.2) : 0.4;
         if (len < min) { debt += min - len; len = min; }
       } else if (k === 'orb' || k === 'drb') { len = prev && (prev.k === 'ftm') ? 1.0 : 1.1; debt += len; }
       else if (k === 'foul') len = /^Intentional/.test(e.txt) ? 2.6 : prev && isShot(prev.k) ? 0.9 : 1.1;   // (an intentional foul: the ball comes in and he has to get to his man)

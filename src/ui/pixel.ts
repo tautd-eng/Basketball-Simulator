@@ -1495,7 +1495,7 @@ export class PixelCourt {
       f.t += dt;
       const u = Math.min(1, f.t / f.dur);
       if (SOUND.on && this.heard(4.6)) { if (f.bounce && u0 < 0.62 && u >= 0.62) SOUND.bounce(this.panOf(b.x, b.d), 0.8); else if (u >= 1 && f.to && f.peak < 11) SOUND.hands(this.panOf(b.x, b.d)); }
-      if (f.to) { const r = this.P(f.to); if (r) { f.x1 = r.x + r.vx * (f.dur - f.t) * (f.lead ?? 0.3); f.d1 = r.d + r.vd * (f.dur - f.t) * (f.lead ?? 0.3); } } // the ball finds the hands
+      if (f.to) { const r = this.P(f.to); if (r) { f.x1 = r.x + r.vx * (f.dur - f.t) * (f.lead ?? 0.3); f.d1 = r.d + r.vd * (f.dur - f.t) * (f.lead ?? 0.3); if (r.x > 1 && r.x < LEN - 1 && r.d > 1 && r.d < WID - 1) { f.x1 = Math.max(1.5, Math.min(LEN - 1.5, f.x1)); f.d1 = Math.max(1.5, Math.min(WID - 1.5, f.d1)); } } } // the ball finds the hands
       if (f.at) { const q = f.at(); f.x1 = q.x; f.d1 = q.d; }   // into the hands of an official on the move
       b.x = f.x0 + (f.x1 - f.x0) * u; b.d = f.d0 + (f.d1 - f.d0) * u;
       const lin = f.z0 + (f.z1 - f.z0) * u;
@@ -2032,7 +2032,7 @@ export class PixelCourt {
     const dist = Math.max(0, (topX - startX) * s);
     const bSpd = fb ? SPRINT * 0.95 : slow ? WALK + 2 : opts.quick ? RUN : RUN * 0.8;
     // pushed up the floor in a hurry (not a clean break): he dribbles it as far as the time allows, then gives it up – no football passes
-    let pB = h.how === 'orb' ? 0 : opts.fb ? 0 : fb ? Math.max(0, Math.min(dist / bSpd, end / 0.85 - pA - finDur)) : dist / bSpd;
+    let pB = h.how === 'orb' ? 0 : opts.fb && !needBall ? 0 : fb ? Math.max(0, Math.min(dist / bSpd, end / 0.85 - pA - finDur)) : dist / bSpd;
     const need = pA + pB + finDur;
     const sc = need > end ? Math.max(0.25, end / need) : 1;
     const tB = pA * sc, tC = tB + pB * sc, tD = Math.max(tC, end - finDur * sc);
@@ -2765,8 +2765,11 @@ export class PixelCourt {
         add(Math.max(T(0), release - 1.0), () => { const a = A(); if (a) this.go(a, S.x, S.d, SPRINT); });
         for (let t0 = T(0) + 0.1; t0 < release - 0.9; t0 += 0.12) { const tt = t0; add(tt, () => {
           const a = A(), hp = this.P(this.ball.holder); if (!a || !hp || hp === a || hp.side !== off || this.ball.fly || hp.pid === this.inbPid || this.pendPass) return;
+          // whoever has it runs with it (the man who took the outlet does not stop where he caught it)
+          if ((B.x - hp.tx) * s > 24) this.go(hp, B.x - s * 20, Math.max(8, Math.min(42, hp.d + (25 - hp.d) * 0.35)), SPRINT * 1.05);
           const d = hyp(a.x - hp.x, a.d - hp.d), fl2 = d > 28 ? 0.3 + d / 45 : 0.1 + d / 48;
-          if (tt + fl2 > release - 0.95) this.pass(actor, false, false, true);
+          // he pushes it as far as he can and hits the man ahead in stride: a long throw only when time runs out
+          if (tt + fl2 > release - (d > 34 ? 0.5 : 0.85)) this.pass(actor, false, false, true);
         }); }
         add(Math.max(T(0), release - 0.85), () => { if (this.ball.holder !== actor && !(this.ball.fly && this.ball.fly.to === actor)) this.pass(actor); });
         break;
