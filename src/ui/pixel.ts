@@ -1655,12 +1655,12 @@ export class PixelCourt {
     const W = Math.ceil(H * 2), Hh = Math.ceil(H * 1.6);
     if (!s) { const c = document.createElement('canvas'); s = { c, x: c.getContext('2d')!, ox: 0, oy: 0, key: '', at: -9 }; this.refSpr.set(m.i, s); }
     const key = `${pose}|${m.view}|${m.face}|${H.toFixed(0)}`;
-    if (key !== s.key || bl < 1 || (sp > 0.8 ? this.frameN - s.at > 2 + this.lod : this.frameN - s.at > 9)) {
+    if (key !== s.key || bl < 1 || (sp > 0.8 || m.pt > 0 ? this.frameN - s.at > 2 + this.lod : this.frameN - s.at > 9)) {
       s.key = key; s.at = this.frameN;
       if (s.c.width < W || s.c.height < Hh) { s.c.width = Math.ceil(W * 1.1); s.c.height = Math.ceil(Hh * 1.1); }
       s.ox = Math.round(s.c.width / 2); s.oy = s.c.height - Math.ceil(H * 0.1);
       s.x.setTransform(1, 0, 0, 1, 0, 0); s.x.clearRect(0, 0, s.c.width, s.c.height);
-      drawAthlete(s.x, s.ox, s.oy, { H, light: true, headU: this.headU(m.d), face: m.face, pose, ph: pose === 'stand' ? time * 2.2 + m.i * 2 : m.ph, amp: Math.min(1, sp / 15), air: false, kit: REFKIT, body: { ...m.look, tee: REFKIT.jersey }, suit: '#1b1c21', ref: true, shorts: 0.9, font: this.font, num: m.view === 'back', view: m.view, from: bl < 1 ? m.from : undefined, blend: bl });
+      drawAthlete(s.x, s.ox, s.oy, { H, light: true, headU: this.headU(m.d), face: m.face, pose, ph: pose === 'stand' ? time * 2.2 + m.i * 2 : m.ph, amp: Math.min(1, sp / 15), air: false, kit: REFKIT, body: { ...m.look, tee: REFKIT.jersey }, suit: '#1b1c21', ref: true, shorts: 0.9, font: this.font, num: m.view === 'back', view: m.view, from: bl < 1 ? m.from : undefined, blend: bl, age: Math.max(0, time - (m.at ?? time)) });
     }
     g.save();
     g.globalAlpha = 0.45 * m.alpha; g.drawImage(softShadow(), X - H * 0.25, Y - H * 0.065, H * 0.5, H * 0.13);
@@ -3712,8 +3712,8 @@ export class PixelCourt {
       });
     }
     // his routine: a couple of dribbles, then he sets the ball, eyes on the rim
-    add(L - 1.45, () => { const p = this.P(sh); if (p && this.ball.holder === sh) this.setPose(p, 'gather', 0.45); });
-    add(L - 1.0, () => { const p = this.P(sh); if (p) { this.give(sh); this.setPose(p, 'gather', 0.2); } });
+    add(L - 1.45, () => { const p = this.P(sh); if (p && this.ball.holder === sh) this.setPose(p, 'gather', 0.68); });
+    add(L - 1.0, () => { const p = this.P(sh); if (p) { this.give(sh); if (p.pose !== 'gather') this.setPose(p, 'gather', 0.2); } });
     add(L - 0.8, () => { const p = this.P(sh); if (p) { this.give(sh); const bad = this.sk(sh, 'shoot') < 0.36; this.jump(p, bad ? 0.25 : 0.6, 0.45, bad ? 'shootlow' : 'shoot'); } });
     add(L - 0.6, () => this.setPose(this.P(sh), 'follow', 0.6));
     add(L - 0.65, () => this.flyBall(B.x, B.d, 10.2, 14, 0.62));
