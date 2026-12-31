@@ -3,7 +3,7 @@
 // user coaching one team (play calls, isolation, defence, substitutions, timeouts).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clutchStep, clutchAuto, seriesText } from '../league/league';
-import { CourtCanvas, SoundBtn, occasionOf, BoxPair, rosterMaps, fmtTxt, mmss, periodName, statsAt, onAt, looksFor } from './court';
+import { CourtCanvas, SoundBtn, occasionOf, boxOf, BoxPair, rosterMaps, fmtTxt, mmss, periodName, looksFor } from './court';
 import { OnFloor } from './live';
 import { colorsOf, TLogo } from './art';
 import { ShotChart } from './recap';
@@ -163,9 +163,12 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
     setPick(null);
   };
 
+  const seen = useMemo(() => boxOf(log.slice(0, shownUpto), Object.keys(maps.names)), [shownUpto, log, maps]);
   const boxRows = (side: 'h' | 'a') => {
-    if (final) return (side === 'h' ? final.home : final.away).players.filter((p: any) => p.st.min > 0).map((p: any) => ({ pid: p.pid, name: p.name, st: p.st, on: false })).sort((a: any, b: any) => b.st.min - a.st.min);
-    return (side === 'h' ? st.h : st.a).filter((p: any) => p.st.min > 0 || p.on).map((p: any) => ({ pid: p.pid, name: p.name, st: p.st, on: p.on })).sort((a: any, b: any) => Number(b.on) - Number(a.on) || b.st.min - a.st.min);
+    if (final && stage === 'final') return (side === 'h' ? final.home : final.away).players.filter((p: any) => p.st.min > 0).map((p: any) => ({ pid: p.pid, name: p.name, st: p.st, on: false })).sort((a: any, b: any) => b.st.min - a.st.min);
+    // while the game is on: only what has been shown (the engine is a possession ahead, or already at the end)
+    const ids: any[] = st ? (side === 'h' ? st.h : st.a) : (side === 'h' ? final.home : final.away).players;
+    return ids.map((p: any) => ({ pid: p.pid, name: p.name, st: seen.st[p.pid], on: seen.on[side].includes(p.pid) })).filter((r: any) => r.st.min > 0 || r.on).sort((a: any, b: any) => Number(b.on) - Number(a.on) || b.st.min - a.st.min);
   };
   const feed = log.slice(startLen.current, shownUpto).slice(-14).reverse();
   const won = final ? (userSide === 'h' ? final.home.pts > final.away.pts : final.away.pts > final.home.pts) : null;
@@ -177,13 +180,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   const serLine = ser ? `Game ${ser.hw + ser.lw + 1} · ${seriesText(lg, ser)}` : pin ? 'Play-in' : '';
   // the ten on the floor for the corners (court view): stats as of the play being shown
   const nums = useMemo(() => { const l = looksFor(maps.names); const o: any = {}; for (const k in l) o[k] = { num: l[k].num, ovr: l[k].ovr ?? 0, ht: l[k].ht ?? 78 }; return o; }, [maps]);
-  const corners = (() => {
-    if (!st) return null;
-    const cur: Record<string, any> = {};
-    for (const p of [...st.h, ...st.a]) cur[p.pid] = p.st;
-    const fb = { h: st.h.filter((p: any) => p.on).map((p: any) => p.pid), a: st.a.filter((p: any) => p.on).map((p: any) => p.pid) };
-    return { on: onAt(log, shownUpto, fb), st: statsAt(cur, log, shownUpto) };
-  })();
+  const corners = seen.on.h.length ? seen : null;
 
   return (
     <div className="overlay live-overlay" onClick={closeNow}>
@@ -192,7 +189,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
           <div className="sb-team away" style={{ ['--tc' as any]: colorsOf(away.tid, away.abbr)[0] }}><span className="sb-logo"><TLogo lg={lg} tid={away.tid} size={44} /></span><span className="sb-name"><span className="full">{away.name}</span><span className="abbr">{away.abbr}</span>{recOf(away) && <span className="sb-rec">{recOf(away)}</span>}</span><span className="sb-pts">{final && stage === 'final' ? final.away.pts : shownEv.as}</span></div>
           <div className="sb-mid">
             <span className="sb-clock">{stage === 'final' ? 'FINAL' : mmss(shownEv.c ?? 300)}</span>
-            <span className="sb-per">{stage === 'final' ? (final?.ot ? 'Final/OT' : 'Final') : periodName(shownEv.p ?? 4)}{spect || stage === 'final' ? '' : ` · ${userTeam.abbr} timeouts: ${st?.timeouts ?? 0}`}</span>
+            <span className="sb-per">{stage === 'final' ? (final?.ot ? 'Final/OT' : 'Final') : periodName(shownEv.p ?? 4)}{spect || stage === 'final' || !st ? '' : ` · ${userTeam.abbr} timeouts: ${st.timeouts}`}</span>
             {serLine && <span className="sb-series">{serLine}</span>}
           </div>
           <div className="sb-team home" style={{ ['--tc' as any]: colorsOf(home.tid, home.abbr)[0] }}><span className="sb-pts">{final && stage === 'final' ? final.home.pts : shownEv.hs}</span><span className="sb-name"><span className="full">{home.name}</span><span className="abbr">{home.abbr}</span>{recOf(home) && <span className="sb-rec">{recOf(home)}</span>}</span><span className="sb-logo"><TLogo lg={lg} tid={home.tid} size={44} /></span></div>
@@ -317,8 +314,8 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
           </ol>
         </div>
         <BoxPair openPlayer={openPlayer} teams={[
-          { label: away.name, score: final ? final.away.pts : st.as, color: colorsOf(away.tid, away.abbr)[0], rows: boxRows('a') },
-          { label: home.name, score: final ? final.home.pts : st.hs, color: colorsOf(home.tid, home.abbr)[0], rows: boxRows('h') },
+          { label: away.name, score: final && stage === 'final' ? final.away.pts : shownEv.as, color: colorsOf(away.tid, away.abbr)[0], rows: boxRows('a') },
+          { label: home.name, score: final && stage === 'final' ? final.home.pts : shownEv.hs, color: colorsOf(home.tid, home.abbr)[0], rows: boxRows('h') },
         ]} />
 
         {confirmClose && stage !== 'final' && (

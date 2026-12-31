@@ -199,14 +199,18 @@ export function FloorCorners({ on, st, names, nums, teams, top }: any) {
 }
 
 /** Stats as they stood after the first n events: the totals now, less what came in the events not yet shown. */
-export function statsAt(cur: Record<string, any>, events: any[], n: number) {
-  const out: Record<string, any> = {};
-  for (const pid in cur) out[pid] = { ...cur[pid] };
-  for (let i = n; i < events.length; i++) for (const [pid, k, v] of events[i]?.d ?? []) if (out[pid]) out[pid][k] = (out[pid][k] ?? 0) - v;
-  return out;
-}
-/** Who is on the floor after the first n events (the latest lineup event), else the fallback. */
-export function onAt(events: any[], n: number, fallback: any) {
-  for (let i = Math.min(n, events.length) - 1; i >= 0; i--) if (events[i]?.on) return events[i].on;
-  return fallback;
+/** The box score and the ten on the floor after the events shown so far – nothing that has not been seen yet. */
+export function boxOf(shown: any[], pids: string[], t?: number) {
+  const st: Record<string, any> = {};
+  const get = (pid: string) => (st[pid] ??= { min: 0, pts: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, orb: 0, drb: 0, ast: 0, stl: 0, blk: 0, tov: 0, pf: 0 });
+  let on = { h: [] as string[], a: [] as string[] }, prevT = 0;
+  const run = (dt: number) => { if (dt > 0) for (const pid of [...on.h, ...on.a]) get(pid).min += dt / 60; };
+  for (const e of shown) {
+    run(e.t - prevT); prevT = e.t;
+    if (e.d) for (const [pid, k, v] of e.d) get(pid)[k] += v;
+    if (e.on) on = e.on;
+  }
+  run((t ?? prevT) - prevT);
+  for (const pid of pids) get(pid);
+  return { st, on };
 }

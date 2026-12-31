@@ -3,7 +3,7 @@
 // on the pixel court or the shot chart, with both teams' box scores side by side.
 import { Skills } from './skills';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CourtCanvas, SoundBtn, occasionOf, BoxPair, rosterMaps, fmtTxt, mmss, periodName, looksFor, FloorCorners } from './court';
+import { CourtCanvas, SoundBtn, occasionOf, boxOf, BoxPair, rosterMaps, fmtTxt, mmss, periodName, looksFor, FloorCorners } from './court';
 import { colorsOf, TLogo } from './art';
 import { natural, posLabel } from './positions';
 import { Timeline } from './timeline';
@@ -74,23 +74,7 @@ export function LiveGame({ lg, data, close, openPlayer, hold }: any) {
   const maps = useMemo(() => rosterMaps([res.home.players, res.away.players].map(b => b.map((p: any) => ({ pid: p.pid, name: p.name }))), pid => lg.players[pid]?.pos ?? 'F'), [res]);
 
   // live box score: replay stat deltas and minutes from lineups
-  const box = useMemo(() => {
-    const st: Record<string, any> = {};
-    const get = (pid: string) => (st[pid] ??= { min: 0, pts: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, orb: 0, drb: 0, ast: 0, stl: 0, blk: 0, tov: 0, pf: 0 });
-    let on = { h: [] as string[], a: [] as string[] };
-    let prevT = 0;
-    for (const e of shown) {
-      const dt = e.t - prevT;
-      if (dt > 0) for (const pid of [...on.h, ...on.a]) get(pid).min += dt / 60;
-      prevT = e.t;
-      if (e.d) for (const [pid, k, v] of e.d) get(pid)[k] += v;
-      if (e.on) on = e.on;
-    }
-    const dt = Math.max(0, t - prevT);
-    for (const pid of [...on.h, ...on.a]) get(pid).min += dt / 60;
-    for (const b of [res.home, res.away]) for (const p of b.players) get(p.pid);
-    return { st, on };
-  }, [n, Math.floor(t)]);
+  const box = useMemo(() => boxOf(shown, [res.home, res.away].flatMap(b => b.players.map((p: any) => p.pid)), t), [n, Math.floor(t)]);
 
   const nums = useMemo(() => { const l = looksFor(maps.names); const o: Record<string, { num: number; ovr: number }> = {}; for (const k in l) o[k] = { num: l[k].num, ovr: l[k].ovr ?? 0, ht: l[k].ht ?? 78 }; return o; }, [res]);
   const abbr = { h: home.abbr, a: away.abbr };
