@@ -105,6 +105,11 @@ type Add = (at: number, fn: () => void) => void;
 interface How { how: 'inbound' | 'rebound' | 'orb' | 'steal' | 'side' | 'period' | 'tip'; pid?: string | null; back?: boolean }
 
 // running speeds, feet per second
+/** what can only be shown from the side */
+const SIDEWAYS = new Set<string>(['dunk', 'windmill', 'tomahawk', 'hook', 'fadekick', 'backdown', 'shield', 'poke', 'swipe', 'bpass', 'fall', 'stumble', 'hang']);
+const SHOTS = new Set<string>(['shoot', 'shootlow', 'layup', 'dunk', 'windmill', 'tomahawk']);
+/** … and what is aimed at the rim: from a corner he has his back to us, or his chest */
+const ATRIM = new Set<string>(['shoot', 'shootlow', 'follow', 'gather', 'fade', 'layup']);
 const J0 = 0.09;   // the share of a jump spent loading the legs
 const WALK = 5, JOG = 11, RUN = 16, SPRINT = 22, ACC = 32;
 /** after these, a jump ends in a landing (knees bent a moment) */
@@ -723,6 +728,7 @@ export class PixelCourt {
     if (blk) { const u = blk.u, need = 8.7 - (4.8 - 0.2 * u); peak = Math.max(peak, Math.min(13.5, 5 + need / (4 * u * (1 - u)))); dur = Math.max(dur, 0.24 + dist / 36); low = false; }
     // (not later than he needs it for his shot)
     if (this.relBy === to && this.relAt > this.v) dur = Math.max(0.16, Math.min(dur, Math.max(dist / 58, this.relAt - this.v - 0.42)));
+    if (passer) (passer as any).aim = { x: r.x, d: r.d, v: this.v };
     this.flyBall(r.x, r.d, 4.6, peak, dur, () => this.give(to), to);
     if (this.ball.fly) { this.ball.fly.lead = dist > 26 ? 0.9 : 0.4; if (low) this.ball.fly.bounce = true; }
   }
@@ -4325,8 +4331,7 @@ export class PixelCourt {
           }
         } else if (p.hist) p.hist = undefined;
         items.push({ d: p.d, f: () => { const s = this.spr.get(p.pid); if (!s) return;
-          const k = (this.animT - ((p as any).turnV ?? -9)) / 0.13; if (k >= 1 || k < 0) { g.drawImage(s.c, s.X - s.ox, s.Y - s.oy); return; }
-          const lo = this.ball.holder === p.pid ? 0.74 : 0.56, w = lo + (1 - lo) * (1 - (1 - k) * (1 - k));
+          const w = this.ball.holder === p.pid ? 0.5 + 0.5 * ((p as any).sq ?? 1) : (p as any).sq ?? 1; if (w > 0.985) { g.drawImage(s.c, s.X - s.ox, s.Y - s.oy); return; }
           g.drawImage(s.c, 0, 0, s.c.width, s.c.height, Math.round(s.X - s.ox * w), s.Y - s.oy, Math.round(s.c.width * w), s.c.height); } });
       }
       const b = this.ball;
@@ -4903,26 +4908,61 @@ export class PixelCourt {
       : sp > 5 && (pose === 'stand' || pose === 'ready' || pose === 'loose' || (pose === 'pass' && p.pt <= 0)) ? 'run'
         : moving && ground && ['screen', 'hips', 'rest', 'boxout', 'chin'].includes(pose) ? 'run'
           : ground && (((pose === 'land' || pose === 'block' || pose === 'reb' || pose === 'follow' || pose === 'flex') && sp > 5.5) || (pose === 'stance' && sp > 9)) ? 'run' : (pose as AthPose);
-    // between standing and running (and the stance) a pose is held a moment before it changes back: no flicker
+    // an ordinary pose is held a moment before it gives way to another ordinary one: no flicker (a shot, a pass or a jump comes at once)
     const calm = (x?: AthPose) => x === 'stand' || x === 'run' || x === 'stance' || x === 'ready' || x === 'loose' || x === 'hips' || x === 'boxout';
-    if (calm(ap) && calm(p.curPose) && ap !== p.curPose && time - (p.poseAt ?? -9) < 0.3 && !((p.curPose === 'stand' || p.curPose === 'ready' || p.curPose === 'loose' || p.curPose === 'hips') && sp > 4.5)) ap = p.curPose!;
+    const hands = (x?: AthPose) => x === 'dribble' || x === 'protect' || x === 'shield' || x === 'backdown', q = p as any, now = this.animT, old = now - (p.poseV ?? -9), oldT = time - (p.poseAt ?? -9);
+    if (ap !== p.curPose && p.curPose && ground && p.pt <= 0) {
+      const cur = p.curPose, still = cur === 'stand' || cur === 'ready' || cur === 'loose' || cur === 'hips';
+      const hold = calm(ap) && calm(cur) ? ((ap === 'run' && still) ? (sp > 8 ? 0.06 : sp > 4.5 ? 0.16 : 0.3) : cur === 'run' && still === false && sp < 1.2 ? 0.14 : 0.3)
+        : (ap === 'contest' && calm(cur)) || (cur === 'contest' && calm(ap)) ? 0.26 : hands(ap) && hands(cur) ? 0.3 : 0;
+      if (old < hold || (hold > 0 && oldT < 0.09)) ap = cur;
+    }
     if (ap !== p.curPose) { p.fromPose = p.curPose; p.fromAge = this.animT - (p.poseV ?? this.animT); p.curPose = ap; p.poseAt = time; p.poseV = this.animT; }
     // quick things snap, slow ones flow
     const bt = ap === 'follow' ? 0.07 : ap === 'pass' || ap === 'land' || ap === 'poke' || ap === 'swipe' || ap === 'bpass' ? 0.1 : ap === 'loose' || ap === 'stand' || ap === 'hips' || ap === 'ready' ? 0.24 : 0.15;
     const blend = p.fromPose ? Math.min(1, (this.animT - (p.poseV ?? 0) + 0.008) / bt) : 1;
-    // a spin move: front, side, back, side
-    let spinFace = 0, spinView: 'front' | 'back' | 'side' | null = null;
-    if (p.spin && p.spin > 0) { const u = 1 - p.spin / 0.32; spinView = u < 0.25 ? 'front' : u < 0.5 ? 'side' : u < 0.75 ? 'back' : 'side'; if (u >= 0.25 && u < 0.5) spinFace = -1; }
-    const SIDE = ['shoot', 'shootlow', 'layup', 'dunk', 'windmill', 'tomahawk', 'hook', 'stance', 'fade', 'fadekick', 'follow', 'backdown', 'gather', 'contest', 'pass', 'poke', 'swipe', 'protect'];
-    const along = Math.abs(p.vx) * AFX, across = Math.abs(p.vd) * AFY * 2.2, q = p as any;
-    const want: 'front' | 'back' | 'side' = SIDE.includes(pose) ? 'side' : (q.vw && q.vw !== 'side' ? sp > 4 && across > along * 1.05 : sp > 6.5 && across > along * 1.9) ? (p.vd < 0 ? 'back' : 'front') : 'side';
-    if (q.vw === undefined) { q.vw = want; q.vwAt = time; }
-    if (want !== q.vw && (SIDE.includes(pose) || Math.abs(time - q.vwAt) > 0.24)) { q.vw = want; q.vwAt = time; }
-    const turning = (p.ft ?? 1) < 0.1 && sp < 11 && !SIDE.includes(pose);
-    const view = (spinView ?? (turning ? 'front' : q.vw)) as 'front' | 'back' | 'side';
-    // a change of side is a turn, not a cut: for a tenth of a second he is seen edge-on, narrow, then opens up
-    const tk = view + (view === 'side' ? (spinFace ? -p.face : p.face) : ''); if (q.tk !== tk) { if (q.tk !== undefined) q.turnV = this.animT; q.tk = tk; }
-    return { ap, view, spinFace, blend };
+    // --- which way he is turned: a heading that swings round (0 = to the right, 90 = toward us, 180 = to the left, 270 = away), so a
+    //     change of side is a real turn through the front (or the back) and never a cut
+    const Bx = this.basket(p.side).x, aim = SHOTS.has(ap) ? Math.sign(Bx - p.x) || 1 : p.face || 1, side = aim > 0 ? 0 : 180;
+    let want = side, at = 0.12, sure = false;   // (sure: no doubt about it, he need not have kept his last heading for a while)
+    if (ATRIM.has(ap) || ap === 'pass') {
+      const to = ap === 'pass' && q.aim && this.v - q.aim.v < 0.7 && this.ball.fly?.to !== p.pid ? q.aim : null, b = to ?? (ap === 'pass' ? this.ballPos() : { x: Bx, d: 25 }), dx = Math.abs(b.x - p.x), dd = b.d - p.d, up = q.hd === 90 || q.hd === 270; at = 0;
+      if (ap === 'follow' && p.fromPose && q.hd !== undefined && this.animT - (p.poseV ?? 0) > 0.02) want = q.hd;   // (he holds his follow-through)
+      else if (Math.abs(dd) > 3 && Math.abs(dd) > dx * (up ? 1.1 : ap === 'pass' ? 1.7 : 1.45)) want = dd > 0 ? 90 : 270;
+      else if (dx > 2.5) want = b.x > p.x ? 0 : 180;
+    } else if (SIDEWAYS.has(ap)) at = 0;
+    else if (!ground) { want = q.hd ?? side; at = 0; }   // in the air nobody turns round
+    else if (ap === 'run' || (ap === 'dribble' && sp > 4)) {   // he looks where he runs
+      const along = Math.abs(p.vx) * AFX, across = Math.abs(p.vd) * AFY * 2.2, up = q.hd === 90 || q.hd === 270;
+      if (up ? sp > 3 && across > along * 0.9 : sp > 5 && across > along * 1.8) want = p.vd < 0 ? 270 : 90;
+      sure = sp > 9 && (across > along * 3 || along > across * 2.2);
+    } else {   // on his feet he is turned to his man, or to the ball
+      const m = p.beh.k === 'guard' && (this.ball.holder === p.beh.man || ap === 'boxout') ? this.P(p.beh.man) : p.beh.k === 'mark' || p.beh.k === 'follow' ? this.P(p.beh.pid) : null;
+      const bp0 = this.ballPos(), g = !m && p.beh.k === 'guard' ? this.P(p.beh.man) : null;
+      // (a man off the ball with the ball on one side of him and his man on the other stands open to both, side-on)
+      const open = !!g && (g.d - p.d) * (bp0.d - p.d) < -6;
+      const b = open ? { x: p.x + 9 * (p.face || 1), d: p.d } : this.ball.holder === p.pid ? { x: Bx, d: 25 } : m ?? bp0, dx = Math.abs(b.x - p.x), dd = b.d - p.d, up = q.hd === 90 || q.hd === 270;
+      if (Math.abs(dd) > 2.2 && Math.abs(dd) > dx * (up ? 1.05 : 1.7)) want = dd > 0 ? 90 : 270;
+      at = 0.16;
+    }
+    if (q.hd === undefined) { q.hd = want; q.th = want; q.thT = now; }
+    if (want !== q.hd) { if (q.hw !== want) { q.hw = want; q.hwT = now; } if (now - q.hwT >= at && (at === 0 || sure || now - (q.hdT ?? -9) > 0.55)) { q.hd = want; q.hw = undefined; q.hdT = now; } } else q.hw = undefined;
+    {
+      const dt = Math.max(0, Math.min(0.2, now - (q.thT ?? now))); q.thT = now;
+      if (p.spin && p.spin > 0) { q.th = (q.hd + 360 * (1 - p.spin / 0.32)) % 360; }
+      else {
+        let d = ((q.hd - q.th) % 360 + 540) % 360 - 180;
+        if (Math.abs(d) > 150) d = (p.vd < -3 ? (Math.cos(q.th * Math.PI / 180) > 0 ? -1 : 1) : (Math.cos(q.th * Math.PI / 180) > 0 ? 1 : -1)) * Math.abs(d);   // right about: through the front, unless he is on his way up the picture
+        const w = (at === 0 ? 1700 : ap === 'run' ? 900 : 640) * dt;
+        q.th = ((q.th + (Math.abs(d) <= w ? d : Math.sign(d) * w)) % 360 + 360) % 360;
+      }
+    }
+    const off = (c: number) => Math.abs(((q.th - c) % 360 + 540) % 360 - 180), cs = Math.cos(q.th * Math.PI / 180);
+    const v0 = q.vw as string | undefined, view: 'front' | 'back' | 'side' = off(90) < (v0 === 'front' ? 50 : 40) ? 'front' : off(270) < (v0 === 'back' ? 50 : 40) ? 'back' : 'side';
+    q.vw = view;
+    const face = Math.abs(cs) < 0.12 ? aim : cs > 0 ? 1 : -1, o2 = view === 'front' ? off(90) : view === 'back' ? off(270) : Math.min(off(0), off(180));
+    q.sq = 1 - 0.3 * Math.min(1, (o2 / 48) * (o2 / 48));   // seen at an angle he is narrower
+    return { ap, view, face, blend };
   }
 
   /** where he is in what he is doing: the figure unfolds its movements from this (see athlete.ts) */
@@ -4939,15 +4979,13 @@ export class PixelCourt {
     const lift = p.z * VZ * depthScale(p.d) * this.K;
     const H = this.heightPx(lk, p.d);
     const g = this.ctx;
-    const B = this.basket(p.side);
-    const face = pose === 'shoot' || pose === 'shootlow' || pose === 'layup' || pose === 'dunk' || pose === 'windmill' || pose === 'tomahawk' ? Math.sign(B.x - p.x) || 1 : p.face;
-    const { ap, view, spinFace, blend } = this.drawState(p, time, pose, sp);
+    const { ap, view, face, blend } = this.drawState(p, time, pose, sp);
     const nm = (this.o.names[p.pid] ?? '').split(' ').slice(1).join(' ').toUpperCase();
     // weight shift: he leans into a burst and sits back when he puts on the brakes
     { const dt = Math.max(1e-3, time - ((p as any).tiltT ?? time - 0.016)), acc = (sp - ((p as any).lastSp ?? sp)) / dt;
       const tgt = ap === 'run' || ap === 'dribble' || ap === 'stand' || ap === 'ready' || ap === 'loose' ? Math.max(-0.26, Math.min(0.2, acc * 0.012)) : 0;
       (p as any).tilt = ((p as any).tilt ?? 0) + (tgt - ((p as any).tilt ?? 0)) * Math.min(1, dt * 9); (p as any).lastSp = sp; (p as any).tiltT = time; }
-    const hands = drawAthlete(g, Math.round(X), Math.round(Y - lift), { H, crisp: this.toon, light: !this.toon, headU: this.headU(p.d), face: spinFace ? -face : face, pose: ap, ph: ap === 'shimmy' ? time * 7 : ap === 'protect' || ap === 'backdown' || ap === 'shield' ? (sp > 1.5 ? p.ph * 1.5 : time * 3.2) : ap === 'stand' || ap === 'ready' || ap === 'loose' || ap === 'hips' || (ap === 'stance' && sp < 2) ? time * 2.6 + hash01(p.pid) * 6 : p.ph, amp: Math.min(1, sp / 15), air: lift > 2, kit: this.kitOf(p.side), body: lk, shorts: this.shortsLen(), font: this.font, view, name: nm, hand: p.hand ?? 1, t: p.pt > 0 ? p.pt : 0, ...this.motion(p), from: blend < 1 ? p.fromPose : undefined, blend, tilt: (p as any).tilt });
+    const hands = drawAthlete(g, Math.round(X), Math.round(Y - lift), { H, crisp: this.toon, light: !this.toon, headU: this.headU(p.d), face, pose: ap, ph: ap === 'shimmy' ? time * 7 : ap === 'protect' || ap === 'backdown' || ap === 'shield' ? (sp > 1.5 ? p.ph * 1.5 : time * 3.2) : ap === 'stand' || ap === 'ready' || ap === 'loose' || ap === 'hips' || (ap === 'stance' && sp < 2) ? time * 2.6 + hash01(p.pid) * 6 : p.ph, amp: Math.min(1, sp / 15), air: lift > 2, kit: this.kitOf(p.side), body: lk, shorts: this.shortsLen(), font: this.font, view, name: nm, hand: p.hand ?? 1, t: p.pt > 0 ? p.pt : 0, ...this.motion(p), from: blend < 1 ? p.fromPose : undefined, blend, tilt: (p as any).tilt });
     (p as any).feet = hands.feet;
     if (this.ball.holder === p.pid && !this.ball.fly) this.drawHeldBall(p, hands, Y, pose, H);
     // on fire: embers rising off a hot shooter
@@ -4983,7 +5021,12 @@ export class PixelCourt {
     else if (pose === 'chin') { x = (h.front.x + h.back.x) / 2; y = (h.front.y + h.back.y) / 2 + r * 0.3; }
     else if (pose === 'shootlow') { x = (h.front.x + h.back.x) / 2; y = Math.min(h.front.y, h.back.y) - r * 0.6; }   // two hands, in front of his face   // the ball rides the sweeping hand
     else if (pose === 'gather') { x = (h.front.x + h.back.x) / 2; y = (h.front.y + h.back.y) / 2 - r * 0.2; }
+    else if ((pose === 'reb' || pose === 'pass') && (p as any).vw !== 'side') { x = (h.front.x + h.back.x) / 2; y = (h.front.y + h.back.y) / 2; }
+    // seen from behind, a ball held at his chest is beyond him: only what sticks out shows
+    const beyond = (p as any).vw === 'back' && (pose === 'gather' || pose === 'chin' || pose === 'pass' || pose === 'reb' || pose === 'shootlow' || ((pose === 'layup' || pose === 'shoot' || pose === 'fade') && y > h.head.y + r * 0.6));
+    if (beyond) this.ctx.globalCompositeOperation = 'destination-over';
     { const q = this.settle(x, y, 46); this.ballHD(q.X, q.Y, r, pose === 'dribble' || pose === 'run' || pose === 'protect' ? (p.dph ?? this.v * 7.5) * 0.5 * (p.face || 1) : 0.4); }
+    if (beyond) this.ctx.globalCompositeOperation = 'source-over';
     // remember where the ball really is in his hands, so a pass or a shot leaves from there
     if (!this.ff) {
       const s0 = depthScale(p.d), vx = x / this.K + this.camX, vy = y / this.K + this.camY, fy = this.proj(p.x, p.d).y;

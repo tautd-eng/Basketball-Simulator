@@ -592,15 +592,23 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   const arm = (s: number, ua: number, fa: number, spread: number) => {
     const s0 = shoulder(s);
     const out = side ? 0 : s * (view === 'back' ? -1 : 1);
-    const ex = side ? Math.sin(ua) * Lu * f : Math.sin(ua) * Lu * 0.3 * f + out * (Math.sin(Math.min(1.4, spread + 0.12)) * Lu * 0.9);
+    const ex = side ? Math.sin(ua) * Lu * f : out * (Math.sin(Math.min(1.4, spread + 0.12)) * Lu * 0.9);
     const el = { x: s0.x + ex, y: s0.y + Math.cos(side ? ua : Math.max(Math.abs(ua), spread)) * Lu };   // (seen from the front an arm raised behind him is raised all the same)
     // (seen from the front, a raised forearm goes up, not out: elbows wide and hands up, never a scarecrow)
     const up = Math.abs(fa) > 1.57 ? Math.max(0.12, 1 - (Math.abs(fa) - 1.57) / 1.2) : 1;
-    const fx = side ? Math.sin(fa) * Lf * f : Math.sin(fa) * Lf * 0.3 * f + out * Math.sin(Math.min(1.5, spread * 1.1 + 0.15)) * Lf * 0.9 * up;
+    // (a forearm reaching out of the picture, or into it, comes in toward the middle of the body)
+    const inw = Math.max(0, Math.sin(fa)) * (1 - Math.min(1, Math.max(0, spread) * 1.3)) * (o.has ? 0.62 : 0.4);
+    const fx = side ? Math.sin(fa) * Lf * f : out * (Math.sin(Math.min(1.5, spread * 1.1 + 0.15)) * 0.9 * up - inw) * Lf;
     const ha = { x: el.x + fx, y: el.y + Math.cos(side ? fa : Math.max(Math.abs(fa), spread)) * Lf };
     return { s0, el, ha };
   };
   let AA = arm(1, uA, fA, spreadA), AB = arm(-1, uB, fB, spreadB);
+  // both hands on the ball, seen from the front or the back: it is in front of him, not at one side
+  if (!side && o.has && (pose === 'gather' || pose === 'chin' || pose === 'shoot' || pose === 'shootlow' || pose === 'reb' || pose === 'pass' || pose === 'fade')) {
+    const k = R1 ? e : 1, one = pose === 'shoot' || pose === 'fade' ? 0.55 : 0.78;
+    const inTo = (s: number, A: typeof AA) => { const so = s * (view === 'back' ? -1 : 1), hx3 = sh.x + so * 3.4 * u, d = (hx3 - A.ha.x) * one * k; return { s0: A.s0, el: { x: A.el.x + d * 0.25, y: A.el.y }, ha: { x: A.ha.x + d, y: A.ha.y } }; };
+    AA = inTo(1, AA); AB = inTo(-1, AB);
+  }
   // hands on the hips, seen from the front: elbows out, the hands back on the hip bones
   if (!side && pose === 'hips' && !R1) {
     const hip = (s: number, A: typeof AA) => { const so = s * (view === 'back' ? -1 : 1); return { s0: A.s0, el: { x: A.s0.x + so * 0.62 * Lu, y: A.s0.y + 0.72 * Lu }, ha: { x: hx + so * (hipW / 2 + 0.5 * u), y: Y + hipY - 1 * u } }; };
@@ -854,6 +862,8 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     drawShorts(LA, false);
     waist();
   } else {
+    // seen from behind, hands held out in front of him are beyond his body
+    if (view === 'back') { if (Math.sin(fB) > 0.4) drawArm(AB, false); if (Math.sin(fA) > 0.4) drawArm(AA, false); }
     drawLeg(LB, false); drawLeg(LA, false);
     drawShorts(LB, false); drawShorts(LA, false);
     drawTorso();
@@ -865,7 +875,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   if (b.neckTat && view !== 'back') { const ink = shade(skin, 0.55); oval(ctx, sh.x + (side ? 1.2 * u * f : 1.2 * u), sh.y - 1.6 * u, 1.1 * u, 0.9 * u, ink); oval(ctx, sh.x + (side ? 0.2 * u * f : -1.4 * u), sh.y - 2.6 * u, 0.7 * u, 0.6 * u, ink); }
   if (side && Math.abs(hd) > 0.03) { ctx.save(); ctx.translate(head.x - 1.2 * u * f, head.y + 4.5 * uh); ctx.rotate(hd * f); drawHead(ctx, 1.2 * u * f, -4.5 * uh, uh, f, b, skin, skinD, skinL, k, view); ctx.restore(); }
   else drawHead(ctx, head.x, head.y, uh, f, b, skin, skinD, skinL, k, view);
-  if (side) drawArm(AA, false); else { drawArm(AB, false); drawArm(AA, false); }
+  if (side) drawArm(AA, false); else { if (view !== 'back' || Math.sin(fB) <= 0.4) drawArm(AB, false); if (view !== 'back' || Math.sin(fA) <= 0.4) drawArm(AA, false); }
   return { front: AA.ha, back: AB.ha, head: { x: head.x, y: head.y - 8 * uh }, feet: [{ x: LA.an.x + (side ? 2 * u * f : 0), y: LA.an.y + 2.8 * u }, { x: LB.an.x + (side ? 2 * u * f : 0), y: LB.an.y + 2.8 * u }] };
 }
 
