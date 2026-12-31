@@ -14,7 +14,7 @@ import { Timeline } from './timeline';
 import { emblemURL, eraColors } from './emblem';
 import { Crew, RefMan, RefScene } from './refs';
 import { SOUND } from './sound';
-import { drawAthleteOutlined as drawAthlete, LOD, shrinkAthleteBuffers, shade, Body, Hands, AthPose } from './athlete';
+import { drawAthleteOutlined as drawAthlete, LOD, shrinkAthleteBuffers, shade, lumHex, Body, Hands, AthPose } from './athlete';
 import { AZ, AXC, AFX, AFY, AYF, VZ, AFONT, aproj, depthScale, renderCourt, floorTexture, renderStands, renderGloss, ballPic, softShadow, Layer, Stands } from './arena';
 
 export const VW = 320, VH = 180;
@@ -60,7 +60,7 @@ export interface CourtOpts {
 export interface Look extends Body { face?: string; ovr?: number; ath?: number; tz?: number; az?: number; def?: number; arch?: string; zs?: Record<string, number> }
 
 type Side = 'h' | 'a';
-type Pose = 'fall' | 'stumble' | 'stand' | 'run' | 'shoot' | 'jump' | 'stance' | 'celebrate' | 'rest' | 'dribble' | 'gather' | 'layup' | 'dunk' | 'hang' | 'hook' | 'block' | 'contest' | 'pass' | 'screen' | 'boxout' | 'reb' | 'follow' | 'fade' | 'goggles' | 'flex' | 'dismay' | 'windmill' | 'tomahawk' | 'fadekick' | 'shh' | 'nightnight' | 'shimmy' | 'land' | 'bpass' | 'shootlow' | 'swipe' | 'chin' | 'protect' | 'backdown' | 'poke' | 'ready' | 'hips' | 'loose';
+type Pose = 'fall' | 'stumble' | 'stand' | 'run' | 'shoot' | 'jump' | 'stance' | 'celebrate' | 'rest' | 'dribble' | 'gather' | 'layup' | 'dunk' | 'hang' | 'hook' | 'block' | 'contest' | 'pass' | 'screen' | 'boxout' | 'reb' | 'follow' | 'fade' | 'goggles' | 'flex' | 'dismay' | 'windmill' | 'tomahawk' | 'fadekick' | 'shh' | 'nightnight' | 'shimmy' | 'land' | 'bpass' | 'shootlow' | 'swipe' | 'chin' | 'triple' | 'protect' | 'backdown' | 'poke' | 'ready' | 'hips' | 'loose';
 type Beh =
   | { k: 'spot' }
   | { k: 'guard'; man: string; tight: number }
@@ -454,13 +454,14 @@ export class PixelCourt {
     const items = this.tl?.items ?? [];
     // a pickup belongs to the play it was meant for: a new play starts fresh (unless the man is right on the ball)
     if (this.pickup) { const p = this.P(this.pickup.pid); if (!p || (hyp(p.x - this.ball.x, p.d - this.ball.d) > 6 && p.pid !== this.inbPid) || items[k]?.e.k === 'tov') this.pickup = null; }   // (the inbounder still on his way to the ball keeps it)
+    this.picks = [];
     this.keys = k < items.length ? this.plan(k) : [];
   }
 
   /** Jump to time v: rebuild the scene at the start of its window and play forward quickly. */
   seek(v: number) {
     this.lagOv = null; this.dRing = null; this.tag = null; this.soon = null; this.ballSeen = null; this.heldAt = null; this.act = new Set();
-    this.crossed = null; this.laneT.clear(); this.outUntil.clear(); this.endInbound(); this.chasers.clear(); this.pendPass = null; this.stillT = 0; this.fbOn = false; this.finalAt = -1;   // the referee starts fresh with the rebuilt scene
+    this.crossed = null; this.laneT.clear(); this.outUntil.clear(); this.endInbound(); this.chasers.clear(); this.pendPass = null; this.picks = []; this.stillT = 0; this.fbOn = false; this.finalAt = -1;   // the referee starts fresh with the rebuilt scene
     const tl = this.tl;
     if (!tl || !tl.items.length) { this.v = v; return; }
     v = Math.max(0, Math.min(tl.end + 1, v));
@@ -779,8 +780,56 @@ export class PixelCourt {
   /** every step: the held-back pass goes when he is close enough; a man with the ball does not stand still */
   /** something the man who just picked the ball up does a moment later */
   private soon: { at: number; pid: string; fn: () => void } | null = null;
+  /**
+   * A pick, the way it is really set: the big gets to the defender's hip on the side the ball (or the cutter) is going,
+   * stops and stands there; only then the man he frees comes off it, shoulder to shoulder, the defender runs into the
+   * big's chest, and the big rolls once his man is past him.
+   */
+  private dr: { pid: string; on: boolean; v: number; max: number } | null = null;   // the man with the ball: has he put it on the floor yet
+  private picks: { scr: string; h: string; g: () => { x: number; d: number }; early: number; late: number; end: number; hold: number; use: () => void; roll?: () => void; set?: number; used?: number; wp?: { x: number; d: number; tx: number; td: number; spd: number } }[] = [];
+  private pick(scr: string | null | undefined, h: string | null | undefined, g: () => { x: number; d: number }, early: number, late: number, use: () => void, roll?: () => void, hold = 0.75) {
+    if (!scr || !h || !this.P(scr) || !this.P(h)) { use(); roll?.(); return; }
+    this.picks = this.picks.filter(q => q.scr !== scr && q.h !== h);
+    this.picks.push({ scr, h, g, early: this.v + early, late: this.v + late, end: this.v + late + 2.2, hold, use, roll });
+  }
+  private inPick(pid: string) { return this.picks.some(q => q.scr === pid || (q.h === pid && q.used === undefined)); }
+  private pickStep() {
+    if (!this.picks.length) return;
+    for (const q of [...this.picks]) {
+      const x = this.P(q.scr), h = this.P(q.h), drop = () => { this.picks = this.picks.filter(w => w !== q); if (x && x.pose === 'screen') { x.pose = 'stand'; x.pt = 0; } };
+      if (!x || !h || x.leaving || h.leaving || this.v > q.end || x.side !== h.side || (x.pt > 0 && x.pose !== 'screen' && x.pose !== 'pass') || this.ball.holder === q.scr || x.beh.k !== 'spot') { drop(); if (q.used === undefined && h && x) q.use(); q.roll?.(); continue; }
+      const D = this.defOf(q.h), G = q.g();
+      if (q.set === undefined) {
+        const near = D && hyp(D.x - h.x, D.d - h.d) < 9, o = near ? D! : { x: h.x + this.dir(h.side) * 2.6, d: h.d }, m = hyp(G.x - o.x, G.d - o.d) || 1;
+        let px = o.x + (G.x - o.x) / m * 2.4, pd = o.d + (G.d - o.d) / m * 2.4;
+        const dh = hyp(px - h.x, pd - h.d); if (dh < 2.6 && dh > 0.01) { px = h.x + (px - h.x) / dh * 2.6; pd = h.d + (pd - h.d) / dh * 2.6; }
+        const far = hyp(px - x.x, pd - x.d), T = Math.max(0.12, q.early - 0.35 - this.v);
+        x.tx = x.ax = px; x.td = x.ad = pd; x.spd = far < 1.5 ? JOG : Math.max(JOG, Math.min(SPRINT, far / T * 1.15 + 2));
+        if (far < 1.0 || this.v >= q.late) { q.set = this.v; if (far < 2.5) { x.tx = x.ax = x.x; x.td = x.ad = x.d; } }
+      }
+      if (q.set !== undefined) {
+        x.pose = 'screen'; x.pt = 0.2; x.tx = x.ax = q.used === undefined && hyp(x.tx - x.x, x.td - x.d) > 2.5 ? x.tx : x.x; x.td = x.ad = q.used === undefined && hyp(x.tx - x.x, x.td - x.d) > 2.5 ? x.td : x.d;
+        if (D) x.face = Math.sign(D.x - x.x) || x.face;
+        if (q.used === undefined && ((this.v >= q.early && this.v >= q.set + 0.28) || this.v >= q.late)) {
+          q.used = this.v; q.use();
+          // he rubs past the outside shoulder
+          if (h.beh.k === 'spot') {
+            const l = hyp(h.tx - h.x, h.td - h.d) || 1, ux = (h.tx - h.x) / l, ud = (h.td - h.d) / l, al = (x.x - h.x) * ux + (x.d - h.d) * ud;
+            if (al > 0.4 && al < l) { let nx = h.x + ux * al - x.x, nd = h.d + ud * al - x.d; const n = hyp(nx, nd); if (n < 0.3) { const sd = D ? Math.sign((D.x - x.x) * -ud + (D.d - x.d) * ux) || 1 : 1; nx = ud * sd; nd = -ux * sd; } else { nx /= n; nd /= n; }
+              if (n < 6) { q.wp = { x: x.x + nx * 2.1, d: x.d + nd * 2.1, tx: h.tx, td: h.td, spd: h.spd }; h.tx = h.ax = q.wp.x; h.td = h.ad = q.wp.d; } }
+          }
+        }
+        if (q.used !== undefined) {
+          const w = q.wp;
+          if (w && h.beh.k === 'spot' && h.tx === w.x && h.td === w.d) { h.spd = w.spd; if (hyp(h.x - w.x, h.d - w.d) < 1.5 || this.v > q.used + 0.6) { h.tx = h.ax = w.tx; h.td = h.ad = w.td; q.wp = undefined; } }
+          const past = !q.wp && hyp(h.x - x.x, h.d - x.d) > 3.2 && this.v > q.used + 0.3;
+          if (past || this.v > q.used + q.hold) { drop(); q.roll?.(); }
+        }
+      }
+    }
+  }
   private liveBall(h: number) {
-    this.lastCall();
+    this.lastCall(); this.pickStep();
     if (this.soon && (this.v >= this.soon.at || this.ball.holder !== this.soon.pid)) { const q = this.soon; this.soon = null; if (this.ball.holder === q.pid) q.fn(); }
     const pp = this.pendPass;
     if (pp) {
@@ -1196,7 +1245,7 @@ export class PixelCourt {
         // spacing: an off-ball team-mate does not park on top of the man with the ball – he clears out (not a
         // screener, not the man about to get the ball, not in a hand-off set)
         const hd = this.P(this.ball.holder);
-        if (liveNow && hd && hd !== p && hd.side === p.side && !this.ball.fly && !this.fbOn && this.curSet !== 'dho' && p.pose !== 'screen' && this.pendPass?.to !== p.pid
+        if (liveNow && hd && hd !== p && hd.side === p.side && !this.ball.fly && !this.fbOn && this.curSet !== 'dho' && p.pose !== 'screen' && !this.inPick(p.pid) && this.pendPass?.to !== p.pid
           && this.v - ((p as any).relocT ?? -9) > 1.2 && Math.abs(hd.x - this.basket(p.side).x) < 40 && hyp(p.x - hd.x, p.d - hd.d) < 7.5 && hyp(p.tx - hd.x, p.td - hd.d) < 9) {
           const B = this.basket(p.side), s = this.dir(p.side);
           let ux = p.x - hd.x, ud = p.d - hd.d; const l = hyp(ux, ud);
@@ -1211,7 +1260,7 @@ export class PixelCourt {
         }
         // two off-ball team-mates parked on the same spot: the second one fills another spot (the corner and the wing,
         // never two men in one corner)
-        if (liveNow && hd && hd !== p && hd.side === p.side && !this.ball.fly && !this.fbOn && p.pose !== 'screen' && this.pendPass?.to !== p.pid && this.v - ((p as any).relocT ?? -9) > 1.5 && hyp(p.tx - p.x, p.td - p.d) < 1.5) {
+        if (liveNow && hd && hd !== p && hd.side === p.side && !this.ball.fly && !this.fbOn && p.pose !== 'screen' && !this.inPick(p.pid) && this.pendPass?.to !== p.pid && this.v - ((p as any).relocT ?? -9) > 1.5 && hyp(p.tx - p.x, p.td - p.d) < 1.5) {
           const mate = this.on(p.side).find(q => q !== p && q !== hd && q.beh.k === 'spot' && q.pose !== 'screen' && hyp(q.x - p.x, q.d - p.d) < 5 && hyp(q.tx - q.x, q.td - q.d) < 1.5 && q.pid < p.pid);
           if (mate) {
             const B = this.basket(p.side), s = this.dir(p.side);
@@ -1226,7 +1275,7 @@ export class PixelCourt {
         // two or three seconds in one place is enough: he drifts along the arc to where there is more room (a corner man lifts, a
         // wing sinks), a big goes from the block to the elbow or back – and his man has to come along
         if (liveNow && hyp(p.vx, p.vd) < 1.5) (p as any).idle = ((p as any).idle ?? 0) + 1 / 60; else if (hyp(p.vx, p.vd) > 5) (p as any).idle = 0;
-        if (liveNow && (p as any).idle > 1.9 + hash01(p.pid + '|dr|' + Math.floor(this.v / 6)) * 1.6 && this.ball.holder && this.ball.holder !== p.pid && this.P(this.ball.holder)?.side === p.side && p.pid !== this.inbPid && p.pid !== this.relBy && p.pt <= 0 && this.finalAt - this.v > 2.6 && hyp(p.tx - p.x, p.td - p.d) < 1.2) {
+        if (liveNow && (p as any).idle > 1.9 + hash01(p.pid + '|dr|' + Math.floor(this.v / 6)) * 1.6 && this.ball.holder && this.ball.holder !== p.pid && this.P(this.ball.holder)?.side === p.side && p.pid !== this.inbPid && p.pid !== this.relBy && p.pt <= 0 && this.finalAt - this.v > 2.6 && hyp(p.tx - p.x, p.td - p.d) < 1.2 && !this.inPick(p.pid)) {
           const B = this.basket(p.side), s = this.dir(p.side), rel = (B.x - p.x) * s, mates = this.on(p.side).filter(q => q !== p), h = this.P(this.ball.holder)!;
           (p as any).idle = 0;
           if (rel < 34 && (B.x - h.x) * s < 38) {
@@ -1239,7 +1288,7 @@ export class PixelCourt {
           }
         }
         // nobody stands like a statue in live play: small shuffles around his spot
-        if (p.ax !== undefined && this.ball.holder && this.ball.holder !== p.pid && p.pt <= 0 && hyp(p.tx - p.x, p.td - p.d) < 0.6) {
+        if (p.ax !== undefined && this.ball.holder && this.ball.holder !== p.pid && p.pt <= 0 && hyp(p.tx - p.x, p.td - p.d) < 0.6 && !this.inPick(p.pid)) {
           const bucket = Math.floor(this.v / 1.7 + hash01(p.pid) * 7);
           if (hash01(p.pid + '|' + bucket) < 0.55) { p.tx = p.ax + (hash01(p.pid + 'x' + bucket) - 0.5) * 2.2; p.td = (p.ad ?? p.d) + (hash01(p.pid + 'd' + bucket) - 0.5) * 1.6; if (p.pid !== this.inbPid) { p.tx = Math.max(0.8, Math.min(LEN - 0.8, p.tx)); p.td = Math.max(0.8, Math.min(WID - 0.8, p.td)); } p.spd = WALK; }
         }
@@ -1459,7 +1508,14 @@ export class PixelCourt {
       if (p.pt > 0) { p.pt -= dt; if (p.pt <= 0) { p.pose = 'stand'; if (p.next && p.z < 0.2) { [p.pose, p.pt] = p.next; p.next = undefined; } } }
       if (this.ball.holder === pid && !this.ball.fly) {
         const v = hyp(p.vx, p.vd);
-        const ph0 = p.dph ?? 0; p.dph = ph0 + dt * Math.PI * (1.9 + v * 0.09);
+        // he catches it and holds it (the triple threat) until he goes somewhere or has looked long enough; then the ball goes down
+        if (this.dr?.pid !== pid) this.dr = { pid, on: v > 5.5, v: this.v, max: (this.posN(pid) >= 4 ? 1.6 : 0.8) + 1.1 * hash01(pid + '|tt' + Math.floor(this.v)) };
+        if (!this.dr.on) {
+          const it = this.tl?.items[this.cur];
+          const t0 = this.v - this.dr.v;
+          if (v > 6 || (t0 > 0.24 && (v > 3.4 || (dist > 2.4 && p.pt <= 0))) || (p.xover ?? 0) > 0 || (p.spin ?? 0) > 0 || this.v - this.dr.v > this.dr.max || /^ft/.test(it?.e.k ?? '') || this.backingDown(p)) { this.dr.on = true; p.dph = (Math.floor((p.dph ?? 0) / Math.PI) + 0.5) * Math.PI; }
+        }
+        const ph0 = p.dph ?? 0; if (this.dr.on) p.dph = ph0 + dt * Math.PI * (1.9 + v * 0.09);
         if (SOUND.on && Math.floor(p.dph / Math.PI) !== Math.floor(ph0 / Math.PI) && this.heard(4.6) && p.z < 0.1 && ['dribble', 'run', 'stand', 'protect', 'backdown'].includes(this.poseOf(p))) SOUND.bounce(this.panOf(p.x, p.d), this.heard(2.4) ? 0.62 : 0.42, this.heard(2.4) ? 0.07 : 0.24);   // (at ×4 every other one: a dribble, not a drum roll)
         if (p.xover && p.xover > 0) p.xover -= dt;
         else {
@@ -1467,7 +1523,7 @@ export class PixelCourt {
           const turn = Math.abs(p.vx) > 3 && Math.sign(p.vx) !== Math.sign(p.lvx ?? p.vx);
           const dm = this.defOf(pid), close = dm ? hyp(dm.x - p.x, dm.d - p.d) < 6 : false;
           const hdl = this.sk(pid, 'handle'), hf = 0.3 + 1.6 * hdl;   // a good ball handler shakes his man far more often
-          if (turn || (close && hash01(pid + Math.floor(this.v * 3)) < dt * 3 * (0.35 + 0.3 * this.starOf(pid)) * hf)) {
+          if (this.dr.on && (turn || (close && hash01(pid + Math.floor(this.v * 3)) < dt * 3 * (0.35 + 0.3 * this.starOf(pid)) * hf))) {
             p.xover = 0.28; p.hand = -(p.hand ?? 1);
             // the best ball handlers mix it up: between the legs, behind the back
             const u = hash01(pid + '|x' + Math.floor(this.v * 7)), st = this.starOf(pid) + ((this.o.looks?.[pid]?.az ?? 0) > 1 ? 1 : 0) + (['general', 'creator'].includes(this.archOf(pid)) ? 1 : 0);
@@ -1530,8 +1586,8 @@ export class PixelCourt {
       }
       // a shooter rising into his shot is not shoved off his spot by anybody
       const busy = (q: PSprite) => q.pt > 0 && ['gather', 'shoot', 'shootlow', 'follow', 'fade', 'fadekick', 'layup', 'dunk', 'windmill', 'tomahawk', 'hook'].includes(q.pose) || q.beh.k === 'arrive';
-      const min = a.side === b.side ? (a.z > 0.5 || b.z > 0.5 || busy(a) || busy(b) ? 1.9 : 3.4) : 2.1;
-      const fixA = busy(a), fixB = busy(b);
+      const min = a.side === b.side ? (a.z > 0.5 || b.z > 0.5 || busy(a) || busy(b) ? 1.9 : (a.pose === 'screen' && a.pt > 0) || (b.pose === 'screen' && b.pt > 0) ? 1.8 : 3.4) : 2.1;
+      const fixA = busy(a) || (a.pose === 'screen' && a.pt > 0), fixB = busy(b) || (b.pose === 'screen' && b.pt > 0);   // (a set screen does not give way)
       if (dist < min && dist > 0.001) {
         const push = (min - dist) * 0.5 * Math.min(1, dt * (a.side === b.side ? 5 : 12));
         const wa = fixA && !fixB ? 0 : fixB && !fixA ? 2 : 1, wb = 2 - wa;
@@ -2310,7 +2366,7 @@ export class PixelCourt {
       const mulW = (k: string, m: number) => { if (W[k] != null) W[k] *= m; else W[k] = 0.05 * m; };
       if (has('post')) mulW('post', 2.2); if (has('general')) mulW('pnr', 1.6); if (has('sniper')) mulW('pindown', 1.8);
       if (has('playbig')) { mulW('dho', 2); mulW('horns', 1.5); } if (has('slasher') || has('creator')) mulW('probe', 1.5); if (has('runner')) mulW('pnr', 1.3); }
-    const NEED: Record<string, number> = { swing: 1.8, skip: 1.8, probe: 2, away: 2.3, post: 2.6, pindown: 2.5, givego: 2.4, dho: 2.5, pnr: 3, horns: 3.2 };
+    const NEED: Record<string, number> = { swing: 1.8, skip: 1.8, probe: 2, away: 2.6, post: 2.6, pindown: 2.9, givego: 2.4, dho: 2.5, pnr: 3.4, horns: 3.7 };
     const NAME: Record<string, string> = { pindown: 'pin-down', dho: 'hand-off', horns: 'Horns', pnr: 'pick and roll', post: 'post entry', skip: 'skip pass', givego: 'give-and-go', away: 'screen away' };
     let lastSet = '';
     while (left() > 2.1) {
@@ -2375,9 +2431,7 @@ export class PixelCourt {
             // nobody else stands on that side
             for (const q of mates) if (q !== scr && q !== cut && (L1 ? q.d < 25 : q.d > 25) && hyp(q.tx - w1.x, q.td - w1.d) < 13) { const c1 = this.spot(off, L1 ? 'rc' : 'lc'); this.go(q, c1.x, c1.d, RUN); }
           });
-          add(at + 0.8, () => this.setPose(scr, 'screen', 0.9));
-          add(at + 1.0, () => { const q = this.spot(off, L1 ? 'ls' : 'rs'); this.go(cut, q.x, q.d, RUN); });
-          add(at + 1.7, () => { const q = this.spot(off, L1 ? 'lb' : 'rb'); this.go(scr, q.x, q.d, JOG); });
+          add(at + 0.45, () => this.pick(scr.pid, cut.pid, () => this.spot(off, L1 ? 'ls' : 'rs'), 0.45, 1.05, () => { const q = this.spot(off, L1 ? 'ls' : 'rs'); this.go(cut, q.x, q.d, RUN); }, () => { const q = this.spot(off, L1 ? 'lb' : 'rb'); this.go(scr, q.x, q.d, JOG); }));
           break;
         }
         case 'post': {
@@ -2406,10 +2460,9 @@ export class PixelCourt {
           add(at, () => { if (Math.abs(w.d - 25) > 4) sideL = w.d < 25; this.act = new Set([w.pid, scr.pid]); });
           add(at, () => { const q = this.spot(off, sideL ? 'lb' : 'rb'); this.go(w, q.x, q.d + (sideL ? -3 : 3), JOG); const q2 = this.spot(off, sideL ? 'le' : 're'); this.go(scr, q2.x, q2.d, JOG); });
           add(at + 0.05, () => { const h = this.P(vh0); if (h && this.ball.holder === vh0 && (Math.sign(h.d - 25) === (sideL ? -1 : 1) || (B.x - h.x) * s < 19)) { const q = this.spot(off, sideL ? 'rs' : 'ls', 2, r); this.go(h, q.x, q.d, RUN * 0.8); } });
-          add(at + 0.9, () => this.setPose(scr, 'screen', 0.9));
-          add(at + 1.0, () => { const q = this.spot(off, sideL ? 'lw' : 'rw'); this.go(w, q.x, q.d, SPRINT); if (this.scheme === 'switch' && this.switchOn(w.pid, scr.pid)) return; const d = this.defOf(w.pid); if (d) d.beh = { k: 'follow', pid: w.pid, dx: -s * 1.5, dd: sideL ? 2 : -2 }; });
-          add(at + 1.7, () => this.pass(w.pid));
-          add(at + 1.9, () => { const d = this.defOf(w.pid); if (d) d.beh = { k: 'guard', man: w.pid, tight: 0 }; const q = this.spot(off, sideL ? 'lb' : 'rb'); this.go(scr, q.x, q.d, JOG); });
+          add(at + 0.55, () => this.pick(scr.pid, w.pid, () => this.spot(off, sideL ? 'lw' : 'rw'), 0.45, 1.0, () => { const q = this.spot(off, sideL ? 'lw' : 'rw'); this.go(w, q.x, q.d, SPRINT); if (this.scheme === 'switch' && this.switchOn(w.pid, scr.pid)) return; const d = this.defOf(w.pid); if (d) d.beh = { k: 'follow', pid: w.pid, dx: -s * 1.5, dd: sideL ? 2 : -2 }; }, () => { const q = this.spot(off, sideL ? 'lb' : 'rb'); this.go(scr, q.x, q.d, JOG); }));
+          add(at + 2.1, () => this.pass(w.pid));
+          add(at + 2.3, () => { const d = this.defOf(w.pid); if (d) d.beh = { k: 'guard', man: w.pid, tight: 0 }; });
           vh = w.pid; break;
         }
         case 'givego': {
@@ -2444,27 +2497,31 @@ export class PixelCourt {
             const wings = this.on(off).filter(q => q !== scr && q !== pop && q.pid !== vh0 && q.pid !== this.ball.holder);
             this.fillSpots(off, wings, ['lc', 'rc'], RUN, r);
           });
+          let dirP = 0;
           // the others spot up away from the action: the two corners and the far wing (the pick and roll needs room)
-          if (set === 'pnr') add(at + 0.2, () => {
+          if (set === 'pnr') add(at, () => {
             const h = this.P(vh0); if (!h) return;
-            const farW = h.d < 25 ? 'rw' : 'lw', sp = ['lc', 'rc', farW];
-            this.fillSpots(off, this.on(off).filter(q => q !== scr && q.pid !== vh0), sp, RUN, r);
+            const rest = this.on(off).filter(q => q !== scr && q.pid !== vh0);
+            // from the middle he goes to the emptier side; from a side, back to the middle – nobody has to run across the ball
+            const two = rest.filter(q => q.d < 25).length >= 2;
+            if (Math.abs(h.d - 25) < 8) dirP = two ? 1 : -1; else dirP = h.d < 25 ? 1 : -1;
+            const farW = Math.abs(h.d - 25) < 8 ? (two ? 'lw' : 'rw') : h.d < 25 ? 'rw' : 'lw', sp = ['lc', 'rc', farW];
+            this.fillSpots(off, rest, sp, RUN, r);
           });
           add(at + (set === 'horns' ? 0.7 : 0), () => {
             // a man with the ball in the corner or down low dribbles out to the slot first: that is where the screen is set
             const h = this.P(vh0); if (!h) return; const rel = (B.x - h.x) * s, low = rel < 15 || Math.abs(h.d - 25) > 18, q = low ? this.spot(off, h.d < 25 ? 'ls' : 'rs') : { x: h.x, d: h.d };
             if (low && this.ball.holder === vh0) this.go(h, q.x, q.d, RUN);
-            this.go(scr, q.x + s * 2, q.d + (q.d < 25 ? 2.5 : -2.5), low ? SPRINT * 0.85 : RUN);
+            const up = low || !dirP ? (q.d < 25 ? 1 : -1) : dirP, G = () => ({ x: B.x - s * 15, d: up > 0 ? Math.min(40, Math.max(31, q.d + 9)) : Math.max(10, Math.min(19, q.d - 9)) });
+            this.pick(scr.pid, vh0, G, set === 'horns' ? 0.8 : 0.95, set === 'horns' ? 1.4 : 1.6, () => {
+              const h = this.P(vh0); if (!h) return;
+              if (this.scheme === 'switch') this.switchOn(vh0, scr.pid);
+              const g = G(); this.go(h, g.x, g.d, RUN);
+              const dh = this.defOf(vh0); if (dh) dh.beh = { k: 'follow', pid: h.pid, dx: -s * 2.6, dd: -up };
+            }, () => { const hh = this.P(vh0), q = this.spot(off, hh ? (hh.td < 25 ? 'rb' : 'lb') : r() < 0.5 ? 'lb' : 'rb'); this.go(scr, q.x, q.d, RUN); if (pop) { const q2 = this.spot(off, pop.d < 25 ? 'ls' : 'rs'); this.go(pop, q2.x, q2.d, JOG); } });
           });
-          add(at + (set === 'horns' ? 1.4 : 0.8), () => { this.setPose(scr, 'screen', 0.7); if (this.scheme === 'switch') this.switchOn(vh0, scr.pid); });
-          add(at + (set === 'horns' ? 1.6 : 1.0), () => {
-            const h = this.P(vh0); if (!h) return;
-            this.go(h, B.x - s * 15, 25 + (h.d < 25 ? 6 : -6), RUN);
-            const dh = this.defOf(vh0); if (dh) dh.beh = { k: 'follow', pid: h.pid, dx: -s * 2.6, dd: h.d < 25 ? -1 : 1 };
-          });
-          add(at + (set === 'horns' ? 2.1 : 1.5), () => { const hh = this.P(vh0), q = this.spot(off, hh ? (hh.td < 25 ? 'rb' : 'lb') : r() < 0.5 ? 'lb' : 'rb'); this.go(scr, q.x, q.d, RUN); if (pop) { const q2 = this.spot(off, pop.d < 25 ? 'ls' : 'rs'); this.go(pop, q2.x, q2.d, JOG); } });
           const to = pop && r() < 0.4 ? pop : pickWing();
-          add(at + (set === 'horns' ? 2.6 : 2.1), () => { const dh = this.defOf(vh0); if (dh) dh.beh = { k: 'guard', man: vh0!, tight: 0 }; this.pass(to.pid); });
+          add(at + (set === 'horns' ? 3.1 : 2.6), () => { const dh = this.defOf(vh0); if (dh) dh.beh = { k: 'guard', man: vh0!, tight: 0 }; this.pass(to.pid); });
           vh = to.pid; break;
         }
       }
@@ -2565,7 +2622,7 @@ export class PixelCourt {
     let creator = type === 'double' ? (assist && this.inside(assist) ? assist : postMan) : ['roll', 'pop', 'kick', 'kickdrive', 'cut', 'offscreen', 'blitz', 'highpost', 'dho'].includes(type) ? (assist ?? pg) : actor;
     if (kk && (type === 'double' || type === 'blitz')) creator = kk;
     const screener = o.filter(p => p.pid !== actor && p.pid !== creator).sort((p, q) => this.posN(q.pid) - this.posN(p.pid))[0]?.pid ?? null;
-    const DUR: Record<string, number> = { highpost: 2.5, dho: 2.4, iso: 4.0, putback: 0.35, fb: 0, roll: 2.9, pop: 2.7, pnrDrive: 2.9, pnrPull: 2.9, drive: 3.3, pullup: 3.0, post: 4.3, kick: 2.1, offscreen: 2.1, cut: 1.6 };
+    const DUR: Record<string, number> = { highpost: 2.5, dho: 2.4, iso: 4.0, putback: 0.35, fb: 0, roll: 3.5, pop: 3.3, pnrDrive: 3.5, pnrPull: 3.5, drive: 3.3, pullup: 3.0, post: 4.3, kick: 2.1, offscreen: 2.7, cut: 1.6 };
     let finDur = type === 'double' ? (rim ? 3.7 : 3.0) : type === 'blitz' ? (rim ? 4.0 : 3.4) : type === 'kickdrive' ? 3.2 : DUR[type] ?? 2;
     if (type === 'fb') {
       const hpid = h.pid && this.players.has(h.pid) ? h.pid : this.ball.holder;
@@ -2593,8 +2650,7 @@ export class PixelCourt {
         // the pick is set on the side of the floor where the screener will finish (rim or his pop spot)
         const slot = this.spot(off, S.d < 25 ? 'ls' : 'rs');
         add(T(0), () => { const hnd = this.P(creator), a = A(); if (hnd) this.go(hnd, slot.x, slot.d, RUN / c); if (a) this.go(a, slot.x + s * 2, slot.d + (slot.d < 25 ? 2.5 : -2.5), RUN / c); });
-        add(T(0.75), () => this.setPose(A(), 'screen', 0.6 * c));
-        add(T(1.0), () => {
+        const come = () => {
           const hnd = this.P(creator), dh = this.defOf(creator), a = A();
           if (hnd) this.go(hnd, B.x - s * 15, 25 + (hnd.d < 25 ? 5 : -5), RUN / c);
           if (dh && hnd) dh.beh = { k: 'follow', pid: hnd.pid, dx: -s * 2.6, dd: hnd.d < 25 ? -1 : 1 };
@@ -2608,21 +2664,21 @@ export class PixelCourt {
             else if (cv === 'level') { this.go(da, hnd.x + s * 2.5, hnd.d + (hnd.d < 25 ? 2 : -2), RUN / c); this.setPose(da, 'stance', 0.4); }
             else this.go(da, B.x - s * 9, 25 + (hnd.d - 25) * 0.3, RUN / c);
           }
-        });
-        add(T(1.4), () => {
+        };
+        add(T(0.3), () => this.pick(actor, creator, () => ({ x: B.x - s * 15, d: 25 + (slot.d < 25 ? 5 : -5) }), 0.75 * c, 1.35 * c, come, () => {
           const a = A(); this.go(a, S.x, S.d, (type === 'roll' ? RUN : JOG) / c);
           const da = DA(), dh = this.defOf(creator);
           if ((md && dh && md === dh.pid) || this.scheme === 'switch') { // switch on the screen
             if (md && dh && md === dh.pid) { this.assign(actor!, md); if (a) dh.beh = { k: 'mark', pid: a.pid, dist: 2 }; this.sayAt(md, 'SWITCH', '#9fd3ff', 1.0); }
             else this.switchOn(creator, actor);
           } else if (da && a) da.beh = { k: 'follow', pid: a.pid, dx: -s * 2.5, dd: 0.8 };
-        });
+        }));
         // the weak-side defender tags the roller, then sprints back to his man
         if (type === 'roll') {
-          add(T(1.75), () => { const a = A(); if (!a) return; const tg = this.ord(def).filter(p => p !== DA() && p !== this.defOf(creator)).sort((p, q) => hyp(p.x - a.x, p.d - a.d) - hyp(q.x - a.x, q.d - a.d))[0]; if (tg) { this.tagger = tg.pid; tg.beh = { k: 'mark', pid: a.pid, dist: 1.8 }; } });
-          add(T(2.35), () => { const tg = this.P(this.tagger); this.tagger = null; if (tg) { const man = [...this.match].find(([, d]) => d === tg.pid)?.[0]; if (man) tg.beh = { k: 'guard', man, tight: 0 }; } });
+          add(T(2.3), () => { const a = A(); if (!a) return; const tg = this.ord(def).filter(p => p !== DA() && p !== this.defOf(creator)).sort((p, q) => hyp(p.x - a.x, p.d - a.d) - hyp(q.x - a.x, q.d - a.d))[0]; if (tg) { this.tagger = tg.pid; tg.beh = { k: 'mark', pid: a.pid, dist: 1.8 }; } });
+          add(T(2.95), () => { const tg = this.P(this.tagger); this.tagger = null; if (tg) { const man = [...this.match].find(([, d]) => d === tg.pid)?.[0]; if (man) tg.beh = { k: 'guard', man, tight: 0 }; } });
         }
-        if (!oop) add(T(type === 'roll' ? 2.15 : 1.95), () => this.pass(actor, type === 'roll'));
+        if (!oop) add(T(type === 'roll' ? 2.75 : 2.55), () => this.pass(actor, type === 'roll'));
         break;
       }
       case 'pnrDrive': case 'pnrPull': {
@@ -2630,9 +2686,7 @@ export class PixelCourt {
         // the ball handler takes it out top (an offensive rebound in the paint is no place for a pick) and the big comes up
         let slot0: { x: number; d: number } | null = null;
         add(T(0), () => { const a = A(); if (!a) return; slot0 = this.faceUp(a, B, 23); this.go(a, slot0.x, slot0.d, RUN / c); const x = this.P(screener); if (x) this.go(x, slot0.x + s * 2, slot0.d + (slot0.d < 25 ? 2.5 : -2.5), RUN / c); });
-        add(T(0.55), () => { const a = A(), x = this.P(screener); if (a && x) this.go(x, a.x + s * 2, a.d + (a.d < 25 ? 2.5 : -2.5), RUN / c); });
-        add(T(1.05), () => this.setPose(this.P(screener), 'screen', 0.8 * c));
-        add(T(1.25), () => {
+        add(T(0.3), () => this.pick(screener, actor, () => S, 0.8 * c, 1.45 * c, () => {
           const a = A(); if (!a) return;
           this.go(a, S.x, S.d, (type === 'pnrDrive' ? SPRINT : RUN) / c);
           if (this.scheme === 'switch') { this.switchOn(actor, screener); return; }
@@ -2640,10 +2694,10 @@ export class PixelCourt {
           const dx = this.defOf(screener);
           const cv = this.cover(dx?.pid, def);
           if (dx) { if (cv === 'hedge') { this.go(dx, a.x + s * 2, a.d, SPRINT / c); dx.next = undefined; } else if (cv === 'level') this.go(dx, a.x + s * 4, a.d + (a.d < 25 ? 2 : -2), RUN / c); else this.go(dx, B.x - s * 9, 25, RUN / c); }
-        });
+        }, () => { const x = this.P(screener); if (!x) return; const deep = type === 'pnrPull'; this.go(x, B.x - s * (deep ? 6 : 14), deep ? 25 + (S.d < 25 ? 7 : -7) : 25 + (S.d < x.d ? 9 : -9), RUN / c); }));   // he rolls to the other side of the lane, out of the way
         // the hedging (or level) big recovers to his man
-        add(T(1.8), () => { const dx = this.defOf(screener); if (dx && screener && this.scheme !== 'switch' && this.cover(dx.pid, def) !== 'drop') dx.beh = { k: 'guard', man: screener, tight: 0 }; });
-        if (type === 'pnrDrive') add(T(2.25), () => this.helpSide(off, actor, helper));
+        add(T(2.4), () => { const dx = this.defOf(screener); if (dx && screener && this.scheme !== 'switch' && this.cover(dx.pid, def) !== 'drop') dx.beh = { k: 'guard', man: screener, tight: 0 }; });
+        if (type === 'pnrDrive') add(T(2.85), () => this.helpSide(off, actor, helper));
         else this.hardStop(add, release, A, DA, S, B, s);   // off the pick into the pull-up
         break;
       }
@@ -2749,14 +2803,12 @@ export class PixelCourt {
         const outSpot = rim ? this.spot(off, S.d < 25 ? 'lw' : 'rw') : S;
         cap(`${name(creator)} off the pick${rollMan ? ' from ' + name(rollMan) : ''}`);
         add(T(0), () => { const h = this.P(creator), rm = this.P(rollMan); if (h) this.go(h, slot.x, slot.d, RUN / c); if (rm) this.go(rm, slot.x + s * 2, slot.d + (slot.d < 25 ? 2.5 : -2.5), RUN / c); this.go(A(), outSpot.x, outSpot.d, JOG / c); });
-        add(T(0.8), () => this.setPose(this.P(rollMan), 'screen', 0.5));
-        add(T(1.0), () => {
+        add(T(0.3), () => this.pick(rollMan, creator, () => ({ x: B.x - s * 15, d: 25 }), 0.6 * c, 0.95 * c, () => {
           const h = this.P(creator); if (!h) return;
           const d1 = this.defOf(creator), d2 = this.defOf(rollMan);
           if (d1) d1.beh = { k: 'mark', pid: h.pid, dist: 1.4 }; if (d2) { d2.beh = { k: 'mark', pid: h.pid, dist: 1.6 }; this.sayAt(d2.pid, 'BLITZ', '#9fd3ff', 1.1); }
           this.go(h, h.x - s * 2.5, h.d, WALK); this.call(def, `${this.abbr(def)} blitz ${name(creator)}`);
-        });
-        add(T(1.3), () => { const rm = this.P(rollMan); if (rm) this.go(rm, B.x - s * 13, 25 + (rm.d - 25) * 0.3, RUN / c); });
+        }, () => { const rm = this.P(rollMan); if (rm) this.go(rm, B.x - s * 13, 25 + (rm.d - 25) * 0.3, RUN / c); }, 0.3));
         add(T(1.75), () => { if (rollMan) this.pass(rollMan); });
         // the defender of the shooter has to step up on the roller – and leaves his man
         add(T(1.95), () => { const da = DA(), rm = this.P(rollMan); if (da && rm) { da.beh = { k: 'mark', pid: rm.pid, dist: 2.5 }; } });
@@ -2837,8 +2889,8 @@ export class PixelCourt {
       case 'offscreen': {
         cap(`${name(actor)} comes off a screen`);
         add(T(0), () => { this.go(A(), B.x - s * 4, S.d < 25 ? 12 : 38, RUN / c); const x = this.P(screener); if (x) this.go(x, B.x - s * 10, S.d < 25 ? 16 : 34, JOG / c); });
-        add(T(0.9), () => { const a = A(); if (!a) return; this.go(a, S.x, S.d, SPRINT / c); const da = DA(); if (da) da.beh = { k: 'follow', pid: a.pid, dx: -s * 1.2, dd: S.d < 25 ? 2.5 : -2.5 }; });
-        add(CT(1.45), () => this.pass(actor));
+        add(T(0.55), () => this.pick(screener, actor, () => S, 0.4 * c, 0.9 * c, () => { const a = A(); if (!a) return; this.go(a, S.x, S.d, SPRINT / c); const da = DA(); if (da) da.beh = { k: 'follow', pid: a.pid, dx: -s * 1.2, dd: S.d < 25 ? 2.5 : -2.5 }; }));
+        add(CT(2.0), () => this.pass(actor));
         break;
       }
       case 'highpost': {
@@ -3164,7 +3216,7 @@ export class PixelCourt {
     }
     // post moves: a fake to the baseline, a spin back to the middle – the Dream Shake – then the hook or the turnaround
     if ((motion === 'hook' || motion === 'fade') && type === 'post' && r() < 0.15 + 0.8 * this.sk(actor, 'post') ** 2) {
-      add(Math.max(0, release - 1.15), () => { const a = A(); if (!a) return; const p1 = perp(a, a.d < 25 ? -1 : 1, 1.6, Math.max(3, hyp(a.x - B.x, a.d - B.d))); a.beh = { k: 'arrive', x: p1.x, d: p1.d, at: abs(release - 0.85) }; this.setPose(a, 'gather', 0.3); a.face = -a.face; });
+      add(Math.max(0, release - 1.15), () => { const a = A(); if (!a) return; const p1 = perp(a, a.d < 25 ? -1 : 1, 1.6, Math.max(3, hyp(a.x - B.x, a.d - B.d))); a.beh = { k: 'arrive', x: p1.x, d: p1.d, at: abs(release - 0.85) }; a.xover = 0.28; a.xkind = 'cross'; a.hand = -(a.hand ?? 1); });   // (still on the dribble: once he picks it up there is no spinning with it)
       add(Math.max(0, release - 0.82), () => { const a = A(); if (!a) return; a.beh = { k: 'arrive', x: S.x, d: S.d, at: abs(release - 0.4) }; a.spin = 0.32; showOff(star > 0 ? 'DREAM SHAKE' : 'DROP STEP'); const da = DA(); if (da) { da.stun = 0.35; this.setPose(da, 'stumble', 0.3); } });
     }
     // coming in from the baseline side, a guard finishes on the far side of the rim
@@ -4616,7 +4668,7 @@ export class PixelCourt {
       if (h('e') < 0.08) continue;
       const suit = h('su') < 0.3, body: Look = { skin: SKIN[Math.floor(h('k') * SKIN.length)], hair: ['short', 'fade', 'bald', 'parted', 'curly', 'mop', 'short'][Math.floor(h('h') * 7)], hairColor: ['#1b1410', '#2a1d14', '#4a3020', '#8a8a8a', '#9c7748'][Math.floor(h('hc') * 5)], facial: h('f') < 0.25 ? 'beard' : 'none', band: false, num: 0, ht: 66 + h('ht') * 9, build: 0.35 + h('b') * 0.5, tee: sh, shoe: h('sho') < 0.5 ? '#1a1a1a' : '#f0f0ee', tights: LG[Math.floor(h('l') * LG.length)] };
       const H = this.heightPx({ ...body, ht: 76 + (body.ht - 70) * 0.3 }, -6) * 0.88, leg = body.tights!;
-      drawAthlete(g, Math.round(X(vx)), Math.round(Y(vy + 0.6)), { H, light: true, headU: this.headU(-6) * 0.9, face: h('fc') < 0.5 ? 1 : -1, pose: 'sit', ph: 0, amp: 0, air: false, kit: { jersey: suit ? '#ece8df' : sh, trim: suit ? '#8c2f39' : shade(sh, 0.85), trim2: '#000000', shorts: leg }, body, shorts: 1, font: this.font, num: false, view: 'front', suit: suit ? SH[Math.floor(h('sc') * SH.length)] : undefined });
+      drawAthlete(g, Math.round(X(vx)), Math.round(Y(vy + 0.6)), { H, light: true, headU: this.headU(-6) * 0.9, face: h('fc') < 0.5 ? 1 : -1, pose: 'sit', sit: [0, 1, 2, 3, 4, 1, 2, 4][Math.floor(h('sit') * 8)], headTo: h('hd') < 0.45 ? (from < 100 ? 1 : -1) : 0, ph: 0, amp: 0, air: false, kit: { jersey: suit ? '#ece8df' : sh, trim: suit ? '#8c2f39' : shade(sh, 0.85), trim2: '#000000', shorts: leg }, body, shorts: 1, font: this.font, num: false, view: 'front', suit: suit ? SH[Math.floor(h('sc') * SH.length)] : undefined });
     }
     // the benches' chairs
     for (const side of ['h', 'a'] as Side[]) { const col = this.tc(side)[0], b0 = side === 'h' ? AXC - 96 : AXC + 36; for (let i = 0; i < 8; i++) chair(b0 + i * 7.4 + 2, AYF - 4, col, ''); }
@@ -4660,13 +4712,22 @@ export class PixelCourt {
     pids.forEach((pid, i) => {
       const { X, Y } = this.toCanvas(x0 + i * gap + 2, AYF - 4.2);
       const lk = this.looksOf(pid);
-      const pose: AthPose = this.cheer > 0.6 && this.cheerSide === side && hash01(pid + 'c') < 0.6 ? 'celebrate' : 'sit';
+      // on a big play half of them jump up and the rest clap; on a bad one some grab their heads; otherwise everybody sits his own
+      // way, shifts in his chair now and then and follows the ball with his head
+      const hot = this.cheer > 0.6, ours = this.cheerSide === side, c0 = hash01(pid + 'c');
+      const pose: AthPose = hot && ours && c0 < 0.55 ? 'celebrate' : 'sit';
+      const sit = hot && ours ? 5 : hot && !ours && c0 < 0.3 ? 6 : [0, 1, 2, 3, 4, 1, 0][Math.floor(hash01(pid + '|sit' + Math.floor(time / 9 + c0 * 9)) * 7)];
+      const bp = this.ballPos(), bx = aproj(bp.x, bp.d).x, dxB = bx - (x0 + i * gap + 2), headTo = pose === 'sit' && Math.abs(dxB) > 9 && sit !== 6 ? Math.sign(dxB) : 0;
       const H = this.heightPx(lk, -6) * 0.92;
-      const key = `${pid}|${pose}|${H.toFixed(1)}`;
+      const key = `${pid}|${pose}|${sit}|${headTo}|${H.toFixed(1)}`;
       let img = this.benchCache.get(key);
       if (!img && typeof document !== 'undefined') {
+        if (this.benchCache.size > 260) this.benchCache.clear();
         const c = document.createElement('canvas'); c.width = Math.ceil(H * 1.5); c.height = Math.ceil(H * 1.5);
-        drawAthlete(c.getContext('2d')!, c.width / 2, c.height - 4, { H, light: true, headU: this.headU(-6) * 0.92, face: hash01(pid + 'f') < 0.5 ? 1 : -1, pose, ph: 0, amp: 0, air: false, kit: this.kitOf(side), body: lk, shorts: this.shortsLen(), font: this.font, num: false, view: 'front' });
+        // a shooting shirt over the jersey for some, a towel round the neck for others
+        const kit = this.kitOf(side), wear = hash01(pid + 'wear' + (this.o.season ?? 0)), [c1, c2] = this.tc(side), shirt = wear < 0.5;
+        const top = lumHex(c1) > 0.8 ? c2 : c1;
+        drawAthlete(c.getContext('2d')!, c.width / 2, c.height - 4, { H, light: true, headU: this.headU(-6) * 0.92, face: hash01(pid + 'f') < 0.5 ? 1 : -1, pose, sit, headTo, towel: !shirt && wear > 0.72 ? '#f1f1ee' : undefined, ph: 0, amp: 0, air: false, kit: shirt ? { ...kit, jersey: top, trim: kit.trim === top ? '#f1f1ee' : kit.trim } : kit, body: shirt ? { ...lk, tee: top } : lk, shorts: this.shortsLen(), font: this.font, num: false, view: 'front' });
         this.benchCache.set(key, img = c);
       }
       if (img) g.drawImage(img, Math.round(X - img.width / 2), Math.round(Y - img.height + 4));
@@ -4703,6 +4764,7 @@ export class PixelCourt {
       if (p.pid === this.inbPid) return Math.hypot(p.vx, p.vd) > 4 ? 'gather' : 'chin';   // taking it out of bounds: in both hands, no dribble
       // under pressure he protects it; a post player backs his man down
       if (this.backingDown(p)) return 'backdown';
+      if (this.dr?.pid === p.pid ? !this.dr.on : Math.hypot(p.vx, p.vd) < 5.5) return 'triple';
       const dm = this.defOf(p.pid);
       if (dm && !dm.leaving && Math.hypot(dm.x - p.x, dm.d - p.d) < 4.5 && Math.hypot(p.vx, p.vd) < 8 && this.pre()) return 'protect';
       return 'dribble';
@@ -4968,7 +5030,7 @@ export class PixelCourt {
   /** where he is in what he is doing: the figure unfolds its movements from this (see athlete.ts) */
   private motion(p: PSprite) {
     const mine = this.relBy === p.pid && this.v < this.relAt + 1.2 && this.relAt - this.v < 1.6, has = this.ball.holder === p.pid && !this.ball.fly;
-    return { age: Math.max(0, this.animT - (p.poseV ?? this.animT)), ageF: p.fromAge ?? 9, ju: p.jd > 0 ? Math.min(1, p.jt / p.jd) : undefined, gr: p.downAt !== undefined ? this.v - p.downAt : 9, hit: p.hit, rel: mine ? this.relAt - this.v : undefined, db: has ? Math.abs(Math.sin(p.dph ?? this.v * 7.5)) : undefined, has, rcv: this.ball.fly?.to === p.pid, va: hash01(p.pid + '|va') };
+    return { age: Math.max(0, this.animT - (p.poseV ?? this.animT)), ageF: p.fromAge ?? 9, ju: p.jd > 0 ? Math.min(1, p.jt / p.jd) : undefined, gr: p.downAt !== undefined ? this.v - p.downAt : 9, hit: p.hit, rel: mine ? this.relAt - this.v : undefined, db: has ? Math.abs(Math.sin(p.dph ?? this.v * 7.5)) : undefined, has, xo: has && p.xover && p.xover > 0 ? 1 - p.xover / 0.28 : undefined, xk: p.xkind, rcv: this.ball.fly?.to === p.pid, va: hash01(p.pid + '|va') };
   }
   private drawArenaPlayer(p: PSprite, time: number) {
     const q = this.proj(p.x, p.d);
@@ -5018,12 +5080,13 @@ export class PixelCourt {
       }
     } else if (pose === 'shoot' || pose === 'jump' || pose === 'celebrate' || pose === 'dunk' || pose === 'layup' || pose === 'hook' || pose === 'fadekick') y = h.front.y - r * 0.9;
     else if (pose === 'windmill' || pose === 'tomahawk') { x = h.front.x; y = h.front.y; }
+    else if (pose === 'triple') { x = (h.front.x + h.back.x) / 2; y = (h.front.y + h.back.y) / 2 + r * 0.1; }
     else if (pose === 'chin') { x = (h.front.x + h.back.x) / 2; y = (h.front.y + h.back.y) / 2 + r * 0.3; }
     else if (pose === 'shootlow') { x = (h.front.x + h.back.x) / 2; y = Math.min(h.front.y, h.back.y) - r * 0.6; }   // two hands, in front of his face   // the ball rides the sweeping hand
     else if (pose === 'gather') { x = (h.front.x + h.back.x) / 2; y = (h.front.y + h.back.y) / 2 - r * 0.2; }
     else if ((pose === 'reb' || pose === 'pass') && (p as any).vw !== 'side') { x = (h.front.x + h.back.x) / 2; y = (h.front.y + h.back.y) / 2; }
     // seen from behind, a ball held at his chest is beyond him: only what sticks out shows
-    const beyond = (p as any).vw === 'back' && (pose === 'gather' || pose === 'chin' || pose === 'pass' || pose === 'reb' || pose === 'shootlow' || ((pose === 'layup' || pose === 'shoot' || pose === 'fade') && y > h.head.y + r * 0.6));
+    const beyond = (p as any).vw === 'back' && y > h.head.y + r * 0.6;
     if (beyond) this.ctx.globalCompositeOperation = 'destination-over';
     { const q = this.settle(x, y, 46); this.ballHD(q.X, q.Y, r, pose === 'dribble' || pose === 'run' || pose === 'protect' ? (p.dph ?? this.v * 7.5) * 0.5 * (p.face || 1) : 0.4); }
     if (beyond) this.ctx.globalCompositeOperation = 'source-over';

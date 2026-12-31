@@ -21,7 +21,7 @@ export interface Body {
   teamSocks?: boolean;                   // socks in the team colour
   fingerTape?: boolean;
 }
-export type AthPose = 'fall' | 'stumble' | 'stand' | 'run' | 'shoot' | 'jump' | 'stance' | 'celebrate' | 'rest' | 'dribble' | 'sit' | 'gather' | 'layup' | 'dunk' | 'hang' | 'hook' | 'block' | 'contest' | 'pass' | 'screen' | 'boxout' | 'reb' | 'follow' | 'fade' | 'goggles' | 'flex' | 'dismay' | 'windmill' | 'tomahawk' | 'fadekick' | 'shh' | 'nightnight' | 'shimmy' | 'land' | 'bpass' | 'shootlow' | 'swipe' | 'chin' | 'protect' | 'shield' | 'backdown' | 'poke' | 'ready' | 'loose' | 'hips' | 'refup' | 'refgood' | 'refpoint';
+export type AthPose = 'fall' | 'stumble' | 'stand' | 'run' | 'shoot' | 'jump' | 'stance' | 'celebrate' | 'rest' | 'dribble' | 'sit' | 'gather' | 'layup' | 'dunk' | 'hang' | 'hook' | 'block' | 'contest' | 'pass' | 'screen' | 'boxout' | 'reb' | 'follow' | 'fade' | 'goggles' | 'flex' | 'dismay' | 'windmill' | 'tomahawk' | 'fadekick' | 'shh' | 'nightnight' | 'shimmy' | 'land' | 'bpass' | 'shootlow' | 'swipe' | 'chin' | 'triple' | 'protect' | 'shield' | 'backdown' | 'poke' | 'ready' | 'loose' | 'hips' | 'refup' | 'refgood' | 'refpoint';
 export interface AthOpts {
   H: number;          // standing height in canvas pixels
   face: number;       // 1 = facing right, -1 = left
@@ -52,7 +52,12 @@ export interface AthOpts {
   db?: number;        // his dribble: 1 = the ball in his hand, 0 = on the floor
   has?: boolean;      // the ball is in his hands
   rcv?: boolean;      // a pass is on its way to him
+  xo?: number;        // a crossover in progress, 0..1 (the ball goes from hand to hand)
+  xk?: string;        // … how: 'cross' in front, 'btl' between the legs, 'btb' behind the back
   va?: number;        // 0..1, his own way of doing things
+  sit?: number;       // how he sits: 0 leaning in, 1 back in the chair, 2 arms crossed, 3 chin in hand, 4 hands on the knees, 5 clapping, 6 hands on the head
+  headTo?: number;    // the head alone turned to the left (-1) or the right (1)
+  towel?: string;     // a towel round the neck
   tilt?: number;      // extra lean from speeding up (+, into it) or putting on the brakes (−, sitting back)
   light?: boolean;    // arena light from above: the head and shoulders catch it, the legs fall into shade
 }
@@ -65,7 +70,7 @@ export const shade = (hex: string, f: number) => {
   return `#${c(n >> 16)}${c((n >> 8) & 255)}${c(n & 255)}`;
 };
 
-const lumHex = (h: string) => { const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+export const lumHex = (h: string) => { const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
 /** a colour in shade (f < 1: darker, but keeping its warmth) or in the light (f > 1: toward the lamps' warm white) */
 const toneMemo = new Map<string, string>();
 const tone = (hex: string, f: number) => {
@@ -259,6 +264,14 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
       thA = mx2(a1, 0.05, k); bdA = mx2(b1, 0.1, k); thB = mx2(a2, -0.04, k); bdB = mx2(b2, 0.08, k);
       ftA = mx2(0.75, 0.12, dn) + 0.25 * off; ftB = mx2(0.9, 0.2, dn) + 0.15 * off;
     };
+    /** a crossover: he drops into it, the shoulders swing over, one hand throws the ball across and the other is down there to meet it */
+    const crossing = () => {
+      if (o.xo === undefined) return;
+      const k = Math.sin(Math.PI * Math.min(1, Math.max(0, o.xo))), q = o.xo;
+      thA += 0.2 * k; bdA += 0.42 * k; thB -= 0.12 * k; bdB += 0.3 * k; splay += 0.3 * k; lean += (o.xk === 'btb' ? -0.06 : 0.12) * k; tw += 1.6 * Math.cos(Math.PI * q) * k; hd -= 0.1 * k;
+      const lowA = o.xk === 'btb' ? -0.5 : 0.75, lowB = o.xk === 'btb' ? -0.7 : 0.6;
+      uA = mx2(uA, o.xk === 'btb' ? -0.55 : 0.35, k); fA = mx2(fA, lowA, k); uB = mx2(uB, o.xk === 'btb' ? -0.6 : 0.25, k); fB = mx2(fB, lowB, k); spreadB *= 1 - 0.6 * k; wA = mx2(wA, 0.1, k);
+    };
     /** low and guarded, on the move: short steps, the feet never cross */
     const shuffle = () => { if (amp < 0.1) return; const m = Math.min(1, amp * 2.4), q = Math.sin(ps); thA += 0.2 * m * q; thB -= 0.2 * m * q; bdA += 0.34 * m * Math.max(0, Math.cos(ps)); bdB += 0.34 * m * Math.max(0, -Math.cos(ps)); ftB += 0.3 * m * Math.max(0, q); };
     switch (pose) {
@@ -278,7 +291,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         // the off arm is bent up as a bar
         { const t = o.db ?? 0.5 + 0.5 * Math.sin(ps * 2), up = sm((t - 0.62) / 0.38);
           uA = 0.12 + 0.1 * amp - 0.1 * up; fA = 0.62 + 0.75 * up; wA = 0.55 - 0.45 * (1 - up); tw = tw * 0.5 + 0.5 * (1 - up); }
-        uB = 0.62 + 0.15 * amp; fB = 1.75; spreadB = 0.5;
+        uB = 0.62 + 0.15 * amp; fB = 1.75; spreadB = 0.5; crossing();
         break;
       }
       case 'stand':
@@ -420,15 +433,24 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         thA = 0.3; bdA = 0.6; thB = -0.2; bdB = 0.45;
         uA = 0.75; fA = 2.75; uB = 0.6; fB = 2.6; spreadA = 0.3; spreadB = 0.3; tw = 0.7 * Math.sin(age * 5); hd = 0.04;   // (swinging the elbows a little to clear some room)
         break;
+      case 'triple': { // the triple threat: low, the ball in both hands at the hip, eyes up; now and then a jab with the front foot
+        const v = o.va ?? 0.5, j = sm((Math.sin(age * (3.2 + v) + v * 6) - 0.45) / 0.4) * Math.min(1, age / 0.35), w = Math.sin(age * 2.6 + v * 6);
+        lean = 0.17 + 0.09 * j; hd = -0.12; splay = 0.32;
+        thA = 0.36 + 0.3 * j; bdA = 0.72 - 0.14 * j; thB = -0.2 - 0.05 * j; bdB = 0.5 + 0.12 * j; ftB = 0.15 * j; tw = 0.5 * w;
+        uA = -0.72 + 0.22 * w + 0.5 * j; fA = 0.95 + 0.25 * w + 0.35 * j; uB = -0.35 + 0.22 * w + 0.5 * j; fB = 0.95 + 0.25 * w + 0.35 * j; spreadA = 0.12; spreadB = 0.12; wA = 0.3; wB = 0.3;
+        break;
+      }
       case 'protect': // dribbling low under pressure, the off arm out as a bar between the ball and his man
         hipY += 6 * u + 0.6 * u * Math.sin(ps * 2); lean = 0.24;
         thA = 0.32; bdA = 0.62; thB = -0.2; bdB = 0.45; shuffle();
-        uA = 0.25; fA = 0.6; uB = 0.95; fB = 1.75; spreadB = 0.6;   // the off arm bent, a forearm bar
+        { const up = o.db !== undefined ? sm((o.db - 0.62) / 0.38) : 0.5; uA = 0.3 - 0.12 * up; fA = 0.5 + 0.55 * up; wA = 0.1 + 0.4 * up; lean += 0.05 * (1 - up); }
+        uB = 0.95; fB = 1.75; spreadB = 0.6; crossing();   // the off arm bent, a forearm bar
         break;
       case 'shield': // his man right in front of him: the ball on the far hip, a forearm between it and him
-        hipY += 6.5 * u + 0.6 * u * Math.sin(ps * 2); lean = 0.14;
-        thA = -0.12; bdA = 0.5; thB = 0.4; bdB = 0.62; shuffle();
-        uA = -0.5; fA = -0.05; uB = 0.9; fB = 1.9; spreadA = 0.5; spreadB = 0.7; splay = 0.3;
+        lean = 0.1 + 0.05 * Math.sin(age * 3.1); hd = -0.1; tw = -0.5;
+        thA = 0.46 + 0.05 * Math.sin(age * 3.1); bdA = 0.84; thB = -0.26 + 0.05 * Math.sin(age * 3.1); bdB = 0.56; ftB = 0.2; shuffle();
+        { const up = o.db !== undefined ? sm((o.db - 0.62) / 0.38) : 0.5; uA = -0.74 - 0.14 * up; fA = -0.4 + 0.42 * up; wA = 0.35 * up; }
+        uB = 0.85 + 0.06 * Math.sin(age * 4.3); fB = 1.85; spreadA = 0.5; spreadB = 0.7; splay = 0.35; crossing();
         break;
       case 'backdown': // backing his man down: low, wide, leaning back into him, the ball on the far side
         hipY += 7 * u; lean = -0.22 + 0.06 * Math.sin(ps * 2); splay = 0.35;
@@ -521,19 +543,21 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         break;
       }
       case 'screen': // feet set wide, arms crossed in front
-        hipY += 3 * u; thA = 0.22; bdA = 0.35; thB = -0.22; bdB = 0.35;
-        uA = 0.35; fA = 1.75; uB = 0.25; fB = 1.9; splay = 0.22;
+        thA = 0.32; bdA = 0.5; thB = -0.24; bdB = 0.42; lean = 0.03; hd = 0.03;
+        uA = side ? 0.3 : 0.42; fA = side ? 2.45 : 1.7; uB = side ? 0.5 : 0.34; fB = side ? 2.3 : 1.9; splay = 0.46;   // braced: wide base, the arms in tight across the body
         break;
       case 'fall': // on the floor after taking the charge: sitting back, legs out, hands behind him
         hipY = -9 * u; lean = -0.75;
         thA = 1.45; bdA = 0.25; thB = 1.3; bdB = 0.45;
         uA = -0.9; fA = -0.5; uB = -1.1; fB = -0.7;
         break;
-      case 'stumble': // knocked off balance: leaning back, arms out
-        hipY += 4 * u; lean = -0.35;
-        thA = 0.5; bdA = 0.45; thB = -0.4; bdB = 0.25;
-        uA = 1.7; fA = 2.1; uB = -1.4; fB = -1.8; spreadA = 1.2; spreadB = 1.2;
+      case 'stumble': { // knocked off balance: rocked back, a hand thrown out, a step to catch himself (a hard hit more than a brush with a screen)
+        const T = age + (o.t ?? 0.2), hard = sm((T - 0.3) / 0.25) * 0.65 + 0.35, k = Math.min(1, age / 0.09) * (1 - 0.7 * sm((age / Math.max(0.2, T) - 0.35) / 0.65));
+        hipY += 4 * u; lean = 0.08 - 0.42 * hard * k; hd = 0.15 * hard * k;
+        thA = 0.25 + 0.35 * k; bdA = 0.5 + 0.1 * k; thB = -0.12 - 0.3 * hard * k; bdB = 0.4; ftA = -0.35 * hard * k; ftB = 0.4 * k;
+        uA = 0.5 + 1.1 * hard * k; fA = 1.1 + 0.9 * hard * k; uB = -0.3 - 1.0 * hard * k; fB = -0.1 - 1.4 * hard * k; spreadA = 0.3 + 0.9 * hard * k; spreadB = 0.3 + 0.9 * hard * k; splay = 0.25;
         break;
+      }
       case 'boxout': // low, wide, arms out, backside into the man
         hipY += 8 * u; lean = 0.2;
         thA = 0.55; bdA = 0.9; thB = -0.55; bdB = 0.4;
@@ -543,6 +567,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         hipY = -22 * u; lean = -0.05;
         thA = Math.PI / 2 - 0.08; bdA = Math.PI / 2 - 0.05; thB = Math.PI / 2 - 0.12; bdB = Math.PI / 2 - 0.1;
         uA = 0.35; fA = 1.3; uB = 0.25; fB = 1.2;
+        if (o.sit !== undefined) { lean = [0.62, -0.05, 0, 0.5, 0.12, 0.2, 0.3][o.sit] ?? 0; splay = [0.5, 0.42, 0.3, 0.46, 0.36, 0.4, 0.44][o.sit] ?? 0.3; }
         break;
     }
     if (air && !ftA && !ftB) { ftA = 0.55; ftB = 0.75; }   // nobody flies with flat feet
@@ -604,7 +629,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   };
   let AA = arm(1, uA, fA, spreadA), AB = arm(-1, uB, fB, spreadB);
   // both hands on the ball, seen from the front or the back: it is in front of him, not at one side
-  if (!side && o.has && (pose === 'gather' || pose === 'chin' || pose === 'shoot' || pose === 'shootlow' || pose === 'reb' || pose === 'pass' || pose === 'fade')) {
+  if (!side && o.has && (pose === 'gather' || pose === 'chin' || pose === 'triple' || pose === 'shoot' || pose === 'shootlow' || pose === 'reb' || pose === 'pass' || pose === 'fade')) {
     const k = R1 ? e : 1, one = pose === 'shoot' || pose === 'fade' ? 0.55 : 0.78;
     const inTo = (s: number, A: typeof AA) => { const so = s * (view === 'back' ? -1 : 1), hx3 = sh.x + so * 3.4 * u, d = (hx3 - A.ha.x) * one * k; return { s0: A.s0, el: { x: A.el.x + d * 0.25, y: A.el.y }, ha: { x: A.ha.x + d, y: A.ha.y } }; };
     AA = inTo(1, AA); AB = inTo(-1, AB);
@@ -615,7 +640,22 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     AA = hip(1, AA); AB = hip(-1, AB);
   }
   // sitting, seen from the front: forearms resting on the thighs, hands by the knees
-  if (!side && (pose === 'sit' || pose === 'rest') && !R1) {
+  if (!side && pose === 'sit' && o.sit !== undefined && !R1) {
+    const bk = view === 'back' ? -1 : 1, set = (s: number, A: typeof AA, L: typeof LA): typeof AA => {
+      const so = s * bk, knee = { x: L.kn.x, y: L.kn.y - 1.2 * u };
+      const P = (ex: number, ey: number, hx3: number, hy3: number) => ({ s0: A.s0, el: { x: ex, y: ey }, ha: { x: hx3, y: hy3 } });
+      switch (o.sit) {
+        case 0: return P(knee.x + so * 0.4 * u, knee.y - 2.6 * u, hx + so * 1.3 * u, knee.y + 2.6 * u);          // elbows on the knees, hands together between them
+        case 2: return P(A.s0.x + so * 0.16 * Lu, A.s0.y + 0.86 * Lu, sh.x - so * 4.4 * u, sh.y + (s > 0 ? 10.4 : 11.8) * u);   // arms crossed
+        case 3: return s > 0 ? P(knee.x + so * 0.2 * u, knee.y - 1.6 * u, sh.x + so * 1.4 * u, sh.y - 3.4 * u) : P(knee.x + so * 0.6 * u, knee.y - 3 * u, hx + so * 0.6 * u, knee.y + 0.4 * u);   // chin in hand
+        case 4: return P(A.s0.x + so * 0.3 * Lu, A.s0.y + 0.88 * Lu, knee.x, knee.y);
+        case 5: return P(A.s0.x + so * 0.42 * Lu, A.s0.y + 0.8 * Lu, sh.x + so * 1.5 * u, sh.y + 5.6 * u);
+        case 6: return P(A.s0.x + so * 0.75 * Lu, A.s0.y - 0.55 * Lu, sh.x + so * 2.6 * u, sh.y - 10 * u);
+        default: return P(A.s0.x + so * 0.34 * Lu, A.s0.y + 0.9 * Lu, (A.s0.x + knee.x * 2) / 3 + so * 0.5 * u, knee.y - 1.4 * u);
+      }
+    };
+    AA = set(1, AA, LA); AB = set(-1, AB, LB);
+  } else if (!side && (pose === 'sit' || pose === 'rest') && !R1) {
     const rest = (s: number, A: typeof AA) => { const so = s * (view === 'back' ? -1 : 1); return { s0: A.s0, el: { x: A.s0.x + so * 0.25 * Lu, y: A.s0.y + 0.92 * Lu }, ha: { x: hx + so * (hipW / 2 + 0.5 * u), y: LA.kn.y - 1.5 * u } }; };
     AA = rest(1, AA); AB = rest(-1, AB);
   }
@@ -868,13 +908,14 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     drawShorts(LB, false); drawShorts(LA, false);
     drawTorso();
   }
+  if (o.towel && view !== 'back') for (const so of [-1, 1]) { smoothLimb(ctx, [[sh.x + so * 3.2 * u, sh.y - 1.6 * u, 3.2 * u], [sh.x + so * 5 * u, sh.y + 5 * u, 3.9 * u], [sh.x + so * 5.2 * u, sh.y + 13 * u, 3.9 * u]], so > 0 ? shade(o.towel, 0.88) : o.towel, 0); }
   // neck and head
   smoothLimb(ctx, [[sh.x + (side ? 0.5 * u * f : 0), sh.y + 1 * u, 5.6 * u], [head.x + (side ? -0.3 * u * f : 0), head.y + 5 * u, 4.4 * u]], skinD, 0);
   if (view !== 'back') limb(ctx, sh.x + (side ? 1.4 * u * f : 0), sh.y, head.x + (side ? 1.4 * u * f : 0), head.y + 5 * u, 1.1 * u, 1.1 * u, skinDD);
   if (b.tee && view !== 'back') limb(ctx, sh.x - 2.6 * u, sh.y + 0.4 * u, sh.x + 2.6 * u, sh.y + 0.4 * u, 1.2 * u, 1.2 * u, b.tee);
   if (b.neckTat && view !== 'back') { const ink = shade(skin, 0.55); oval(ctx, sh.x + (side ? 1.2 * u * f : 1.2 * u), sh.y - 1.6 * u, 1.1 * u, 0.9 * u, ink); oval(ctx, sh.x + (side ? 0.2 * u * f : -1.4 * u), sh.y - 2.6 * u, 0.7 * u, 0.6 * u, ink); }
   if (side && Math.abs(hd) > 0.03) { ctx.save(); ctx.translate(head.x - 1.2 * u * f, head.y + 4.5 * uh); ctx.rotate(hd * f); drawHead(ctx, 1.2 * u * f, -4.5 * uh, uh, f, b, skin, skinD, skinL, k, view); ctx.restore(); }
-  else drawHead(ctx, head.x, head.y, uh, f, b, skin, skinD, skinL, k, view);
+  else drawHead(ctx, head.x, head.y, uh, o.headTo || f, b, skin, skinD, skinL, k, o.headTo ? 'side' : view);
   if (side) drawArm(AA, false); else { if (view !== 'back' || Math.sin(fB) <= 0.4) drawArm(AB, false); if (view !== 'back' || Math.sin(fA) <= 0.4) drawArm(AA, false); }
   return { front: AA.ha, back: AB.ha, head: { x: head.x, y: head.y - 8 * uh }, feet: [{ x: LA.an.x + (side ? 2 * u * f : 0), y: LA.an.y + 2.8 * u }, { x: LB.an.x + (side ? 2 * u * f : 0), y: LB.an.y + 2.8 * u }] };
 }
