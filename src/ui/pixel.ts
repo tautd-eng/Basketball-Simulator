@@ -252,6 +252,8 @@ export class PixelCourt {
     return Math.max(2, Math.min(3, Math.round(w / 640)));
   }
   private resT = 0;
+  /** on a phone held upright the picture is narrow: the camera moves in, so the players stay big enough to follow */
+  private closeUp() { const w = this.canvas.clientWidth; return w > 0 && w < 520; }
   /** Switch between the classic broadcast court and the arena view. */
   /** Many seasons only say "G" or "F": the height tells the big man from the wing and the point guard from the off guard,
    *  so the centres jump at the tip, set the screens and guard the rim. */
@@ -280,8 +282,10 @@ export class PixelCourt {
       this.canvas.width = VW * S * R; this.canvas.height = VH * S * R;
     }
     this.ctx.imageSmoothingEnabled = !this.arena;   // the arena is pixel-exact (smoothing its big layers costs a lot); the board scales its busts smooth
-    this.z = this.arena ? AZ : BZ;
-    this.camY = this.arena ? AYF - 32 : 0;
+    const z = this.arena ? (this.closeUp() ? 2.4 : AZ) : BZ;
+    if (z !== this.z) { this.courtL = null; this.standsL = null; this.sideL = null; this.spr.clear(); this.refSpr.clear(); }
+    this.z = z;
+    this.camY = this.arena ? AYF + 48 + BAR_H / (S * z) - VH / z : 0;   // the near sideline just above the score bar
     this.camX = this.arena ? AXC - VW / this.z / 2 : 0;
     this.boardL = null; this.coachPic = {};
     this.benchCache.clear();
@@ -1607,7 +1611,7 @@ export class PixelCourt {
     const W = Math.ceil(H * 2), Hh = Math.ceil(H * 1.6);
     if (!s) { const c = document.createElement('canvas'); s = { c, x: c.getContext('2d')!, ox: 0, oy: 0, key: '', at: -9 }; this.refSpr.set(m.i, s); }
     const key = `${pose}|${m.view}|${m.face}|${H.toFixed(0)}`;
-    if (key !== s.key || bl < 1 || (sp > 0.8 ? this.frameN - s.at > 1 : this.frameN - s.at > 9)) {
+    if (key !== s.key || bl < 1 || (sp > 0.8 ? this.frameN - s.at > 2 : this.frameN - s.at > 9)) {
       s.key = key; s.at = this.frameN;
       if (s.c.width < W || s.c.height < Hh) { s.c.width = Math.ceil(W * 1.1); s.c.height = Math.ceil(Hh * 1.1); }
       s.ox = Math.round(s.c.width / 2); s.oy = s.c.height - Math.ceil(H * 0.1);
@@ -2459,7 +2463,7 @@ export class PixelCourt {
     const A = () => this.P(actor);
     const DA = () => this.P(md) ?? this.defOf(actor);
     // the name as it is written (McDaniels, Gilgeous-Alexander); only an all-caps one is title-cased
-    const name = (p: string | null) => { const n = surname(this.o.names[p ?? ''] ?? ''); return n === n.toUpperCase() ? n.toLowerCase().replace(/(^|[ '\-])\w/g, ch => ch.toUpperCase()) : n; };
+    const name = (p: string | null) => lastOf(this.o.names[p ?? ''] ?? '');   // (as he writes it: LeVert, McGrady, O'Neal)
     const cap = (txt: string) => { if (!/heave/.test(e.txt)) add(P.tD, () => this.call(off, txt)); };
     if (type !== 'fb' && type !== 'putback' && type !== 'drive') add(P.tD, () => this.respace(off, [actor, creator, screener], JOG, r));
     // ---- the final action
@@ -2910,7 +2914,7 @@ export class PixelCourt {
     const items = this.tl!.items, e = items[k].e;
     const lk = actor ? this.looksOf(actor) : null;
     const ath = lk?.ath ?? 0.5, star = actor ? this.starOf(actor) : 0;
-    const name2 = (p: string | null) => { const n = surname(this.o.names[p ?? ''] ?? ''); return n === n.toUpperCase() ? n.toLowerCase().replace(/(^|[ '\-])\w/g, ch => ch.toUpperCase()) : n; };
+    const name2 = (p: string | null) => lastOf(this.o.names[p ?? ''] ?? '');
     const A = () => this.P(actor);
     const DA = () => this.P(md) ?? this.defOf(actor);
     const next = items[k + 1]?.e;
@@ -3376,7 +3380,7 @@ export class PixelCourt {
     const pid = this.pidOf(e, 'tov'), stl = this.pidOf(e, 'stl');
     const v = e.v ?? (stl ? 'pick' : 'bad');
     const md = e.m && this.players.has(e.m) ? e.m : null;
-    const nm = (p: string | null | undefined) => (p ? surname(this.o.names[p] ?? '').toLowerCase().replace(/(^|[ -])\w/g, ch => ch.toUpperCase()) : '');
+    const nm = (p: string | null | undefined) => (p ? lastOf(this.o.names[p] ?? '') : '');
     const finDur = v === 'clock' ? 1.2 : v === 'pick' || v === 'bad' ? 1.9 : 1.6;
     const P = this.possession(k, L, finDur, pid, add, r, { fb: !!(e as any).fb });
     const T = (x: number) => P.tD + x * P.sc;
@@ -3501,7 +3505,7 @@ export class PixelCourt {
     const next = items[k + 1]?.e;
     const shooter = next && (next.k === 'ft' || next.k === 'ftm') ? this.pidOf(next, 'fta') : null;
     const prev = items[k - 1]?.e;
-    const nm = (p: string | null | undefined) => (p ? surname(this.o.names[p] ?? '').toLowerCase().replace(/(^|[ -])\w/g, ch => ch.toUpperCase()) : '');
+    const nm = (p: string | null | undefined) => (p ? lastOf(this.o.names[p] ?? '') : '');
     const n = e.txt.match(/\((\d+)\)/)?.[1];
     if (n === '6' && !e.q) add(L, () => { this.sayAt(fouler, 'FOULED OUT', '#ff8a7a', 1.8); if (e.s === 'a') { this.cheer = Math.max(this.cheer, 1.2); this.cheerSide = 'h'; } });
     if (fouler && /^Intentional/.test(e.txt)) this.notes.set(k, `${nm(fouler)} fouls ${shooter ? nm(shooter) : 'at once'} to stop the clock${n === '6' ? ' – and he has fouled out' : ''}`);
@@ -3643,7 +3647,7 @@ export class PixelCourt {
     const Zz = this.z;
     const kk = S * Zz * this.R;
     ctx.setTransform(kk, 0, 0, kk, -this.camX * kk, -this.camY * kk);
-    if (time - this.resT > 1.5) { this.resT = time; const Q = this.resQ(), want = this.toon ? 2 : Q; if (want !== this.R) this.setStyle(this.arena ? 'arena' : 'classic'); }   // the window was resized
+    if (time - this.resT > 1.5) { this.resT = time; const Q = this.resQ(), want = this.toon ? 2 : Q; if (want !== this.R || (this.arena && (this.z !== AZ) !== this.closeUp())) this.setStyle(this.arena ? 'arena' : 'classic'); }   // the window was resized
     if (this.arena) { this.drawArena(time); return; }
     if (BOARD) { this.drawBoard(time); return; }
     // arena
