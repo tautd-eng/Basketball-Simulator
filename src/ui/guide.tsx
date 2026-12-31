@@ -99,6 +99,7 @@ export function Guide({ onBack }: any) {
           <li><b>Overview</b> shows what is happening now: today's games, standings, news, and in the offseason the step you are on (recap, retirements, development, draft, options, free agency, preview).</li>
           <li><b>Team management</b> (your team): rotation and minutes, starters, positions, matchups, tactics, extensions – or import them from Excel.</li>
           <li><b>Saves:</b> every league is saved automatically in this browser. “Main menu” → Load game switches between them; Saves at the bottom of a league copies or renames.</li>
+          <li><b>Starting in the past:</b> rosters are the real ones of that season. A star who missed it hurt starts on his team, out for the year; one who was away from the league (Jordan in 1993–94) comes back in the year he really did.</li>
           <li><b>Tables:</b> click a column to sort; hover a table for CSV / Excel export.</li>
           <li><b>Preferences</b> (main menu): dark or light theme, heights in metres or feet, ratings as letters or numbers, salaries in dollars.</li>
         </ul>
@@ -225,7 +226,7 @@ export function Guide({ onBack }: any) {
           <li>Rookie deals by pick (with team options from 1999–2000), player and team options, restricted free agents (qualifying offers, offer sheets you can match), maximum and minimum salaries by era.</li>
           <li>Releasing a player keeps half of his salary on your books until his contract ends (minimum deals cost nothing).</li>
           <li><b>Extensions</b> are possible until the trade deadline. If he turns your offer down, you get one more try on deadline day; after a second no (or the deadline) he goes to free agency. Computer teams play by the same rules.</li>
-          <li>All the details – and “Release players”, which shows the effect before you decide – are under <b>Salaries → How contracts work</b>.</li>
+          <li>All the details – and “Release players”, which shows the effect before you decide – are under <b>Salaries → How contracts work</b>. A player you release cannot sign with you again until next season.</li>
         </ul>
       </Sec>
 

@@ -217,7 +217,7 @@ div.fold-h::before { margin: 0; top: 50%; left: 2px; transform: translateY(-65%)
   .mg-head { flex-wrap: wrap; gap: 12px; } .mg-head .th-main { flex: 1; } .mg-head .mg-meters { flex-basis: 100%; }
   .dash-name { font-size: 2rem; } .th-select { font-size: 1.75rem; }
   .tr-team b, .tr-sel { font-size: 1.35rem; }
-  .th-pick.tr-sel { font-size: 1.75rem; }
+  .th-pick.tr-sel { font-size: 1.55rem; }
   .dash-banner { gap: 12px 14px; } .dash-banner .th-logo { padding: 6px; } .dash-banner .th-logo img { width: 64px; height: 64px; } .dash-banner .th-main { flex: 1 1 0; }
   .dash-banner .dash-next { flex: 1 1 100%; }
   /* the league leaders: one row to swipe */
