@@ -3,7 +3,7 @@
 // user coaching one team (play calls, isolation, defence, substitutions, timeouts).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clutchStep, clutchAuto, seriesText } from '../league/league';
-import { CourtCanvas, BoxPair, rosterMaps, fmtTxt, mmss, periodName, statsAt, onAt, looksFor } from './court';
+import { CourtCanvas, SoundBtn, BoxPair, rosterMaps, fmtTxt, mmss, periodName, statsAt, onAt, looksFor } from './court';
 import { OnFloor } from './live';
 import { colorsOf, TLogo } from './art';
 import { ShotChart } from './recap';
@@ -213,6 +213,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
         <div className="clutch-stage">
           {mode === 'chart' ? <ShotChart shown={log.slice(0, shownUpto)} names={maps.names} sides={maps.sides} abbr={{ h: home.abbr, a: away.abbr }} done={!!final && stage === 'final'} /> : <CourtCanvas key={courtKey} mode={mode} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos}
             events={log} upto={upto} speed={speed} paused={paused} onIdle={() => idleRef.current()} onShown={(n: number) => setShownN(n)} />}
+          {mode !== 'chart' && <SoundBtn />}
           {mode === 'chart' && !paused && <ChartPump upto={upto} shown={shownN} speed={speed} onShown={setShownN} onIdle={() => idleRef.current()} />}
           {stage === 'intro' && mode === 'chart' && (
             <div className="stage-card">

@@ -3,7 +3,7 @@
 // on the pixel court or the shot chart, with both teams' box scores side by side.
 import { Skills } from './skills';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CourtCanvas, BoxPair, rosterMaps, fmtTxt, mmss, periodName, looksFor, FloorCorners } from './court';
+import { CourtCanvas, SoundBtn, BoxPair, rosterMaps, fmtTxt, mmss, periodName, looksFor, FloorCorners } from './court';
 import { colorsOf, TLogo } from './art';
 import { natural, posLabel } from './positions';
 import { Timeline } from './timeline';
@@ -152,6 +152,7 @@ export function LiveGame({ lg, data, close, openPlayer, hold }: any) {
         {view !== 'chart' && (
           <div className="live-stage" ref={stage}>
             <CourtCanvas mode={view} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos} events={pbp} v={v} replays={replays} toon={toon} />
+            <SoundBtn />
             <button className="stage-full" title="Full screen" aria-label="Full screen" onClick={() => { const el: any = stage.current; try { if (document.fullscreenElement) document.exitFullscreen(); else el?.requestFullscreen?.(); } catch { /* not available */ } }}>⛶</button>
           </div>
         )}

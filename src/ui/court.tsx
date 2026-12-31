@@ -1,9 +1,10 @@
 // @ts-nocheck
 // Shared pieces for the game viewers: the pixel court canvas and box scores of both teams.
 import { Skills, skillsOf } from './skills';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PixelCourt, posNumOf } from './pixel';
 import { nav } from './nav';
+import { SOUND } from './sound';
 import { faceOf, colorsOf } from './art';
 import { portraitURL } from './portrait';
 import { hash01 } from '../rng';
@@ -106,6 +107,17 @@ export function CourtCanvas({ home, away, names, sides, pos, events, v, upto, sp
   useEffect(() => { court.current?.setStyle(mode, looksFor(names)); }, [mode]);
 
   return <canvas ref={ref} className="pixel-court" aria-label="Court" />;
+}
+
+/** The arena's sound on or off (remembered). The browser wants a tap before it lets anything play. */
+export function SoundBtn() {
+  const [, re] = useState(0);
+  useEffect(() => {
+    const f = () => re(n => n + 1), w = () => SOUND.wake();
+    SOUND.subs.add(f); SOUND.wake(); window.addEventListener('pointerdown', w);
+    return () => { SOUND.subs.delete(f); window.removeEventListener('pointerdown', w); SOUND.hush(); };
+  }, []);
+  return <button className={`stage-snd${SOUND.on ? ' on' : ''}`} aria-pressed={SOUND.on} title={SOUND.on ? 'Turn the arena sound off' : 'Turn the arena sound on'} onClick={e => { e.stopPropagation(); SOUND.toggle(); }}>{SOUND.on ? '🔊' : '🔇'}{!SOUND.on && <span>Sound</span>}</button>;
 }
 
 export function rosterMaps(boxes: { pid: string; name: string; pos?: string }[][], posOf: (pid: string) => string) {

@@ -13,6 +13,7 @@ import { hash01 } from '../rng';
 import { Timeline } from './timeline';
 import { emblemURL, eraColors } from './emblem';
 import { Crew, RefMan, RefScene } from './refs';
+import { SOUND } from './sound';
 import { drawAthleteOutlined as drawAthlete, shrinkAthleteBuffers, shade, Body, Hands, AthPose } from './athlete';
 import { AZ, AXC, AFX, AFY, AYF, VZ, AFONT, aproj, depthScale, renderCourt, floorTexture, renderStands, renderGloss, ballPic, softShadow, Layer, Stands } from './arena';
 
@@ -353,6 +354,7 @@ export class PixelCourt {
     if (this.label) { this.label.t -= dt; if (this.label.t <= 0) this.label = null; }
     if (this.label2) { this.label2.t -= dt; if (this.label2.t <= 0) this.label2 = null; }
     this.cheer = Math.max(0, this.cheer - dt);
+    this.hall(dt);
     for (const sd of ['h', 'a'] as Side[]) { const m = this.coachMood[sd]; if (m) { m.t -= dt; if (m.t <= 0) this.coachMood[sd] = null; } }
     if (this.lower && (this.lower.t += dt) > 3.6) this.lower = null;
     if (this.card) {
@@ -449,6 +451,7 @@ export class PixelCourt {
       if (big) { this.pending = { from: Math.max(it.a, it.b - 2.7), to: it.b + 0.45, at: it.b + 1.1 }; this.lastReplayT = e.t; }
     }
     if (this.arena && !this.ff) this.whistle(k);
+    if (SOUND.on && this.heard(8)) this.sounds(k);
     this.shown = k + 1;
     if (!this.replaying) this.onShown?.(k + 1);
   }
@@ -1383,6 +1386,7 @@ export class PixelCourt {
         (p as any).away = go;
         want = go || this.ball.holder === pid ? (Math.abs(p.vx) > Math.abs(p.vd) * 0.4 ? toward(p.vx, 3) : pf) : spd < 9 ? toward(bp.x - p.x, 4) : pf;
       }
+      if (SOUND.on) { const q = p as any, ac = hyp(p.vx - (q.svx ?? p.vx), p.vd - (q.svd ?? p.vd)) / Math.max(1e-3, dt); q.svx = p.vx; q.svd = p.vd; if (ac > 27 && p.z < 0.1 && hyp(p.vx, p.vd) > 5 && Math.random() < dt * 2.2 && this.heard(2.4)) SOUND.squeak(this.panOf(p.x, p.d)); }
       if (want !== p.face && (p.ft > ((p as any).turned && watching ? 0.3 : 0.6) || (Math.abs(p.vx) > 11 && p.ft > 0.22))) { p.face = want; p.ft = 0; }
 
       if (p.pose === 'screen' && p.pt > 0) {
@@ -1393,7 +1397,8 @@ export class PixelCourt {
       if (p.pt > 0) { p.pt -= dt; if (p.pt <= 0) { p.pose = 'stand'; if (p.next && p.z < 0.2) { [p.pose, p.pt] = p.next; p.next = undefined; } } }
       if (this.ball.holder === pid && !this.ball.fly) {
         const v = hyp(p.vx, p.vd);
-        p.dph = (p.dph ?? 0) + dt * Math.PI * (1.9 + v * 0.09);
+        const ph0 = p.dph ?? 0; p.dph = ph0 + dt * Math.PI * (1.9 + v * 0.09);
+        if (SOUND.on && Math.floor(p.dph / Math.PI) !== Math.floor(ph0 / Math.PI) && this.heard(4.6) && p.z < 0.1 && ['dribble', 'run', 'stand', 'protect', 'backdown'].includes(this.poseOf(p))) SOUND.bounce(this.panOf(p.x, p.d), this.heard(2.4) ? 0.62 : 0.42, this.heard(2.4) ? 0.07 : 0.24);   // (at ×4 every other one: a dribble, not a drum roll)
         if (p.xover && p.xover > 0) p.xover -= dt;
         else {
           // crossovers: when he changes direction, and now and then to shake his man
@@ -1477,8 +1482,10 @@ export class PixelCourt {
     const b = this.ball;
     if (b.fly) {
       const f = b.fly;
+      const u0 = f.t / f.dur;
       f.t += dt;
       const u = Math.min(1, f.t / f.dur);
+      if (SOUND.on && this.heard(4.6)) { if (f.bounce && u0 < 0.62 && u >= 0.62) SOUND.bounce(this.panOf(b.x, b.d), 0.8); else if (u >= 1 && f.to && f.peak < 11) SOUND.hands(this.panOf(b.x, b.d)); }
       if (f.to) { const r = this.P(f.to); if (r) { f.x1 = r.x + r.vx * (f.dur - f.t) * (f.lead ?? 0.3); f.d1 = r.d + r.vd * (f.dur - f.t) * (f.lead ?? 0.3); } } // the ball finds the hands
       if (f.at) { const q = f.at(); f.x1 = q.x; f.d1 = q.d; }   // into the hands of an official on the move
       b.x = f.x0 + (f.x1 - f.x0) * u; b.d = f.d0 + (f.d1 - f.d0) * u;
@@ -1500,13 +1507,52 @@ export class PixelCourt {
       if (b.vz === undefined) b.vz = 0;
       if (b.z > 0 || b.vz > 0) {
         b.vz -= 32 * dt; b.z += b.vz * dt;
-        if (b.z <= 0) { b.z = 0; b.vz = b.vz < -5 ? -b.vz * 0.68 : 0; }
+        if (b.z <= 0) { if (SOUND.on && b.vz < -5 && this.heard(3)) SOUND.bounce(this.panOf(b.x, b.d), Math.min(0.9, -b.vz / 26)); b.z = 0; b.vz = b.vz < -5 ? -b.vz * 0.68 : 0; }
         const it = this.tl?.items[this.cur];
         if (it?.live && b.x > 1 && b.x < LEN - 1 && b.d > 1 && b.d < WID - 1) { b.x += (b.rx ?? 0) * dt; b.d += (b.rd ?? 0) * dt; }
         const k3 = Math.exp(-1.8 * dt); b.rx = (b.rx ?? 0) * k3; b.rd = (b.rd ?? 0) * k3;
       }
     }
     if (b.holder || b.fly) { b.vz = undefined; b.rx = 0; b.rd = 0; }
+  }
+
+  // ------------------------------------------------------------ what it sounds like
+  private hype = 0; private tense = 0.3; private tenseAt = -9;
+  /** loud enough to follow: at watching speed, live (not while the scene is rebuilt or in slow motion) */
+  private heard(maxRate: number) { return !this.ff && !this.replaying && (this.ext != null ? this.extRate : this.speed) <= maxRate; }
+  private panOf(x: number, d: number) { return ((this.proj(x, d).x - this.camX) / (VW / this.z) - 0.5) * 1.3; }
+  private hall(dt: number) {
+    if (!SOUND.on || !this.tl) return;
+    this.hype = Math.max(0, this.hype - dt * 0.7);
+    if (Math.abs(this.v - this.tenseAt) > 0.5) {
+      this.tenseAt = this.v; const it = this.tl.items[Math.min(this.cur, this.tl.items.length - 1)], e = it?.e;
+      if (e) { const m = Math.abs(e.hs - e.as); this.tense = e.p >= 4 && m <= 9 ? (e.c < 180 ? 1 : 0.7) : m > 22 ? 0.12 : 0.3 + 0.05 * e.p; }
+    }
+    const up = this.ball.fly && !this.ball.fly.to && this.ball.fly.peak >= 11 ? 0.12 : 0;   // a shot in the air: a held breath, a rising hum
+    SOUND.tick(Math.max(this.cheer * (this.cheerSide === 'a' ? 0.35 : 1), this.hype) + up, this.tense);
+    // a stop is needed: the stands stamp
+    const h = this.P(this.ball.holder);
+    if (this.tense >= 0.7 && h && h.side === 'a' && h.x < 40 && this.pre() && this.heard(2.4)) SOUND.stomp();
+  }
+  private sounds(k: number) {
+    const e = this.tl!.items[k].e, B = e.s === 'h' || e.s === 'a' ? this.basket(e.s) : { x: 47, d: 25 }, at = this.panOf(B.x, B.d), here = (() => { const b = this.ballPos(); return this.panOf(b.x, b.d); })(), home = e.s === 'h';
+    switch (e.k) {
+      case 'make2': case 'make3':
+        if (e.sk === 'dunk') SOUND.slam(at); else { if (e.sk === 'layup' && hash01('bd' + k) < 0.6) SOUND.board(at); SOUND.swish(at); }
+        if (!home && (e.k === 'make3' || e.sk === 'dunk' || this.tense > 0.6)) SOUND.groan(0.5 + 0.5 * this.tense);
+        break;
+      case 'miss2': case 'miss3':
+        if (e.bk) { SOUND.slap(at); if (home) SOUND.groan(0.7); else this.hype = 1.3; }
+        else { SOUND.rim(at); if (home) SOUND.groan(0.25 + 0.5 * this.tense); else if (this.tense > 0.6) this.hype = 0.7; }
+        break;
+      case 'ft': SOUND.swish(at); if (home) this.hype = 0.35; break;
+      case 'ftm': SOUND.rim(at, 0.8); if (home) SOUND.groan(0.4); else this.hype = 0.6; break;
+      case 'tov': if (this.pidOf(e, 'stl')) SOUND.slap(here, 0.5); else { if (e.v === 'clock') SOUND.horn(0.6); SOUND.whistle(here); } if (home) SOUND.groan(0.5); else this.hype = 0.9; break;
+      case 'foul': if (!e.q) { SOUND.whistle(here); if (home) SOUND.groan(0.4); } break;
+      case 'timeout': SOUND.whistle(here, true); break;
+      case 'sub': if (k > 0) SOUND.horn(0.35); break;
+      case 'period': case 'end': SOUND.horn(1.5); break;
+    }
   }
 
   // ------------------------------------------------------------ the officials (for the eye only: they never touch the game)
