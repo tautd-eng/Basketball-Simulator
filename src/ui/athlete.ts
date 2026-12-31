@@ -224,6 +224,8 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
       hipY -= 2 * u * amp * Math.abs(Math.sin(ps));
       lean = 0.14 * amp;
     };
+    /** low and guarded, on the move: short steps, the feet never cross */
+    const shuffle = () => { if (amp < 0.1) return; const m = Math.min(1, amp * 2.4), q = Math.sin(ps); thA += 0.34 * m * q; thB -= 0.34 * m * q; bdA += 0.42 * m * Math.max(0, Math.cos(ps)); bdB += 0.42 * m * Math.max(0, -Math.cos(ps)); };
     switch (pose) {
       case 'run':
         runLegs();
@@ -355,17 +357,17 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         break;
       case 'protect': // dribbling low under pressure, the off arm out as a bar between the ball and his man
         hipY += 6 * u + 0.6 * u * Math.sin(ps * 2); lean = 0.24;
-        thA = 0.32; bdA = 0.62; thB = -0.2; bdB = 0.45;
+        thA = 0.32; bdA = 0.62; thB = -0.2; bdB = 0.45; shuffle();
         uA = 0.25; fA = 0.6; uB = 0.95; fB = 1.75; spreadB = 0.6;   // the off arm bent, a forearm bar
         break;
       case 'shield': // his man right in front of him: the ball on the far hip, a forearm between it and him
         hipY += 6.5 * u + 0.6 * u * Math.sin(ps * 2); lean = 0.14;
-        thA = -0.12; bdA = 0.5; thB = 0.4; bdB = 0.62;
+        thA = -0.12; bdA = 0.5; thB = 0.4; bdB = 0.62; shuffle();
         uA = -0.5; fA = -0.05; uB = 0.9; fB = 1.9; spreadA = 0.5; spreadB = 0.7; splay = 0.3;
         break;
       case 'backdown': // backing his man down: low, wide, leaning back into him, the ball on the far side
         hipY += 7 * u; lean = -0.22 + 0.06 * Math.sin(ps * 2); splay = 0.35;
-        thA = 0.35; bdA = 0.7; thB = -0.35; bdB = 0.55;
+        thA = 0.35; bdA = 0.7; thB = -0.35; bdB = 0.55; shuffle();
         uA = 0.45; fA = 0.75; uB = -0.85; fB = -0.55; spreadB = 0.7;
         break;
       case 'poke': // a quick reach at the ball from his stance

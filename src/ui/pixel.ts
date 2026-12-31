@@ -458,7 +458,7 @@ export class PixelCourt {
     v = Math.max(0, Math.min(tl.end + 1, v));
     let k = Math.min(tl.itemAt(v), tl.items.length - 1);
     // between two plays (the ball is dead, the clock stands): the scene is played on from the play before
-    if (k > 0 && v < tl.items[k].a - (tl.items[k].pre ?? 0) - 1e-6) k--;
+    if (k > 0 && v < tl.items[k].a - (tl.items[k].out ? tl.items[k].pre ?? 0 : 0) - 1e-6) k--;
     this.ff = true;
     this.resetScene(k);
     this.cur = k;
@@ -1212,6 +1212,21 @@ export class PixelCourt {
             nd = Math.max(3, Math.min(WID - 3, nd)); if ((nx - 47) * s < 6) nx = 47 + s * 6;
             (p as any).relocT = this.v; p.ax = nx; p.ad = nd; this.go(p, nx, nd, RUN);
             continue;
+          }
+        }
+        // two or three seconds in one place is enough: he drifts along the arc to where there is more room (a corner man lifts, a
+        // wing sinks), a big goes from the block to the elbow or back – and his man has to come along
+        if (liveNow && hyp(p.vx, p.vd) < 1.5) (p as any).idle = ((p as any).idle ?? 0) + 1 / 60; else if (hyp(p.vx, p.vd) > 5) (p as any).idle = 0;
+        if (liveNow && (p as any).idle > 1.9 + hash01(p.pid + '|dr|' + Math.floor(this.v / 6)) * 1.6 && this.ball.holder && this.ball.holder !== p.pid && this.P(this.ball.holder)?.side === p.side && p.pid !== this.inbPid && p.pid !== this.relBy && p.pt <= 0 && this.finalAt - this.v > 2.6 && hyp(p.tx - p.x, p.td - p.d) < 1.2) {
+          const B = this.basket(p.side), s = this.dir(p.side), rel = (B.x - p.x) * s, mates = this.on(p.side).filter(q => q !== p), h = this.P(this.ball.holder)!;
+          (p as any).idle = 0;
+          if (rel < 34 && (B.x - h.x) * s < 38) {
+            const opts: { x: number; d: number }[] = [];
+            if (this.inside(p.pid) && hyp(p.x - B.x, p.d - 25) < 20) { const sd = p.d < 25 ? -1 : 1; opts.push({ x: B.x - s * (rel < 10 ? 15.5 : 6), d: 25 + sd * 9.8 }, { x: B.x - s * (rel < 10 ? 13 : 8), d: 25 + sd * 10.5 }); }
+            else { const R = Math.max(23, Math.min(25.5, hyp(p.x - B.x, p.d - 25))), an = Math.atan2(p.d - 25, rel); for (const k of [-0.42, -0.3, 0.3, 0.42]) { const a2 = Math.max(-1.45, Math.min(1.45, an + k)); const d2 = 25 + Math.sin(a2) * R; opts.push({ x: B.x - s * Math.max(1.5, Math.cos(a2) * R), d: Math.max(3, Math.min(WID - 3, d2)) }); } }
+            const room = (q: { x: number; d: number }) => Math.min(...mates.map(m => hyp(m.tx - q.x, m.td - q.d)));
+            const best = opts.filter(q => hyp(q.x - p.x, q.d - p.d) > 4).sort((a, b) => room(b) - room(a))[0];
+            if (best && room(best) > Math.min(13, room(p) - 1)) { p.ax = best.x; p.ad = best.d; p.tx = best.x; p.td = best.d; p.spd = JOG; continue; }
           }
         }
         // nobody stands like a statue in live play: small shuffles around his spot
@@ -2060,7 +2075,7 @@ export class PixelCourt {
     add(0, () => { this.fbOn = fb; this.pendPass = null; this.curHow = h.how; });
     const slow = call === 'milk' || call === 'hold';
     // who gets the ball first
-    let holder = this.ball.holder && this.P(this.ball.holder)?.side === off ? this.ball.holder : null;
+    let holder = h.how !== 'inbound' && h.how !== 'side' && h.how !== 'period' && this.ball.holder && this.P(this.ball.holder)?.side === off ? this.ball.holder : null;   // (a throw-in: whoever picked it up in the meantime does not matter)
     let first: string | null = null, pA = 0;
     // a jump ball in overtime: the ten are usually standing around the circle already; if not, they walk there first
     const walk = h.how !== 'tip' || k <= 1 ? 0 : this.ringSpots().every(([p, q]) => hyp(p.x - q.x, p.d - q.d) < 6) ? 0.5 : 3;
@@ -2077,7 +2092,7 @@ export class PixelCourt {
       inb = (o.filter(p => p !== pg && free(p)).length ? o.filter(p => p !== pg && free(p)) : o.filter(p => p !== pg)).sort((p, q) => hyp(p.x - bx, p.d - bd) - hyp(q.x - bx, q.d - bd))[0] ?? big;
       // already standing out of bounds with the ball (the same inbound planned again): he takes it out
       const hOut = this.ball.holder ? this.P(this.ball.holder) : null;
-      if (hOut && hOut.side === off && (hOut.x < 0 || hOut.x > LEN)) inb = hOut;
+      if (hOut && hOut.side === off && (hOut.x < 0 || hOut.x > LEN || (net && hOut !== pg && hyp(hOut.x - O.x, hOut.d - 25) < 16))) inb = hOut;   // (or he picked it up under the basket while the subs came on)
       if (pre && !net) inb = o.find(p => p !== pg && free(p) && this.posN(p.pid) >= 3) ?? o.find(p => p !== pg && free(p)) ?? inb;
       first = opts.receiver ?? (inb === pg ? o[1]?.pid : pg?.pid) ?? null; pA = fb ? 2 : end > 11 ? 2.9 : 2.4;   // he has to get the ball, step out behind the line and look up
       if (inb && first === inb.pid) first = (inb === pg ? o[1]?.pid : pg?.pid) ?? null;
@@ -2139,8 +2154,8 @@ export class PixelCourt {
         if (this.ball.holder && this.P(this.ball.holder)?.side !== off) { this.ball.holder = null; this.ball.x = bx; this.ball.d = bd; this.ball.z = 0.3; }
         // once he has it he steps out behind the line, clear of the backboard, and turns to look up the floor
         const stepOut = () => { if (this.ball.holder !== I.pid) return; const d1 = 25 + inSide * (4.5 + r() * 2.5); this.go(I, O.x - s * 6.6, d1, RUN / sc); };
-        this.pickup = { pid: I.pid, then: stepOut };
-        this.go(I, bx, bd, RUN / sc);
+        if (this.ball.holder === I.pid) stepOut();
+        else { this.pickup = { pid: I.pid, then: stepOut }; this.go(I, bx, bd, RUN / sc); }
       }
       const f = this.P(first); if (f) this.go(f, O.x + s * 10, 25 + inSide * 8, RUN / sc);
       this.retreat(def);
@@ -4913,7 +4928,7 @@ export class PixelCourt {
     { const dt = Math.max(1e-3, time - ((p as any).tiltT ?? time - 0.016)), acc = (sp - ((p as any).lastSp ?? sp)) / dt;
       const tgt = ap === 'run' || ap === 'dribble' || ap === 'stand' || ap === 'ready' || ap === 'loose' ? Math.max(-0.26, Math.min(0.2, acc * 0.012)) : 0;
       (p as any).tilt = ((p as any).tilt ?? 0) + (tgt - ((p as any).tilt ?? 0)) * Math.min(1, dt * 9); (p as any).lastSp = sp; (p as any).tiltT = time; }
-    const hands = drawAthlete(g, Math.round(X), Math.round(Y - lift), { H, crisp: this.toon, light: !this.toon, headU: this.headU(p.d), face: spinFace ? -face : face, pose: ap, ph: ap === 'shimmy' ? time * 7 : ap === 'protect' || ap === 'backdown' ? time * 3.2 : ap === 'stand' || ap === 'ready' || ap === 'loose' || ap === 'hips' || (ap === 'stance' && sp < 2) ? time * 2.6 + hash01(p.pid) * 6 : p.ph, amp: Math.min(1, sp / 15), air: lift > 2, kit: this.kitOf(p.side), body: lk, shorts: this.shortsLen(), font: this.font, view, name: nm, hand: p.hand ?? 1, t: p.pt > 0 ? p.pt : 0, from: blend < 1 ? p.fromPose : undefined, blend, tilt: (p as any).tilt });
+    const hands = drawAthlete(g, Math.round(X), Math.round(Y - lift), { H, crisp: this.toon, light: !this.toon, headU: this.headU(p.d), face: spinFace ? -face : face, pose: ap, ph: ap === 'shimmy' ? time * 7 : ap === 'protect' || ap === 'backdown' || ap === 'shield' ? (sp > 1.5 ? p.ph * 1.5 : time * 3.2) : ap === 'stand' || ap === 'ready' || ap === 'loose' || ap === 'hips' || (ap === 'stance' && sp < 2) ? time * 2.6 + hash01(p.pid) * 6 : p.ph, amp: Math.min(1, sp / 15), air: lift > 2, kit: this.kitOf(p.side), body: lk, shorts: this.shortsLen(), font: this.font, view, name: nm, hand: p.hand ?? 1, t: p.pt > 0 ? p.pt : 0, from: blend < 1 ? p.fromPose : undefined, blend, tilt: (p as any).tilt });
     (p as any).feet = hands.feet;
     if (this.ball.holder === p.pid && !this.ball.fly) this.drawHeldBall(p, hands, Y, pose, H);
     // on fire: embers rising off a hot shooter

@@ -30,6 +30,7 @@ export class Timeline {
     let sc0 = 0, scb = 24;
     let prev: PbpEv | null = null;
     let poss: string = '', fresh = false;
+    let endLine = false;   // the ball comes in from behind the end line (after a basket, whatever stopped play since then)
     let dead = 0, out = false, net = false, open = false;   // the ball is dead: seconds until it is handed in · the teams are at their benches · the first possession of a quarter
     for (let i = 0; i < this.evs.length; i++) {
       const e = this.evs[i];
@@ -46,7 +47,7 @@ export class Timeline {
         debt = Math.max(0, debt - (gap - len));
         // the ball changed hands: the new offence has to cross the floor before it can shoot
       const turned = (fresh && poss === e.s) || open;
-      const inb = !!prev && (prev.k === 'make2' || prev.k === 'make3' || prev.k === 'ft' || open);   // out of the net: taken out, thrown in, brought up
+      const inb = endLine || open;   // out of the net: taken out, thrown in, brought up
       const min = isShot(k) ? ((e as any).fb ? 3.4 : turned ? Math.max(3.7, Math.min(inb ? 7.6 : 5, gap * 1.5 + (inb ? 2.2 : 1))) : 1.5) : k === 'tov' ? (turned ? Math.max(2.4, Math.min(inb ? 6.6 : 4, gap * 1.5 + (inb ? 2 : 1))) : 1.2) : k === 'foul' ? (/^Intentional/.test(e.txt) ? 2.6 : (fresh || open) && inb ? Math.max(1.2, Math.min(6, gap * 1.5 + 2)) : 1.2) : 0.4;
         if (len < min) { debt += min - len; len = min; }
       } else if (k === 'orb' || k === 'drb') { len = prev && (prev.k === 'ftm') ? 1.0 : 1.1; debt += len; }
@@ -67,6 +68,8 @@ export class Timeline {
       else if (k === 'orb' && !(prev && (prev as any).bk)) { sc0 = g; scb = this.orbReset; }
       if (e.q) continue;
       prev = e;
+      if (isShot(k) || k === 'ft' || k === 'ftm') endLine = k === 'make2' || k === 'make3' || (k === 'ft' && this.lastFt(i));
+      else if (k !== 'sub' && k !== 'inj' && !(k === 'timeout' && !(e.p >= 4 && e.c <= 120))) endLine = false;
       if (k === 'timeout' || (k === 'period' && e.p < 4)) { dead = 4.2; out = true; net = false; }
       else if (k === 'period') { dead = 0; out = false; net = false; }   // an overtime begins with a jump ball
       else if (!out) {
