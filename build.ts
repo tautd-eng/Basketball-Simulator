@@ -4,7 +4,14 @@ const r = await Bun.build({ entrypoints: ['src/ui/app.tsx'], minify: !process.en
 if (!r.success) { console.error(r.logs); process.exit(1); }
 const js = await r.outputs[0].text();
 const hero = `:root{--hero:url(data:image/webp;base64,${readFileSync('src/ui/hero.webp').toString('base64')})}\n`;   // the arena behind the start screens (drawn by the game's own engine)
-const css = readFileSync('src/ui/fonts.css', 'utf8') + hero + readFileSync('src/ui/style.css', 'utf8') + readFileSync('src/ui/polish.css', 'utf8');
+const raw = readFileSync('src/ui/fonts.css', 'utf8') + hero + readFileSync('src/ui/style.css', 'utf8') + readFileSync('src/ui/polish.css', 'utf8');
+/** A tap on a phone leaves :hover on whatever stands under the finger afterwards (the next play looked chosen already): hover looks are for a mouse only. */
+const parts = (sel: string) => { const out: string[] = []; let d = 0, cur = ''; for (const ch of sel) { if (ch === '(' || ch === '[') d++; if (ch === ')' || ch === ']') d--; if (ch === ',' && !d) { out.push(cur); cur = ''; } else cur += ch; } return [...out, cur].map(x => x.trim()).filter(Boolean); };
+const css = raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/([^{}]*:hover\b[^{}]*)\{([^{}]*)\}/g, (all, sel: string, body: string) => {
+  if (sel.trim().startsWith('@')) return all;
+  const p = parts(sel), h = p.filter(x => x.includes(':hover')), o = p.filter(x => !x.includes(':hover'));
+  return `${o.length ? `\n${o.join(', ')} {${body}}` : ''}\n@media (hover: hover) { ${h.join(', ')} {${body}} }`;
+});
 const hist = readFileSync('data/history.json', 'utf8').replace(/</g, '\\u003c');
 const html = `<meta charset="utf-8">
 <title>Basketball Simulator</title>

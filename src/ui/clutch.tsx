@@ -55,6 +55,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   const startLen = useRef(cs.state?.logLen ?? 0);
   const startLineups = useRef(cs.state ? { h: cs.state.h.filter(p => p.on).map(p => p.pid), a: cs.state.a.filter(p => p.on).map(p => p.pid) } : null);
   const startOff = useRef(cs.state?.off ?? 'h');
+  const playing = useRef<{ mine: boolean; call: string } | null>(null);   // the possession on the picture now (the engine has already played it)
   const st = cs.state;
   const log = cs.result ? cs.result.pbp : st.log;
   const upto = stage === 'intro' ? startLen.current : cs.result ? cs.result.pbp.length : st.logLen;
@@ -85,6 +86,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
     if (five) { dec.five = five; setOwnFive(true); fivePer.current = cs.state.period; }
     if (auto5) { dec.auto5 = true; setAuto5(false); setOwnFive(false); }
     if (toReq) dec.timeout = true;
+    playing.current = { mine: cs.state.off === userSide, call: dec.off === 'iso' ? `Isolation: ${short(maps.names[dec.pid] ?? '')}` : OFF_CALLS.find(c => c[0] === dec.off && c[0] !== 'auto')?.[1] ?? '' };
     clutchStep(cs, dec);
     if (full && cs.state && cs.state.period !== fivePer.current) setOwnFive(false);   // a new quarter: the rotation is the coach's again
     setToReq(false);
@@ -170,6 +172,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
     const ids: any[] = st ? (side === 'h' ? st.h : st.a) : (side === 'h' ? final.home : final.away).players;
     return ids.map((p: any) => ({ pid: p.pid, name: p.name, st: seen.st[p.pid], on: seen.on[side].includes(p.pid) })).filter((r: any) => r.st.min > 0 || r.on).sort((a: any, b: any) => Number(b.on) - Number(a.on) || b.st.min - a.st.min);
   };
+  const now = playing.current ?? { mine: st?.off === userSide, call: '' };
   const feed = log.slice(startLen.current, shownUpto).slice(-14).reverse();
   const won = final ? (userSide === 'h' ? final.home.pts > final.away.pts : final.away.pts > final.home.pts) : null;
   const q = st?.q ?? { h: final?.home.q ?? [], a: final?.away.q ?? [] };
@@ -261,8 +264,8 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
                 </div>
               ) : (
                 <div className="calls">
-                  <h3>{cs.state?.off === userSide ? 'Offense' : 'Defense'}</h3>
-                  <p className="dim">{cs.state?.off === userSide ? (autoOff ? 'The coach (AI) calls the plays.' : 'Waiting for the possession…') : 'Opponents on offense. Pick a defense – it stays until you change it (foul – once).'}</p>
+                  <h3>{now.mine ? `Offense${now.call ? ` – ${now.call}` : ''}` : 'Defense'}</h3>
+                  <p className="dim">{now.mine ? `Your ball${autoOff ? ' – the coach (AI) calls the plays' : ''}. A defense picked now counts from their next possession.` : 'Opponents on offense. A new defense counts from their next possession and stays until you change it (foul – once).'}</p>
                 </div>
               )}
               <div className="def-row">
@@ -281,7 +284,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
               <ul className="lineup">
                 {onRows.map((p: any) => (
                   <li key={p.pid}><button className={`pl ${pick === p.pid ? 'sel' : ''}`} onClick={() => swap(p.pid)}>
-                    <span className="nm">{short(p.name)}</span><span className="dim">{p.pos} · {p.st.pts} pts · PF {p.fouls}</span>
+                    <span className="nm">{short(p.name)}</span><span className="dim">{p.pos} · {seen.st[p.pid]?.pts ?? 0} pts · PF {seen.st[p.pid]?.pf ?? 0}</span>
                     <span className="energy" title="Energy"><span style={{ width: `${Math.round(p.e * 100)}%` }} className={p.e < 0.45 ? 'low' : ''}></span></span>
                   </button></li>
                 ))}
@@ -290,7 +293,7 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
               <ul className="lineup bench">
                 {bench.map((p: any) => (
                   <li key={p.pid}><button className="pl" disabled={!pick || p.fouls >= 6} onClick={() => swap(p.pid)}>
-                    <span className="nm">{short(p.name)}</span><span className="dim">{p.pos} · OVR {p.ovr} · {p.st.pts} pts{p.fouls >= 6 ? ' · fouled out' : ''}</span>
+                    <span className="nm">{short(p.name)}</span><span className="dim">{p.pos} · OVR {p.ovr} · {seen.st[p.pid]?.pts ?? 0} pts{p.fouls >= 6 ? ' · fouled out' : ''}</span>
                     <span className="energy"><span style={{ width: `${Math.round(p.e * 100)}%` }} className={p.e < 0.45 ? 'low' : ''}></span></span>
                   </button></li>
                 ))}

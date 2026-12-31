@@ -398,6 +398,7 @@ export class PixelCourt {
       let fx = this.ball.x;
       const now2 = this.tl?.items[this.cur]?.e, hurt = now2?.k === 'inj' ? this.P(now2.m) : null;
       if (hurt) fx = hurt.x;   // the picture stays with a man who is down
+      else if (this.arena && this.refScene().phase === 'tip') fx = 47;   // a jump ball: the circle in the middle
       else if (off) {
         const B = this.basket(off);
         const near = Math.abs(B.x - this.ball.x);
