@@ -4,7 +4,7 @@ import { staffOpen } from './league/coach';
 import { cleanRosters, removeStrayCopies } from './roster';
 import { athOf, staOf } from './athletic';
 import { League } from './types';
-import { bioOf } from './players';
+import { bioOf, isRookie } from './players';
 import { expireAiOffers } from './league/proposals';
 import { H } from './data';
 import { simDay, awaitingPlayoffs, currentRound, checkRosters, seasonGames } from './league/league';
@@ -228,6 +228,7 @@ function migrate(lg: League) {
   checkRosters(lg); // older saves: duplicate names, players on two rosters
   repairSharedCoaches(lg); // older saves: one coach on several teams (a coach id given out twice)
   if (lg.fantasy?.done) freeUnpickedAbroad(lg); // older saves: overseas players nobody picked in the fantasy draft kept the rights of their old teams
+  fixEntered(lg); // older saves: players brought over early kept their real debut year as their first season here
   // older saves: the opening contracts marked every player as on his first (rookie) deal
   if (!(lg as any).rookieFix) {
     for (const p of Object.values(lg.players) as any[]) {
@@ -237,6 +238,32 @@ function migrate(lg: League) {
       if (p.entered === lg.start && (first ? lg.start - first >= 3 : age >= 24)) delete p.contract.rookie;
     }
     (lg as any).rookieFix = 1;
+  }
+}
+/**
+ * Players who came over from abroad before their real debut (after a fantasy draft, or called over by their team) were
+ * marked as entering the league in the real year: rookies again in their fourth season, on a beginner's minimum until then.
+ */
+function fixEntered(lg: League) {
+  const now = lg.phase === 'regular' || lg.phase === 'playoffs' || lg.phase === 'freeagency' || lg.phase === 'fantasy' ? lg.season : lg.season + 1;
+  let n = 0;
+  for (const p of Object.values(lg.players) as any[]) {
+    if (p.retired) continue;
+    const first = (p.career ?? []).reduce((a: number, c: any) => (c.gp > 0 ? Math.min(a, c.s) : a), p.cur?.gp > 0 ? lg.season : Infinity);
+    const e = Math.min(p.entered, first, p.stash || p.prospect ? Infinity : now);
+    if (e < p.entered) { p.entered = e; n++; }
+  }
+  if (!n) return;
+  // … and this season's rookie race without them
+  const notRookie = (pid: string) => { const p = lg.players[pid]; return !!p && !isRookie(p, lg.season, lg.start); };
+  const ld = (lg as any).ladder;
+  if (ld?.s === lg.season && ld.rk?.roy) for (const pid of Object.keys(ld.rk.roy)) if (notRookie(pid)) delete ld.rk.roy[pid];
+  for (const it of ((lg as any).feed ?? []) as any[]) {
+    if (it.k !== 'ladder' || it.s !== lg.season || !it.d?.rows?.roy?.some((r: any) => notRookie(r[0]))) continue;
+    const was = lg.players[it.d.rows.roy[0][0]]?.name;
+    it.d.rows.roy = it.d.rows.roy.filter((r: any) => !notRookie(r[0]));
+    const top = lg.players[it.d.rows.roy[0]?.[0]]?.name ?? '–';
+    if (was && typeof it.text === 'string') it.text = it.text.replace(`Rookie: ${was}`, `Rookie: ${top}`);
   }
 }
 export async function loadLeague(id = slot): Promise<League | null> {

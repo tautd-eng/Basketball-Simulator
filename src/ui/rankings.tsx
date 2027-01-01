@@ -10,7 +10,7 @@ import { useNavState } from './nav';
 import { useMemo, useState } from 'react';
 import { devReason, perfDetail } from './offsteps';
 import { shownOvr as ovrOf, shownFromRaw, histShown, shownFromBpm, bpmOf, RATING_LABELS, ratingOf, perD, rimD, attrOf } from '../data';
-import { ageIn } from '../players';
+import { ageIn, isRookie } from '../players';
 import { teamStrength, payroll } from '../ai/value';
 import { isFreeAgent } from '../ai/trades';
 import { SortTable, f1 } from './sorttable';
@@ -229,7 +229,7 @@ function changes(lg: any, S: number) {
     if (!now) continue;
     if (!prev) {
       // a rookie: nothing to compare yet, but he is part of the picture
-      if (p.entered !== S) continue;
+      if (!isRookie(p, S, lg.start)) continue;
       const tid = S >= lg.season ? p.tid : (p.career.find((c: any) => c.s === S && !c.po)?.tid ?? null);
       out.push({ key: p.id, p, tid, age: ageIn(p, S), before: null, after: histShown(now), d: null, attr: [], l: null, gms: null, rookie: true, retired: !!p.retired && p.retired < S });
       continue;

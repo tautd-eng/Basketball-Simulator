@@ -184,6 +184,15 @@ export function abroadZ(pid: string, draftYear: number, season: number, destiny:
   return z;
 }
 
+/**
+ * A rookie is a man in his first season of games, whatever the real calendar says: nothing played before it in this
+ * league, and no seasons from before the league began. (A player brought over from abroad early had his real debut year
+ * as his first season and was a "rookie" again when that year came round.)
+ */
+export function isRookie(p: Player, season: number, start: number) {
+  return p.entered >= (start ?? 1980) && p.entered <= season && !p.career.some(c => c.s < season && c.gp > 0);
+}
+
 export function playerBpm(p: Player) { return bpmOf(p.z); }
 export function playerOvr(p: Player) { return ovrOf(p.z); }
 

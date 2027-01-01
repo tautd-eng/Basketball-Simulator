@@ -1,5 +1,6 @@
 // Season awards: MVP, Defensive Player, Rookie, Sixth Man, Most Improved, Finals MVP,
 // All-League (3 teams), All-Defensive (2 teams), All-Rookie (2 teams).
+import { isRookie } from '../players';
 import { League, Player, StatLine } from '../types';
 import { K } from '../data';
 
@@ -45,7 +46,7 @@ export function computeAwards(lg: League, S: number, games: number): Awards {
   const mvpF = (p: Player) => (gmSc(p.cur) / p.cur.gp) * gpF(p) * (0.55 + winPct(p.tid));
   // Defence: stocks, defensive rebounds, the defensive rating itself and team success
   const defF = (p: Player) => (mpg(p) < 20 ? -99 : 0) + 2.2 * per(p, 'stl') + 1.7 * per(p, 'blk') + 0.3 * per(p, 'drb') + 2.4 * p.z[K.def] + 0.03 * mpg(p) + 2 * winPct(p.tid);
-  const rookies = all.filter(p => p.entered === S && p.cur.gp >= games * 0.4);
+  const rookies = all.filter(p => isRookie(p, S, lg.start) && p.cur.gp >= games * 0.4);
   const royF = (p: Player) => (gmSc(p.cur) / p.cur.gp) * gpF(p);
   // Sixth man: started fewer than 40% of his games
   const bench = qual.filter(p => p.cur.gs / p.cur.gp < 0.4);

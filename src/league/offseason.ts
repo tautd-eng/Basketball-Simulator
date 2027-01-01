@@ -1789,11 +1789,12 @@ function arrivals(lg: League, rng: Rng) {
       const away = (p as any).away;
       delete (p as any).stash; delete (p as any).rights; delete (p as any).away;
       p.contract = { sal: MIN_SAL, exp: N - 1 };
+      if (!away) p.entered = N;   // his first season here
       const sal = askingSalary(p, N), R = lg.teams[rights];
       // nobody knows whether he ever comes: only when he is good enough for that roster – a young one may wait, an older one is free to go
       if ((p as any).maybe) {
         const rot = (R?.roster ?? []).map(pid => shownOvr(lg.players[pid].z, pid)).sort((a, b) => b - a);
-        if (!R?.active || shownOvr(p.z, p.id) < (rot[11] ?? 0)) { if (ageIn(p, N) <= 27 && R?.active) { (p as any).stash = N + 1; (p as any).rights = rights; continue; } delete (p as any).maybe; continue; }
+        if (!R?.active || shownOvr(p.z, p.id) < (rot[11] ?? 0)) { if (ageIn(p, N) <= 27 && R?.active) { (p as any).stash = N + 1; (p as any).rights = rights; p.entered = N + 1; continue; } delete (p as any).maybe; continue; }
         delete (p as any).maybe;
       }
       // over the hard cap with him: he is on the market, and the team keeps the right to go over the cap for him
@@ -1818,12 +1819,13 @@ export function recallStash(lg: League, pid: string): { ok: boolean; msg: string
   if (!t) return { ok: false, msg: 'Nobody holds his rights.' };
   if (lg.phase === 'playoffs' || lg.phase === 'draft') return { ok: false, msg: 'Players can be brought over in free agency or during the regular season.' };
   if (t.roster.length >= ROSTER_MAX) return { ok: false, msg: `${t.name} have a full roster (${ROSTER_MAX}) – release someone first.` };
-  const N = lg.phase === 'regular' ? lg.season : lg.season + 1;
+  const N = lg.phase === 'regular' || lg.phase === 'freeagency' ? lg.season : lg.season + 1;   // (in free agency the new season has its number already)
   const rookie = p.draft && p.draft.year >= N - 2 ? rookieContract(p.draft.pick, p.draft.round, N - 1) : null;
   const sal = Math.max(rookie?.sal ?? 0, askingSalary(p, N) * 0.8, MIN_SAL);
   const hc = hardCap(lg);
   if (payroll(lg, tid) + sal > hc + 1e-9) return { ok: false, msg: `His salary (${Math.round(sal * 100)}% of the cap) would put ${t.name} over the hard cap.` };
   delete p.stash; delete p.rights;
+  p.entered = N;
   p.tid = tid; addRoster(t.roster, pid);
   p.contract = rookie ? { ...rookie, sal } : { sal, exp: N + 2, rookie: true };
   lockTrade(lg, p);
@@ -1837,7 +1839,7 @@ export function recallStash(lg: League, pid: string): { ok: boolean; msg: string
  * good enough for the rotation now (contenders), or a young talent worth developing (rebuilders).
  */
 export function aiRecallStash(lg: League, rng: Rng, chance = 1) {
-  const S = lg.phase === 'regular' ? lg.season : lg.season + 1;
+  const S = lg.phase === 'regular' || lg.phase === 'freeagency' ? lg.season : lg.season + 1;
   for (const p of Object.values(lg.players) as any[]) {
     if (!p.stash || p.away || p.retired || isHuman(lg, p.rights)) continue;
     const t = lg.teams[p.rights];
