@@ -92,6 +92,11 @@ export function loadHistory(h: History) {
   const ss = Object.keys(h.seasons).map(Number);
   FIRST_SEASON = Math.min(...ss);
   LAST_SEASON = Math.max(...ss);
+  // two picks the league struck out: each man is in the class of the year he was really drafted in, and only there
+  for (const [pid, voided, d] of [['bolma01', '1983', [1985, 31, 2, 'WAS']], ['sabonar01', '1985', [1986, 24, 1, 'POR']]] as [string, string, any][]) {
+    const c = h.classes[voided]; if (!h.players[pid] || !c?.includes(pid)) continue;
+    h.classes[voided] = c.filter(x => x !== pid); h.players[pid].d = d;
+  }
 }
 
 export function era(season: number) {

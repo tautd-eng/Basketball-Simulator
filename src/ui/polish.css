@@ -152,6 +152,26 @@ div.fold-h::before { margin: 0; top: 50%; left: 2px; transform: translateY(-65%)
 .tpk-t.on { color: var(--ink); border-color: var(--accent); background: color-mix(in srgb, var(--c1, var(--accent)) 30%, var(--surface)); box-shadow: 0 0 0 1px var(--accent); }
 .tpk-t.none .ms-ic { height: 36px; }
 .tpk-sel { margin: 8px 0 0; min-height: 1.5em; }
+/* new game: the chosen team's opening roster – beside the form on a wide screen, under the teams on a phone */
+.start-roster .sr-box { background: var(--sunk); border: 1px solid var(--line); border-left: 4px solid var(--c1, var(--line)); border-radius: 12px; padding: 12px 14px; }
+.start-roster.empty { display: none; }
+.start-roster h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 1.25rem; line-height: 1.1; }
+.start-roster h2 small { display: block; font: 500 .8rem/1.3 var(--font-body, inherit); letter-spacing: 0; text-transform: none; color: var(--muted); margin-top: 2px; }
+.sr-list { list-style: none; margin: 0; padding: 0; }
+.sr-list li { display: grid; grid-template-columns: 42px minmax(0, 1fr) 28px 36px 32px; gap: 8px; align-items: center; min-height: 29px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); font-variant-numeric: tabular-nums; }
+.sr-list li > :nth-child(n + 3) { text-align: right; justify-self: end; }
+.sr-list .sr-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.sr-list .sr-th { border-top: 0; min-height: 22px; font-size: .74rem; color: var(--muted); }
+.start-roster .sr-rights { margin: 8px 0 0; font-size: .86rem; }
+.start-roster .sr-all { margin-top: 8px; width: 100%; min-height: 40px; }
+@media (min-width: 1060px) {
+  .ms .setup.with-side .setup-card { position: relative; margin-right: 396px; }
+  .setup.with-side .start-roster { position: absolute; top: 0; bottom: 0; left: calc(100% + 16px); width: 380px; }
+  .setup.with-side .start-roster.empty { display: block; }
+  .setup.with-side .sr-box { position: sticky; top: 24px; background: var(--surface); padding: 16px 18px; border-radius: 16px; box-shadow: 0 30px 90px -30px #000; }
+  .start-roster .sr-all { display: none; }
+}
+@media (max-width: 1059px) { .start-roster { margin-top: 10px; } .start-roster:not(.all) .sr-more { display: none; } }
 
 /* explanations open on request */
 .explain summary { cursor: pointer; color: var(--muted); font-size: .85rem; width: fit-content; min-height: 28px; display: inline-flex; align-items: center; gap: 6px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; list-style: none; }

@@ -101,7 +101,7 @@ export function Guide({ onBack }: any) {
           <li><b>Saves:</b> every league is saved automatically in this browser. “Main menu” → Load game switches between them; Saves at the bottom of a league copies or renames.</li>
           <li><b>Starting in the past:</b> rosters are the real ones of that season. A star who missed it hurt starts on his team, out for the year; one who was away from the league (Jordan in 1993–94) comes back in the year he really did.</li>
           <li><b>Tables:</b> click a column to sort; hover a table for CSV / Excel export.</li>
-          <li><b>Preferences</b> (main menu): dark or light theme, heights in metres or feet, ratings as letters or numbers, salaries in dollars.</li>
+          <li><b>Preferences</b> (main menu): dark or light theme, heights in metres or feet, salaries in dollars.</li>
         </ul>
       </Sec>
 

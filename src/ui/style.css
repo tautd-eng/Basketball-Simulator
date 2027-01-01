@@ -521,7 +521,7 @@ details.more[open] { display: flex; flex-direction: column; gap: 14px; }
 .radio input { accent-color: var(--accent); margin-top: 3px; }
 .radio span { display: flex; flex-direction: column; gap: 2px; }
 .radio small { color: var(--muted); }
-.field select#start { max-width: 12em; }
+.field select#start { max-width: 20em; }
 .radio-set .radio b { color: var(--ink); font-family: var(--font-body); font-size: 0.95rem; font-weight: 600; }
 
 /* draft shows */

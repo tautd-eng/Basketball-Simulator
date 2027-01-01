@@ -68,3 +68,21 @@ export function absentee(lg: League, p: Player, season: number): { tid: string; 
   if (prev[0] === season - 1 && next[0] === season + 1 && prev[3] >= 1500) return { tid: prev[1], k: 'knee' };
   return null;
 }
+
+/** Draft rights that changed hands before the player came over (mostly on draft night): from which season on, which team. */
+const RIGHTS_MOVED: Record<string, [number, string][]> = {
+  rulanje01: [[1981, 'WAS']], cookan01: [[1990, 'DET']], herreca01: [[1991, 'HOU']], aventan01: [[1992, 'MIL']], drobnpr01: [[1998, 'OKC']], giricgo01: [[2000, 'SAS']], smithle01: [[2000, 'DAL']],
+  borchcu01: [[2003, 'UTA']], kasunma01: [[2003, 'ORL']], songada01: [[2003, 'SAC']], barnema02: [[2003, 'CLE']], bonnema01: [[2004, 'TOR']], spanova01: [[2005, 'HOU']], gortama01: [[2006, 'ORL']],
+  sambch01: [[2007, 'DET']], fernaru01: [[2008, 'POR']], byarsde01: [[2008, 'PHI']], asikom01: [[2009, 'CHI']], ewingpa02: [[2009, 'NYK']], beverpa01: [[2010, 'MIA']], calatni01: [[2010, 'DAL']],
+  bjeline01: [[2011, 'MIN']], pleisti01: [[2011, 'OKC']], jordaje01: [[2011, 'NYK']], reidry01: [[2011, 'OKC']], mirotni01: [[2012, 'CHI']], bertada01: [[2012, 'SAS']], bogdabo02: [[2012, 'BRK']], motiedo01: [[2012, 'HOU']],
+  aldemfu01: [[2013, 'HOU'], [2014, 'PHI']], papanko01: [[2013, 'POR'], [2014, 'HOU']], hamilju01: [[2013, 'MIA']], noelne01: [[2014, 'PHI']], noguelu01: [[2014, 'ATL']], netora01: [[2014, 'UTA']], lauvejo01: [[2014, 'DEN']],
+  greener01: [[2014, 'DEN']], jerregr01: [[2014, 'OKC']], ennisja01: [[2014, 'MIA']], saricda01: [[2015, 'PHI']], bogdabo01: [[2017, 'SAC']], micicva01: [[2021, 'OKC']], mcraejo01: [[2015, 'PHI']], pattela01: [[2015, 'ATL']],
+  chrisse01: [[2015, 'OKC']], osmande01: [[2016, 'CLE']], hernawi01: [[2016, 'NYK']], harrian01: [[2016, 'MEM']], hamilda02: [[2017, 'OKC']], gilesha01: [[2018, 'SAC']], jacksfr01: [[2018, 'NOP']], pasecan01: [[2018, 'PHI']],
+  vezenal01: [[2022, 'CLE'], [2023, 'SAC']], sirvyde01: [[2020, 'DET']], louzama01: [[2020, 'NOP']], krejcvi01: [[2021, 'OKC']], bolmale01: [[2021, 'MIN']], prestja01: [[2022, 'LAC']], holmeda01: [[2025, 'DEN']],
+};
+/** Who holds a drafted player's rights when a league starts in that season. */
+export function rightsAt(pid: string, season: number, draftTid: string): string {
+  let t = draftTid;
+  for (const [y, tid] of RIGHTS_MOVED[pid] ?? []) if (season >= y) t = tid;
+  return t;
+}

@@ -14,7 +14,8 @@ import { DraftSummary } from './offseason';
 import { Guide } from './guide';
 import { applyTeamTheme, themeMode, setThemeMode } from './teamtheme';
 import { Scene, Brand, Ic, ContinueCard, TeamPicker, SaveBadge, useLastSave, ago } from './menu';
-import { fmtAttr, defCols, gradeMode, setGradeMode, grouped } from './grades';
+import { fmtAttr, defCols, grouped } from './grades';
+import { StartRoster } from './startroster';
 import { htStr, htCol, htDiff, htUnit, setHtUnit } from './units';
 import { PlayoffPreviews, PlayInPreviews, SeriesDialog } from './preview';
 import { forward } from '../league/commands';
@@ -776,7 +777,7 @@ function MenuStatus({ go }: any) {
 }
 function MainMenu({ go, onLoad }: any) {
   const last = useLastSave(listSaves);
-  const Row = ({ k, t, d, main }: any) => <button className={`ms-row ${main ? 'main' : ''}`} onClick={() => go(k)}><Ic k={k} /><span><b>{t}</b><small>{d}</small></span><Ic k="next" size={18} /></button>;
+  const Row = ({ k, t, d, main }: any) => <button className={`ms-row ${main ? 'main' : ''}`} onClick={() => go(k)}><Ic k={k} /><span><b>{t}</b>{d && <small>{d}</small>}</span><Ic k="next" size={18} /></button>;
   return (
     <Scene home>
       <div className="ms-col">
@@ -784,7 +785,7 @@ function MainMenu({ go, onLoad }: any) {
         <MenuStatus go={go} />
         {last && <ContinueCard sv={last} onClick={() => onLoad(last.id)} />}
         <nav className="ms-nav" aria-label="Main menu">
-          <Row k="new" main={last === null} t="New game" d="Any season since 1979–80, or today's rosters" />
+          <Row k="new" main={last === null} t="New game" />
           <Row k="load" t="Load game" d="All your saved leagues" />
           <div className="ms-pair">
             <Row k="host" t="Host online" d="Run a league with friends" />
@@ -912,10 +913,6 @@ function PrefsScreen({ onBack }: any) {
         <label className="commish"><input type="checkbox" checked={showDollars()} onChange={e => { setShowDollars(e.target.checked); bump(x => x + 1); }} /> Show salaries in dollars too (that season's money). Off: everything is a share of the salary cap – the same in every era.</label>
         <div className="field"><span>Theme</span>
           <div className="seg">{([['dark', 'Dark'], ['light', 'Light'], ['system', 'Like my device']] as const).map(([k, t]) => <button key={k} className={themeMode() === k ? 'on' : ''} onClick={() => { setThemeMode(k); bump(x => x + 1); }}>{t}</button>)}</div>
-        </div>
-        <div className="field"><span>Ratings in tables</span>
-          <div className="seg">{([['letters', 'Letters (A+ … F)'], ['numbers', 'Numbers (0–99)']] as const).map(([k, t]) => <button key={k} className={gradeMode() === k ? 'on' : ''} onClick={() => { setGradeMode(k); bump(x => x + 1); }}>{t}</button>)}</div>
-          <small>Draft, free agency, team and ranking tables. A player's profile always shows the numbers.</small>
         </div>
         <div className="field"><span>News pop-ups</span>
           <div className="seg">{POP_LEVELS.map(([k, t]) => <button key={k} className={newsPopLevel() === k ? 'on' : ''} onClick={() => { setNewsPopLevel(k); bump(x => x + 1); }}>{t}</button>)}</div>
@@ -1076,17 +1073,17 @@ function Setup({ onStart, onBack, host }: any) {
   const years: number[] = [];
   for (let y = LAST_SEASON + 1; y >= 1980; y--) years.push(y); // newest first
   const future = start > LAST_SEASON;
+  const beyond = start >= LAST_SEASON;   // its first draft is already after the data ends
   // generated classes have no real careers to follow: the "how closely to follow reality" question goes away
-  const generated = (future ? fmode : mode) === 'fictional';
+  const generated = (beyond ? fmode : mode) === 'fictional';
   const label = `${start - 1}–${String(start).slice(2)}`;
   const pickYear = (y: number) => { setStart(y); if (user && !seasonInfo(y).teams[user]) setUser(''); setAlso(xs => xs.filter(t => seasonInfo(y).teams[t])); };
   return (
-    <Scene><div className="setup">
+    <Scene><div className="setup with-side">
       <div className="setup-card">
         <button className="ghost small menu-back" onClick={onBack}><Ic k="back" size={16} /> Main menu</button>
         <h1>New game</h1>
         {host && <p className="hint">You are setting up a league to host online: once it starts, sign in and create the online league – your friends join with its code.</p>}
-        <p className="lede">Pick a season and a team. Everything else is optional.</p>
         <label className="field" htmlFor="start">
           <span>Starting season</span>
           <select id="start" value={start} onChange={e => pickYear(+e.target.value)}>
@@ -1097,6 +1094,7 @@ function Setup({ onStart, onBack, host }: any) {
         <div className="field">
           <span>Your team</span>
           <TeamPicker teams={future ? teams.map(([t, x]) => [t, { ...x, w: null }] as [string, any]) : teams} value={user} onChange={t => { setUser(t); setAlso(xs => xs.filter(x => x !== t)); }} />
+          <StartRoster start={start} seed={seed} tid={user} fantasy={fantasy} />
         </div>
         {user && <details className="field also-teams" open={also.length > 0}>
           <summary><span>More teams you run</span> <span className="dim">{also.length ? also.map(t => si.teams[t]?.abbr ?? t).join(', ') : 'optional'}</span></summary>
@@ -1117,8 +1115,8 @@ function Setup({ onStart, onBack, host }: any) {
               {mode !== 'real' && <small>With mixed classes this works by career year: a rookie develops like the real player did in the same year of his career.</small>}
             </fieldset>
           </Opt>}
-          <Opt title={future ? `Draft classes from ${LAST_SEASON + 1}` : 'Draft classes'} value={(future ? FUTURE_MODES.find(x => x[0] === fmode) : CLASS_MODES.find(x => x[0] === mode))?.[1]}>
-            {future ? <fieldset className="field radio-set">
+          <Opt title={beyond ? `Draft classes from ${start}` : 'Draft classes'} value={(beyond ? FUTURE_MODES.find(x => x[0] === fmode) : CLASS_MODES.find(x => x[0] === mode))?.[1]}>
+            {beyond ? <fieldset className="field radio-set">
               {FUTURE_MODES.map(([k, l, txt]) => (
                 <label key={k} className={`radio ${fmode === k ? 'on' : ''}`}>
                   <input type="radio" name="futuremode" value={k} checked={fmode === k} onChange={() => setFmode(k)} />

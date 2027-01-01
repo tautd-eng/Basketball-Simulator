@@ -1,4 +1,4 @@
-import { seasonLoad, absentee, absentKnown, thinZ } from './absent';
+import { seasonLoad, absentee, absentKnown, thinZ, rightsAt } from './absent';
 import { capNow } from '../athletic';
 import { feedGame, feedGames, feedPower, feedLadder, feedStreak, pushFeed } from './feed';
 import { addRoster } from '../roster';
@@ -14,7 +14,7 @@ import { aiTradeRound, ensurePicks, pastDeadline, deadlineDay, complyHardCap, is
 import {
   Settings, League, Team, Player, Game, Series, PlayInGame, GameResult, StatLine, emptyLine, addLine, SeasonSummary, CareerSeason,
 } from '../types';
-import { newPlayer, ageIn, realTarget, prospectZ, tagOf, snapRatings } from '../players';
+import { newPlayer, ageIn, realTarget, prospectZ, abroadZ, tagOf, snapRatings } from '../players';
 import { buildClasses, ClassMode, FutureMode } from './classes';
 import { expireAiOffers } from './proposals';
 import { checkTradeRequests, REQ } from './requests';
@@ -23,7 +23,7 @@ import { coachQ, misread, coachingChanges } from './coach';
 import { keepGreats } from './legends';
 import { expectedWp } from './coach';
 import { allStarDue, runAllStar } from './allstar';
-import { ROSTERS_2027, INACTIVE_2027, OUT_2027, RETIRED_2027, EXPERT_2027, EXPERT_PULL, registerNew2027 } from '../rosters2027';
+import { ROSTERS_2027, INACTIVE_2027, OUT_2027, RETIRED_2027, TWO_WAY_2027, RIGHTS_2027, RELEASED_2027, FIRST_2027, EXPERT_2027, EXPERT_PULL, registerNew2027 } from '../rosters2027';
 import { rookieContract } from './contracts';
 import { nextCal, fatigueAt, addLoad, fatigueExcess, calDay } from './fatigue';
 import { calDate } from './calendar';
@@ -48,8 +48,9 @@ export function newLeague(destiny: number, seed: number, settings: Settings = { 
   // starting after the data ends: the league is set up with the last real rosters and begins with that summer's off-season
   // today's league: the real 2026–27 opening rosters (the ratings are the players' latest real season)
   const future = (opts.start ?? 1980) > LAST_SEASON;
-  if (future) registerNew2027();
-  const season = future ? LAST_SEASON + 1 : Math.max(1980, Math.min(LAST_SEASON - 1, opts.start ?? 1980));
+  const S0 = opts.start ?? 1980;
+  if (S0 >= LAST_SEASON - 1) registerNew2027();
+  const season = future ? LAST_SEASON + 1 : Math.max(1980, Math.min(LAST_SEASON, opts.start ?? 1980));
   const si = seasonInfo(season);
   const lg: League = {
     version: VERSION, seed, rng: [...rng.s] as any, destiny, userTid: null, season, phase: 'regular', day: 0,
@@ -83,7 +84,9 @@ export function newLeague(destiny: number, seed: number, settings: Settings = { 
   else if (future) {
     // opening-night rosters plus the injured who have not played yet; the best fifteen stay
     const val = (pid: string) => { const hp = H.players[pid]; const r = hp?.s[hp.s.length - 1]; return r ? bpmOf(r[7]) : (hp?.d ? -1 - hp.d[1] / 30 : -4); };
-    for (const [tid, ids] of Object.entries(ROSTERS_2027)) rosters[tid] = [...ids, ...(INACTIVE_2027[tid] ?? [])].filter(pid => H.players[pid]).sort((a, b) => val(b) - val(a));
+    // (standard contracts first, two-way players fill what is left: a sixth pick on a guaranteed deal is not cut for a hot two-way month)
+    const two = (pid: string) => (TWO_WAY_2027.has(pid) ? 1 : 0);
+    for (const [tid, ids] of Object.entries(ROSTERS_2027)) rosters[tid] = [...new Set([...ids, ...(INACTIVE_2027[tid] ?? [])])].filter(pid => H.players[pid] && !RETIRED_2027.includes(pid)).sort((a, b) => two(a) - two(b) || val(b) - val(a));
   }
   else {
     for (const [pid, hp] of Object.entries(H.players)) {
@@ -97,7 +100,7 @@ export function newLeague(destiny: number, seed: number, settings: Settings = { 
     pids.forEach((pid, i) => {
       const hp = H.players[pid];
       if (!hp) return;
-      const z = future ? (hp.s.length ? recentZ(pid) : prospectZ(pid, 2026, 0, rng)) : thinZ(pid, season, realTarget(pid, season)!.z);
+      const z = future ? (hp.s.length ? recentZ(pid) : hp.d && hp.d[0] < LAST_SEASON ? abroadZ(pid, hp.d[0], season, 0, rng) : prospectZ(pid, 2026, 0, rng)) : thinZ(pid, season, realTarget(pid, season)!.z);
       const p = newPlayer(pid, z, i < 15 ? tid : null, season);
       p.entered = season === 1980 ? (hp.f === 1980 ? 1980 : 1979) : hp.s.length ? Math.min(season, hp.s[0][0]) : season;
       withDraft(p);
@@ -130,10 +133,28 @@ export function newLeague(destiny: number, seed: number, settings: Settings = { 
         // drafted before the league starts, still playing abroad: his rights stay with the drafting team
         const p = newPlayer(pid, prospectZ(pid, hp.d[0], destiny, rng), null, season);
         p.entered = first; withDraft(p);
-        (p as any).stash = first; (p as any).rights = hp.d[3];
+        (p as any).stash = first; (p as any).rights = rightsAt(pid, season, hp.d[3]);
         lg.players[pid] = p;
       }
     }
+  }
+  // today's (and last season's) league: draft picks who still play abroad – their team keeps the rights – and the ones it let go
+  if (season >= LAST_SEASON - 1) {
+    const abroad = (pid: string, rights: string, debut: number, maybe: boolean) => {
+      const hp = H.players[pid];
+      if (!hp?.d || hp.s.length || lg.players[pid] || hp.d[0] >= season) return;
+      const p = newPlayer(pid, abroadZ(pid, hp.d[0], season, 0, rng), null, season);
+      p.entered = debut; withDraft(p);
+      if (!p.draft!.tid) { p.draft!.tid = rights; p.draft!.realTid = rights; }
+      (p as any).stash = debut; (p as any).rights = lg.teams[rights] ? rights : null; if (maybe) (p as any).maybe = 1;
+      lg.players[pid] = p;
+    };
+    for (const [pid, tid] of Object.entries(RIGHTS_2027)) { const a = LAST_SEASON + 1 - +((H.players[pid] as any)?.b ?? '2000').slice(0, 4); abroad(pid, tid, Math.max(season, LAST_SEASON + 1) + 1 + Math.floor(hash01(pid + 'over') * (a <= 24 ? 2 : 3)), true); }
+    if (!future) for (const [pid, tid] of Object.entries(FIRST_2027)) abroad(pid, tid, LAST_SEASON + 1, false);
+    if (season === LAST_SEASON && H.players.sorbeth01 && !lg.players.sorbeth01) {   // the fifteenth pick of 2025 lost his first year to a torn ACL
+      const p = newPlayer('sorbeth01', prospectZ('sorbeth01', 2025, 0, rng), null, season); p.entered = season; withDraft(p); sign(p); lg.players.sorbeth01 = p; hurt.push([p, 'OKC', 'acl']);
+    }
+    if (future) for (const pid of RELEASED_2027) { const hp = H.players[pid]; if (!hp?.d || lg.players[pid]) continue; const p = newPlayer(pid, abroadZ(pid, hp.d[0], season, 0, rng), null, season); p.entered = season; withDraft(p); sign(p); lg.players[pid] = p; }
   }
   for (const [p, tid, k] of hurt) {
     const t = lg.teams[tid];

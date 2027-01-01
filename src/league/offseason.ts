@@ -1790,6 +1790,12 @@ function arrivals(lg: League, rng: Rng) {
       delete (p as any).stash; delete (p as any).rights; delete (p as any).away;
       p.contract = { sal: MIN_SAL, exp: N - 1 };
       const sal = askingSalary(p, N), R = lg.teams[rights];
+      // nobody knows whether he ever comes: only when he is good enough for that roster – a young one may wait, an older one is free to go
+      if ((p as any).maybe) {
+        const rot = (R?.roster ?? []).map(pid => shownOvr(lg.players[pid].z, pid)).sort((a, b) => b - a);
+        if (!R?.active || shownOvr(p.z, p.id) < (rot[11] ?? 0)) { if (ageIn(p, N) <= 27 && R?.active) { (p as any).stash = N + 1; (p as any).rights = rights; continue; } delete (p as any).maybe; continue; }
+        delete (p as any).maybe;
+      }
       // over the hard cap with him: he is on the market, and the team keeps the right to go over the cap for him
       if (R?.active && R.roster.length < ROSTER_MAX && payroll(lg, rights) + sal <= hardCap(lg)) {
         p.tid = rights; addRoster(R.roster, p.id);

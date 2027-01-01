@@ -175,6 +175,15 @@ export function prospectZ(pid: string, draftYear: number, destiny: number, rng: 
   return z;
 }
 
+/** A pick who has been abroad for some years: the prospect he was on draft day plus the usual growth (or decline) since. */
+export function abroadZ(pid: string, draftYear: number, season: number, destiny: number, rng: Rng): number[] {
+  const z = prospectZ(pid, draftYear, destiny, rng), b = (H.players[pid] as any)?.b as string | undefined;
+  if (!b) return z;
+  const age = (y: number) => y - +b.slice(0, 4) - (+b.slice(5, 7) > 2 ? 1 : 0);
+  for (let y = draftYear + 1; y < season; y++) { const ai = agingIndex(age(y)); for (let i = 0; i < z.length; i++) z[i] += 0.8 * H.aging[H.keys[i]].mean[ai]; }
+  return z;
+}
+
 export function playerBpm(p: Player) { return bpmOf(p.z); }
 export function playerOvr(p: Player) { return ovrOf(p.z); }
 
