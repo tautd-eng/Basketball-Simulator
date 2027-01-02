@@ -39,7 +39,7 @@ export const C = {
   fatigue: 0.55, fatBase: 0.8, tpa: 0.104, drain: 0.00062, recover: 0.0011,
   possSec: 1.09, putback3: 0.9, putback: 0.3, zoneGap: 1.0, charge: 0.11,
   fbStl: 0.55, fbDrb: 0.15, fbMake: 0.85, fbThree: 0.6, lateClock: 0.2, // transition and shot-clock pressure
-  star: 1.35, stay: 1.2, ftFive: 40, depth: 10, minAlpha: 1.3, maxMin: 38,
+  star: 1.35, stay: 1.2, ftFive: 40, ease: 0.06, easeLate: 0.14, tight2: 0.3, tight3: 0.25, depth: 10, minAlpha: 1.3, maxMin: 38,
   poDepth: 8, poAlpha: 1.5, poMax: 44, // playoffs: coaches shorten the bench and ride their best players
   mmDef: 0.31, mmHt: 0.01, mmUsg: 0.093, mmSize: 0.019, // matchups: own defender's weight, size edge inside, shot selection toward mismatches
   pass: 0.15, pass0: 0.11, hb: 0.022, hbOn: 1, split: 1, rimHelp: 0.65, rim0: 1.3, rimK: 0.7, postK: 0.5, // defence split into perimeter / rim protection (0 = the single rating)
@@ -539,6 +539,17 @@ function spread(w: number[], total: number, maxMin: number | number[] = C.maxMin
   return target;
 }
 
+/** Does the trailing side foul at once? With the shot clock off they have to (the leaders would just run it out); while there is
+ *  time for one stop they play it out; down three or four possessions only early enough to come back, and then they let it go. */
+const foulOdds = (lead: number, rem: number) =>
+  lead < 1 ? 0 : lead <= 2 ? (rem <= 24 && rem > 1.5 ? 1 : 0)
+    : lead === 3 ? (rem <= 1.5 ? 0 : rem <= 3.5 ? 0.45 : rem <= 27 ? 1 : rem <= 34 ? 0.3 : 0)
+      : lead <= 6 ? (rem <= 4.5 + 4.5 * (lead - 4) ? 0 : rem <= 33 ? 0.9 : rem <= 50 ? 0.35 : 0.1)
+        : lead <= 9 ? (rem <= 6 * (lead - 4) ? 0 : rem <= 45 ? 0.5 : 0.3)
+          : lead <= 11 ? (rem <= 42 ? 0 : 0.15) : 0;
+/** The fourth quarter of a game that is still there to be won: the side in front plays not to lose it, the other one has nothing
+ *  to lose and comes back at it. Strongest at eight or so; a blowout is a blowout. */
+const easeOff = (lead: number) => { const a = Math.abs(lead); return Math.sign(lead) * (a <= 8 ? a / 8 : Math.max(0, 1 - (a - 8) / 10)); };
 /** Ahead late, the other side has to foul: whoever gets the ball goes to the line. */
 const foulTime = (period: number, rem: number, lead: number) => period >= 4 && ((lead >= 3 && lead <= 12 && rem <= 62) || (lead >= 1 && lead <= 12 && rem <= 26));
 /** ftFive: the next trip will end at the line – the coach wants his free-throw shooters out there (and takes the poor ones off) */
@@ -698,7 +709,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   let fastBreak = false, lateClock = false, earlyOff = false;
   let userFive: string[] | null = null;
   let timeoutsLeft = ctl?.timeouts ?? 0;
-  let orbBy: GP | null = null, lastBlocked = false, scLeft = 24, goUp = false, deadBall = false, hurry = false;
+  let orbBy: GP | null = null, lastBlocked = false, scLeft = 24, goUp = false, deadBall = false, hurry = false, tight = 0, giveTwo = false;
   const lateTO = new Map<Side, number>();   // timeouts taken to move the ball up in the last seconds
   const orbClock = season >= 2019 ? 14 : 24;
 
@@ -1026,6 +1037,9 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
         hurry = first && adv && rem < 2.6;   // thrown in with next to nothing left: a catch and a shot, whatever is there
         const remStart = rem;
         tick(dur); rem -= dur; elapsed += dur; curRem = rem; scLeft -= dur;
+        // (two possessions ahead late they guard the line and keep their hands off: the lay-up is there to be had)
+        // a shot to tie or to win it: everybody knows who takes it, the defence is set and the whistle stays in the pocket
+        { const d = def.pts - off.pts; giveTwo = period >= 4 && rem < 35 && d >= 4; tight = period >= 4 && rem < 24 && d >= 0 && d <= 3 && !fastBreak ? (rem < 5 ? 1.3 : 1) : 0; }
         // ahead with the shot clock turned off and nobody fouling: dribble out the clock, no shot
         if (runOut && rem <= 0) {
           ev('hold', off, `${off === H ? '{h}' : '{a}'} dribble out the clock`);
@@ -1110,7 +1124,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       if (period >= 4 && lead > 0 && rem <= 24) offCall = 'milk';   // ahead with the shot clock off: run it out, whatever the margin
       else if (late && lead > 0 && rem < 60) offCall = 'milk';
       else if (late && d >= 0 && d <= 2 && rem < 24) offCall = 'milk';
-      else if (late && d === 3 && rem < 45) offCall = 'three';
+      else if (late && d === 3 && rem < 45) offCall = rem > 20 && rng.chance(0.35) ? 'quick' : 'three';   // (time enough for a quick two and a foul)
       else if (late && d >= 4 && d <= 6 && rem < 22) offCall = 'three';
       else if (late && d >= 4 && d <= 6 && rem < 75) offCall = 'quick';   // two possessions down: no time to run the whole clock
       else if (late && d >= 7 && rem < 45) offCall = 'three';
@@ -1129,7 +1143,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     else if ((def !== user || defAuto) && late && period >= 4) {
       // trailing late: foul to stop the clock and send a poor shooter to the line
       // (down one or two with the shot clock off: foul at once and hope for misses; down three, foul only before a tying three can be set up)
-      if (((lead >= 4 && lead <= 10 && rem < 60) || (lead >= 1 && lead <= 10 && rem <= 24) || (lead === 3 && rem < 40 && rem > 12)) && rem > (lead >= 7 ? 9 : lead >= 4 ? 4 : 1.5)) defCall = 'foul';   // no point once there is no time left to come back   // with the shot clock off they would just run it out: foul
+      if (rem < 62 && rng.chance(foulOdds(lead, rem))) defCall = 'foul';
       // up three with a few seconds left: foul before they can get a tying three up (they get two free throws at most)
       else if (lead === -3 && rem < 5 && rem > 1 && rng.chance(0.5)) defCall = 'foul';
       // down two to four possessions in the last three minutes: press full court after scores
@@ -1311,7 +1325,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const defPf = dOn.reduce((a, g) => a + g.pf, 0) / 5;
     const r = Math.max(0, actor.drw - C.andOne * 0.5);
     const qTrip = Math.min(0.45, (r / (2 + r)) * C.foulTrip * E.ftr * Math.sqrt(defPf / leaguePf) * (offCall === 'inside' ? 1.35 : 1) * (fb ? 1.2 : 1) * (1 + 0.25 * def.tac.press + 0.32 * (def.tac.phys ?? 0)) * (1 + 0.07 * (off.tac.post ?? 0)) * (1 + 0.16 * (off.tac.draw ?? 0) + 0.06 * -(off.tac.mid ?? 0)) * Math.exp(ATHX.drw * mismatch(aN(actor), aN(md)) + ATHX.drwN) * (1 + STAX.foul * legs(md)) * (fitN?._ft?.[0] ?? 1));
-    if (rng.chance(qTrip)) {
+    if (rng.chance(qTrip * (1 - 0.3 * Math.min(1, tight)) * (giveTwo ? 0.5 : 1))) {
       foulOn(def);
       return ftTrip(off, def, actor, 2);
     }
@@ -1346,7 +1360,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     // a defender on heavy legs is a step slow
     defOn -= STAX.def * legs(md);
     const size = three ? 0 : C.mmHt * Math.max(-8, Math.min(8, actor.p.ht - md.p.ht));
-    const shift = passQ + homeAdv - fat + usgShift + FIT.k * (fitO - fitD - (fitN?._off?.[0] ?? 0)) - C.def * defOn * (three ? 0.7 : 1) + size + fitAll + (three ? e3 : fit2 + e2) + callShift + (defCall === 'pressure' ? 0.08 : 0) + (fb && !three ? C.fbMake : 0) - (lc ? C.lateClock : 0) - (hurry ? 0.4 : 0);
+    const shift = passQ + homeAdv - fat + usgShift + FIT.k * (fitO - fitD - (fitN?._off?.[0] ?? 0)) - C.def * defOn * (three ? 0.7 : 1) + size + fitAll + (three ? e3 : fit2 + e2) + callShift + (defCall === 'pressure' ? 0.08 : 0) + (fb && !three ? C.fbMake : 0) - (lc ? C.lateClock : 0) - (hurry ? 0.4 : 0) + (giveTwo && !three ? 0.45 : 0) - (curPeriod === 4 && curRem > 24 ? (curRem > 300 ? C.ease : C.easeLate) * easeOff(off.pts - def.pts) : 0) - (putback ? 0.5 : 1) * tight * (three ? C.tight3 : C.tight2);
     // what decided the shot, for the viewer (read only: nothing here draws a random number or changes the game)
     const meta: Partial<PbpEv> = log ? (() => {
       const od = Math.round((-C.def * defOn * (three ? 0.7 : 1) + size + (three ? e3 : e2) + (kick ? 0.3 : 0)) * 100) / 100;

@@ -213,6 +213,9 @@ function oval(ctx: Ctx, cx: number, cy: number, rx: number, ry: number, c: strin
  *  three quarters = pushing off the toes). */
 const FOOTK = [1.15, 0.5, -0.2, 0, 0, 0.28, 0.95, 1.3];
 const FOOT = (ph: number) => { const x = ((ph / (Math.PI * 2)) % 1 + 1) % 1 * 8, i = Math.floor(x), f = x - i, e = f * f * (3 - 2 * f); return FOOTK[i % 8] + (FOOTK[(i + 1) % 8] - FOOTK[i % 8]) * e; };
+/** how far the fingers are spread: a hand in a passing lane, up in a shooter's face or waiting for the ball is open */
+const OPEN: Record<string, number> = { stance: 0.9, contest: 1, block: 1, jump: 0.9, reb: 1, boxout: 0.7, ready: 0.75, deny: 0.9, dribble: 0.75, triple: 0.5, gather: 0.5, chin: 0.5, pass: 0.45, bpass: 0.4, swipe: 0.8, shoot: 0.6, follow: 0.35, layup: 0.6, dunk: 0.5, tip: 0.8, hang: 0, contestlow: 0.8, shrug: 0.9, protest: 0.9 };
+const handOpen = (p: string) => OPEN[p] ?? 0.12;
 /** Draws the player with feet at (X, Y) and returns where his hands and head are. */
 export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   const u = o.H / 100, f = o.face || 1;
@@ -595,9 +598,9 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     // seen from the front a wide stance shows: the knees out over the toes, the feet apart
     const so = s * (view === 'back' ? -1 : 1);
     const lx = side ? 1 : 0.13;   // (coming at us or running away, a stride goes into the picture, not across it)
-    const kn = { x: h.x + Math.sin(th) * Lt * f * lx + so * Math.sin(splay) * Lt, y: h.y + Math.cos(th) * Lt * Math.cos(splay * 0.6) };
+    const kn = { x: h.x + Math.sin(th) * Lt * f * lx + so * Math.sin(splay * 1.22) * Lt, y: h.y + Math.cos(th) * Lt * Math.cos(splay * 0.75) };
     const sa = th - bd;
-    const an = { x: kn.x + Math.sin(sa) * Ls * f * lx + so * Math.sin(splay * 0.45) * Ls, y: kn.y + Math.cos(sa) * Ls };
+    const an = { x: kn.x + Math.sin(sa) * Ls * f * lx + so * Math.sin(splay * 0.1) * Ls, y: kn.y + Math.cos(sa) * Ls };
     return { h, kn, an, sa };
   };
   const LA = leg(1, thA, bdA), LB = leg(-1, thB, bdB);
@@ -674,7 +677,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   }
   // heads are about the same size on everybody: a seven-footer is tall in the legs and the body, not the head
   const uh = o.headU ?? u;
-  const head = { x: sh.x + Math.sin(lean) * 4 * u * f * sx, y: sh.y - 4.2 * u - 7 * uh + (side ? 0 : Math.sin(lean) * 2 * u) };
+  const head = { x: sh.x + Math.sin(lean) * 4 * u * f * sx, y: sh.y - 3.3 * u - 7 * uh + (side ? 0 : Math.sin(lean) * 2 * u) };
 
   // ---- parts
   const drawLeg = (L: typeof LA, back: boolean) => {
@@ -685,7 +688,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     // hip – thigh – above the knee – knee – the calf's belly – the lower calf – ankle: one smooth outline
     const LP = (t: number, a: { x: number; y: number }, c: { x: number; y: number }) => [a.x + (c.x - a.x) * t, a.y + (c.y - a.y) * t];
     const [t1x, t1y] = LP(0.45, L.h, L.kn), [t2x, t2y] = LP(0.82, L.h, L.kn), [c2x, c2y] = LP(0.72, L.kn, L.an);
-    smoothLimb(ctx, [[L.h.x, L.h.y, thW], [t1x, t1y, thW * 0.96], [t2x, t2y, thW * 0.8], [L.kn.x, L.kn.y, knW], [cx, cy, 7.3 * u * lw], [c2x, c2y, 4.8 * u * lw], [L.an.x, L.an.y, 3.6 * u]], sk, back ? 0 : 1);
+    smoothLimb(ctx, [[L.h.x, L.h.y, thW], [t1x, t1y, thW * 0.96], [t2x, t2y, thW * 0.8], [L.kn.x, L.kn.y, knW], [cx, cy, 7.7 * u * lw], [c2x, c2y, 4.7 * u * lw], [L.an.x, L.an.y, 3.6 * u]], sk, back ? 0 : 1);
     if (!back) limb(ctx, L.kn.x - 0.7 * u, L.kn.y - 0.4 * u, L.kn.x + 0.7 * u, L.kn.y - 0.4 * u, 1.3 * u, 1.3 * u, skinD); // kneecap
     if (b.legSleeve && (b.legSleeve > 0) === !back) { limb(ctx, L.h.x + (L.kn.x - L.h.x) * 0.55, L.h.y + (L.kn.y - L.h.y) * 0.55, L.kn.x, L.kn.y, 7.4 * u * lw, 5.8 * u * lw, back ? '#161616' : '#222'); limb(ctx, L.kn.x, L.kn.y, cx, cy, 5.8 * u * lw, 6.4 * u * lw, back ? '#161616' : '#222'); limb(ctx, cx, cy, L.an.x, L.an.y, 6.4 * u * lw, 4.2 * u, back ? '#161616' : '#222'); }
     if (b.tights) { const tc = back ? shade(b.tights, 0.8) : b.tights; smoothLimb(ctx, [[L.h.x, L.h.y, thW * 1.03], [t1x, t1y, thW], [L.kn.x, L.kn.y, knW * 1.06], [cx, cy, 7.1 * u * lw], [L.an.x, L.an.y - 1.5 * u, 4.2 * u]], tc, back ? 0 : 1); }
@@ -701,11 +704,12 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     if (turned) { ctx.save(); ctx.translate(L.an.x, L.an.y); if (side) ctx.rotate(ft * f); else ctx.scale(1, 1 + 0.75 * Math.max(0, Math.sin(ft))); ctx.translate(-L.an.x, -L.an.y); }
     const shoe = b.shoe ?? '#f4f4f4';
     const dir = side ? f : (L === LA ? 0.35 : -0.35) * (view === 'back' ? -1 : 1);
-    const len = side ? 6.6 * u : 3.8 * u;
-    const toe = L.an.x + len * Math.sign(dir || 1) * (side ? 1 : Math.abs(dir) * 2.6), heel = L.an.x - (side ? 2.2 * u * f : 1.6 * u * Math.sign(dir || 1));
+    const len = side ? 7.3 * u : 3.8 * u;
+    const toe = L.an.x + len * Math.sign(dir || 1) * (side ? 1 : Math.abs(dir) * 2.6), heel = L.an.x - (side ? 2.5 * u * f : 1.6 * u * Math.sign(dir || 1));
     const fy = L.an.y + 2.8 * u;
     const sh2 = back ? shade(shoe, 0.82) : shoe;
     const hiT = b.shoeHigh ? 2.4 * u : 0;   // a high-top's collar comes up over the ankle
+    const fxc = L.an.x + (side ? 0 : Math.sign(dir || 1) * 0.7 * u);   // (from the front the toes point out a little)
     // the shoe's upper: a rounded heel counter, the collar, laces sloping down to a rounded toe box
     ctx.fillStyle = sh2; ctx.beginPath();
     if (side) {
@@ -716,15 +720,15 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
       ctx.quadraticCurveTo(toe + 0.9 * u * f, fy - 1.6 * u, toe + 0.5 * u * f, fy);
     } else {
       // from the front: the toe box, wider than the ankle, round on top
-      ctx.moveTo(L.an.x - 2.9 * u, fy);
-      ctx.lineTo(L.an.x - 2.5 * u, fy - 1.6 * u);
-      ctx.quadraticCurveTo(L.an.x - 2.2 * u, L.an.y - 1.1 * u - hiT, L.an.x, L.an.y - 1.1 * u - hiT);
-      ctx.quadraticCurveTo(L.an.x + 2.2 * u, L.an.y - 1.1 * u - hiT, L.an.x + 2.5 * u, fy - 1.6 * u);
-      ctx.lineTo(L.an.x + 2.9 * u, fy);
+      ctx.moveTo(fxc - 3.3 * u, fy);
+      ctx.lineTo(fxc - 3.1 * u, fy - 1.7 * u);
+      ctx.quadraticCurveTo(L.an.x - 2.4 * u, L.an.y - 1.2 * u - hiT, L.an.x, L.an.y - 1.2 * u - hiT);
+      ctx.quadraticCurveTo(L.an.x + 2.4 * u, L.an.y - 1.2 * u - hiT, fxc + 3.1 * u, fy - 1.7 * u);
+      ctx.lineTo(fxc + 3.3 * u, fy);
     }
     ctx.closePath(); ctx.fill();
     if (!side && !back) limb(ctx, L.an.x - 1.6 * u, L.an.y - 0.9 * u - hiT, L.an.x + 1.6 * u, L.an.y - 0.9 * u - hiT, 0.5 * u, 0.5 * u, shade(shoe, 0.7));   // the collar, from the front
-    const x0 = side ? Math.min(heel, toe) : L.an.x - 2.9 * u, w0 = side ? Math.abs(toe - heel) + 0.5 * u : 5.8 * u;
+    const x0 = side ? Math.min(heel, toe) : fxc - 3.3 * u, w0 = side ? Math.abs(toe - heel) + 0.5 * u : 6.6 * u;
     rect(ctx, x0, fy - 1.5 * u, w0, 1.5 * u, back ? '#8e8e8e' : b.sole ?? (shoe === '#f4f4f4' ? '#d6d6d6' : '#ececec'));
     if (!back) rect(ctx, x0, fy - 1.5 * u, w0, 0.45 * u, shade(shoe, 0.7));   // the line where the upper meets the sole
     if (!back && side) limb(ctx, heel, L.an.y - 1 * u - hiT, L.an.x + 2 * u * f, L.an.y - 1.2 * u - hiT * 0.7, 0.6 * u, 0.6 * u, shade(shoe, 0.72));   // the collar
@@ -744,7 +748,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     let nx = -by, ny = bx; if (nx > 0) { nx = -nx; ny = -ny; }            // n points to the lit side (left on the screen)
     const w0 = 10.4 * u * lw, hang = Math.abs(bx) * 2.4 * u, tY = L.h.y - 2.6 * u;
     const P = (q: number, side2: number, w: number, dn = 0): [number, number] => [L.h.x + bx * l * q + nx * side2 * w / 2, L.h.y + by * l * q + ny * side2 * w / 2 + dn];
-    const A: [number, number] = [L.h.x - w0 / 2, tY], D: [number, number] = [L.h.x + w0 / 2, tY];
+    const wst = hipW / 2 + 0.9 * u, A: [number, number] = [Math.max(L.h.x - w0 / 2, hipC.x - wst), tY], D: [number, number] = [Math.min(L.h.x + w0 / 2, hipC.x + wst), tY];
     const lowR = ny < 0 ? hang : 0, lowL = ny > 0 ? hang : 0;                // the underside of a raised thigh: the cloth falls away from it
     const lag = side && amp > 0.1 ? -f * amp * 1.5 * u * Math.cos(L === LA ? ps : pb) * t : 0;   // (the hem swings after the leg)
     const lagP = (q: [number, number]): [number, number] => [q[0] + lag, q[1] + Math.abs(lag) * 0.15];
@@ -760,8 +764,8 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     // the side panel, widening toward the hem, with a fine edge
     const so = side ? (f > 0 ? 0.24 : -0.24) : (L === LA ? -0.72 : 0.72) * (view === 'back' ? -1 : 1);
     if (!back) {
-      curve(P(-0.2, so, w0), P(0.5, so, (w0 + w1) / 2), P(1.05, so * 1.05, w1), 2.5 * u, k.trim, 1);
-      curve(P(-0.2, so - 0.24, w0), P(0.5, so - 0.24, (w0 + w1) / 2), P(1.05, (so - 0.24) * 1.05, w1), 0.5 * u, k.trim, 0.9);
+      curve(P(0.04, so, w0), P(0.5, so, (w0 + w1) / 2), P(1.05, so * 1.05, w1), 2.5 * u, k.trim, 1);
+      curve(P(0.04, so - 0.24, w0), P(0.5, so - 0.24, (w0 + w1) / 2), P(1.05, (so - 0.24) * 1.05, w1), 0.5 * u, k.trim, 0.9);
     }
     // folds falling from the hip and gathering at the crease of the leg
     const dk = tone(k.shorts, 0.5), lt = tone(k.shorts, 1.18);
@@ -774,6 +778,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     curve(P(1.0, 1.1, w1, lowL * 0.7), P(1.05, 0, 0, hang * 0.4), P(1.0, -1.1, w1, lowR * 0.7), 0.8 * u, dk, 0.5);
     ctx.restore();
   };
+  const out = (A: typeof AA) => (A === AA ? -1 : 1) * (view === 'back' ? -1 : 1);
   const drawArm = (A: typeof AA, back: boolean) => {
     const sk = back ? skinD : skin;
     const w = 5.3 * u * lw;
@@ -813,11 +818,31 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     const fl = Math.hypot(A.ha.x - A.el.x, A.ha.y - A.el.y) || 1, wr = side ? (A === AA ? wA : wB) : 0, dx0 = (A.ha.x - A.el.x) / fl, dy0 = (A.ha.y - A.el.y) / fl, a0 = wr ? Math.atan2(dx0 * f, dy0) + wr : 0, dx = wr ? Math.sin(a0) * f : dx0, dy = wr ? Math.cos(a0) : dy0, ang = Math.atan2(dy, dx);
     const hc0 = back ? skinD : skin, hcS = back ? shade(skinD, 0.9) : shade(skin, 0.86);
     const E = (cx2: number, cy2: number, rx2: number, ry2: number, col: string) => { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(cx2, cy2, rx2, ry2, ang, 0, Math.PI * 2); ctx.fill(); };
-    const HS = 1.35;   // a basketball player's hands are big: palm and fingers about a tenth of his height
-    const hx2 = A.ha.x + dx * 3.1 * u * HS, hy2 = A.ha.y + dy * 3.1 * u * HS;
-    { const tx = -dy * (side ? f : 1), ty = dx * (side ? f : 1); E(A.ha.x + dx * 1.2 * u * HS + tx * 1.0 * u * HS, A.ha.y + dy * 1.2 * u * HS + ty * 1.0 * u * HS, 1.05 * u * HS, 0.55 * u * HS, hcS); }
-    E(A.ha.x + dx * 1.7 * u * HS, A.ha.y + dy * 1.7 * u * HS, 2.3 * u * HS, 1.25 * u * HS, hc0);
-    if (!back) E(A.ha.x + dx * 2.6 * u * HS, A.ha.y + dy * 2.6 * u * HS, 1.2 * u * HS, 1.0 * u * HS, shade(skin, 0.93));
+    const h = 1.32 * u;   // a basketball player's hands are big: palm and fingers about a tenth of his height
+    const open = handOpen(pose) * (o.from && bl < 1 ? 0.5 + 0.5 * bl : 1), fist = pose === 'run' || pose === 'celebrate' ? 1 : 0;
+    const tx = -dy * (side ? f : out(A) * 1), ty = dx * (side ? f : out(A) * 1);   // toward the thumb
+    const at2 = (l: number, w2: number): [number, number] => [A.ha.x + dx * l * h + tx * w2 * h, A.ha.y + dy * l * h + ty * w2 * h];
+    const hx2 = A.ha.x + dx * 4.1 * h, hy2 = A.ha.y + dy * 4.1 * h;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // the thumb, out to its side; the palm from the wrist to the knuckles; four fingers, fanned when the hand is open, curling a little when it is not
+    ctx.strokeStyle = hcS; ctx.lineWidth = 0.95 * h;
+    { const t0 = at2(0.7, 0.7), t1 = at2(1.7, 1.35 + 0.45 * open), t2 = at2(fist ? 2.1 : 2.6, 1.15 + 0.9 * open); ctx.beginPath(); ctx.moveTo(t0[0], t0[1]); ctx.quadraticCurveTo(t1[0], t1[1], t2[0], t2[1]); ctx.stroke(); }
+    ctx.strokeStyle = hc0; ctx.lineWidth = (0.78 - 0.06 * open) * h; ctx.beginPath();
+    const tips: [number, number][] = [];
+    for (let i = 0; i < 4; i++) {
+      const q = 0.98 - i * 0.65, fan = (1.5 - i) * (0.12 + 0.5 * open), ln = (fist ? 0.5 : [1.95, 2.3, 2.15, 1.65][i]), cu = (1 - open) * (fist ? 0.2 : 0.35);
+      const k0 = at2(1.5, q * 0.95), k1 = at2(2.2 + ln * 0.5, q + fan * 0.45 + cu * 0.15), k2 = at2(2.2 + ln * (1 - 0.06 * cu), q + fan + cu);
+      ctx.moveTo(k0[0], k0[1]); ctx.quadraticCurveTo(k1[0], k1[1], k2[0], k2[1]); tips.push(k2);
+    }
+    ctx.stroke();
+    { const p0 = at2(0.1, 0), p1 = at2(1.9, 0); limb(ctx, p0[0], p0[1], p1[0], p1[1], 2.35 * h, 2.75 * h, hc0); }
+    if (!back && !FLAT && u > 0.9) {
+      // the lines between the fingers and the light on the back of the hand
+      ctx.strokeStyle = shade(skin, 0.62); ctx.globalAlpha = 0.55; ctx.lineWidth = 0.24 * h; ctx.beginPath();
+      for (let i = 0; i < 3; i++) { const q = 0.98 - (i + 0.5) * 0.65, fan = (1 - i) * (0.12 + 0.5 * open), a1 = at2(2.3, q), a2 = at2(fist ? 2.6 : 3.9 - 0.9 * open, q + fan * (0.8 - 0.35 * open) + (1 - open) * 0.25); ctx.moveTo(a1[0], a1[1]); ctx.lineTo(a2[0], a2[1]); }
+      ctx.stroke(); ctx.globalAlpha = 1;
+      const g1 = at2(1.5, -0.25); E(g1[0], g1[1], 0.95 * h, 0.55 * h, shade(skin, 1.07));
+    }
     if (b.fingerTape && !back) E(hx2 + dx * 0.4 * u, hy2 + dy * 0.4 * u, 1.0 * u, 0.5 * u, '#f2f2f2');
   };
   // the waistband: over the shorts, under the jersey's tail
@@ -835,8 +860,9 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
       const dir = Math.sign(S0.x - sh.x) || 1;
       poly(ctx, [[sh.x + dir * 2.2 * u, sh.y - 3.4 * u], [S0.x - dir * 0.5 * u, S0.y - 1.3 * u], [S0.x, S0.y + 1.2 * u], [sh.x, sh.y + 1.2 * u]], o.ref ? (S0 === lit ? k.jersey : tone(k.jersey, 0.82)) : S0 === lit ? skin : skinD);
     }
-    oval(ctx, s1.x, s1.y + 0.9 * u, 3.5 * u * lw, 3.4 * u, o.ref ? (s1 === lit ? k.jersey : tone(k.jersey, 0.82)) : s1 === lit ? skin : skinD);
-    oval(ctx, s2.x, s2.y + 0.9 * u, 3.5 * u * lw, 3.4 * u, o.ref ? (s2 === lit ? k.jersey : tone(k.jersey, 0.82)) : s2 === lit ? skin : skinD);
+    const so1 = side ? 0.84 : 1, in1 = side ? Math.sign(sh.x - s1.x) * 0.7 * u : 0, in2 = side ? Math.sign(sh.x - s2.x) * 0.7 * u : 0;
+    oval(ctx, s1.x + in1, s1.y + 0.9 * u, 3.5 * u * lw * so1, 3.4 * u * so1, o.ref ? (s1 === lit ? k.jersey : tone(k.jersey, 0.82)) : s1 === lit ? skin : skinD);
+    oval(ctx, s2.x + in2, s2.y + 0.9 * u, 3.5 * u * lw * so1, 3.4 * u * so1, o.ref ? (s2 === lit ? k.jersey : tone(k.jersey, 0.82)) : s2 === lit ? skin : skinD);
     if (!FLAT && !o.ref) { const L0 = lit; oval(ctx, L0.x - 0.6 * u, L0.y, 1.6 * u, 1.3 * u, skinL); }
     const wl = { x: hipC.x - hipW / 2, y: hipC.y - 1 * u }, wr = { x: hipC.x + hipW / 2, y: hipC.y - 1 * u };
     const tl = { x: sh.x - shW / 2 + 3 * u, y: sh.y - 0.5 * u }, tr = { x: sh.x + shW / 2 - 3 * u, y: sh.y - 0.5 * u };
@@ -910,7 +936,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   }
   if (o.towel && view !== 'back') for (const so of [-1, 1]) { smoothLimb(ctx, [[sh.x + so * 3.2 * u, sh.y - 1.6 * u, 3.2 * u], [sh.x + so * 5 * u, sh.y + 5 * u, 3.9 * u], [sh.x + so * 5.2 * u, sh.y + 13 * u, 3.9 * u]], so > 0 ? shade(o.towel, 0.88) : o.towel, 0); }
   // neck and head
-  smoothLimb(ctx, [[sh.x + (side ? 0.5 * u * f : 0), sh.y + 1 * u, 5.6 * u], [head.x + (side ? -0.3 * u * f : 0), head.y + 5 * u, 4.4 * u]], skinD, 0);
+  smoothLimb(ctx, [[sh.x + (side ? 0.5 * u * f : 0), sh.y + 1 * u, 6.4 * u], [head.x + (side ? -0.3 * u * f : 0), head.y + 5 * u, 4.9 * u]], skinD, 0);
   if (view !== 'back') limb(ctx, sh.x + (side ? 1.4 * u * f : 0), sh.y, head.x + (side ? 1.4 * u * f : 0), head.y + 5 * u, 1.1 * u, 1.1 * u, skinDD);
   if (b.tee && view !== 'back') limb(ctx, sh.x - 2.6 * u, sh.y + 0.4 * u, sh.x + 2.6 * u, sh.y + 0.4 * u, 1.2 * u, 1.2 * u, b.tee);
   if (b.neckTat && view !== 'back') { const ink = shade(skin, 0.55); oval(ctx, sh.x + (side ? 1.2 * u * f : 1.2 * u), sh.y - 1.6 * u, 1.1 * u, 0.9 * u, ink); oval(ctx, sh.x + (side ? 0.2 * u * f : -1.4 * u), sh.y - 2.6 * u, 0.7 * u, 0.6 * u, ink); }
@@ -1024,12 +1050,12 @@ function drawHead(ctx: Ctx, cx: number, cy: number, u: number, f: number, b: Bod
   // the face: brows, almond eyes under a shadowed brow, the nose by its shading, lips
   const brow = shade(hc === '#9a9a9a' ? '#5a5a5a' : hc, 0.8);
   const eye = (ex: number, w = 1, far = false) => {
-    oval(ctx, ex, cy - 0.5 * u, 1.35 * u * w, 0.8 * u, far ? deep : shadow);                    // the socket
-    oval(ctx, ex, cy - 0.1 * u, 0.95 * u * w, 0.48 * u, '#f1ebe2');                              // the white
+    oval(ctx, ex, cy - 0.35 * u, 1.35 * u * w, 0.95 * u, far ? shade(skin, 0.78) : shadow);      // the socket
+    oval(ctx, ex, cy - 0.15 * u, 1.05 * u * w, 0.62 * u, '#f4efe7');                             // the white
     const ix = ex + (side ? f * 0.3 * u : 0.05 * u);
-    oval(ctx, ix, cy - 0.1 * u, 0.5 * u * w, 0.5 * u, '#2b1a10');                               // the iris
-    limb(ctx, ex - 1.0 * u * w, cy - 0.45 * u, ex + 1.0 * u * w, cy - 0.5 * u, 0.42 * u, 0.36 * u, shade(skin, 0.45));   // upper lid
-    rect(ctx, ix - 0.25 * u, cy - 0.35 * u, 0.22 * u, 0.22 * u, '#ffffff');                     // a catch-light
+    oval(ctx, ix, cy - 0.14 * u, 0.56 * u * w, 0.58 * u, '#24150d');                               // the iris
+    limb(ctx, ex - 1.05 * u * w, cy - 0.68 * u, ex + 1.05 * u * w, cy - 0.74 * u, 0.36 * u, 0.34 * u, shade(skin, 0.4));   // upper lid
+    rect(ctx, ix - 0.28 * u, cy - 0.42 * u, 0.26 * u, 0.26 * u, '#ffffff');                     // a catch-light
     limb(ctx, ex - (side ? f * 1.1 : 1.3) * u * w, cy - 1.55 * u, ex + (side ? f * 1.2 : 1.3) * u * w, cy - (side ? 1.9 : 1.75) * u, 0.75 * u, 0.5 * u, brow);
   };
   if (side) eye(cx + f * 3.4 * u, 0.8); else { eye(cx - 2.2 * u); eye(cx + 2.2 * u, 1, true); }
@@ -1094,8 +1120,8 @@ export function drawAthleteOutlined(ctx: Ctx, X: number, Y: number, o: AthOpts, 
     lg.addColorStop(0, 'rgba(255,248,230,0.16)'); lg.addColorStop(0.4, 'rgba(255,248,230,0)'); lg.addColorStop(1, 'rgba(34,14,2,0.24)');
     a.fillStyle = lg; a.fillRect(0, 0, W, Hh);
     // the rig above and behind him draws a bright edge on his head, shoulders and arms; the side away from it falls off
-    const e = Math.max(1.2, o.H / 78);
-    for (const [dx, dy, col, al] of ([[e * 0.9, e * 1.15, '#fff3da', 0.5], [-e * 1.25, -e * 0.5, '#160b08', 0.36]] as [number, number, string, number][]).slice(0, LOD.edge)) {
+    const e = Math.max(1.1, o.H / 104);
+    for (const [dx, dy, col, al] of ([[e * 0.9, e * 1.15, '#fff3da', 0.42], [-e * 1.25, -e * 0.5, '#160b08', 0.36]] as [number, number, string, number][]).slice(0, LOD.edge)) {
       bb.setTransform(1, 0, 0, 1, 0, 0); bb.globalCompositeOperation = 'source-over'; bb.clearRect(0, 0, W, Hh);
       bb.drawImage(bufA, 0, 0, W, Hh, 0, 0, W, Hh);
       bb.globalCompositeOperation = 'destination-out'; bb.drawImage(bufA, 0, 0, W, Hh, dx, dy, W, Hh);
