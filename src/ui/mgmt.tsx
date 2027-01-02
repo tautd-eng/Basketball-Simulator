@@ -22,7 +22,7 @@ import { RoleCell } from './roles';
 import { readSheet } from './xlsx';
 import { importRotations, rotationTemplate, ImportReport } from '../league/rotimport';
 import { humans, isHuman } from '../league/humans';
-import { posNum, prep, tacTraits, fitZ, offFit, defFit } from '../engine/game';
+import { posNum, prep, tacTraits, fitZ, offFit, defFit, holeSize, weakSpots } from '../engine/game';
 
 const DEF = () => ({ mode: 'auto', depth: 10, youth: 0, minutes: {}, tac: { pace: 0, three: 0, crash: 0, press: 0 } });
 export const mgmtOf = (lg: any) => { const t = lg.teams[lg.userTid]; return (t.mgmt ??= DEF()); };
@@ -298,6 +298,17 @@ function Extensions({ lg, openPlayer, onChange }: any) {
 /** Playing him there is a stretch: outside his listed position (one slot over is fine for a specialist). */
 const outOf = (p: any, slot: number) => { const o = slotsOf(p.pos); return o.length === 1 ? Math.abs(o[0] - slot) > 1 : !o.includes(slot); };
 
+/** What opponents will go after when this five is on the floor. */
+function WeakSpots({ lg, five }: any) {
+  const w = weakSpots(five, lg.season, five.map((p: any) => p.slot));
+  const nm = (pid: string) => lg.players[pid].name;
+  const say = (x: any) => x.k === 'size' ? 'No real size: a big who scores inside has nobody to stop him, and everybody finishes at the rim.'
+    : x.k === 'handler' ? 'Nobody to run the offence: more turnovers, worse shots.'
+      : x.k === 'shooting' ? 'No shooting: they pack the paint.'
+        : `${nm(x.pid)} is a soft spot on defence – they will go at him.`;
+  return <div className="weak-spots"><b>Weak spots of this five</b>{w.length ? <ul>{w.sort((a: any, b: any) => b.x - a.x).map((x: any, i: number) => <li key={i}>{say(x)}</li>)}</ul> : <p className="note">None that stand out – every position is covered.</p>}</div>;
+}
+
 /** The starting five by position, and where everyone else plays. */
 function Positions({ lg, openPlayer, onChange }: any) {
   const m = mgmtOf(lg);
@@ -328,6 +339,7 @@ function Positions({ lg, openPlayer, onChange }: any) {
               {ps.map((q: any) => <option key={q.id} value={q.id}>{q.name} ({posLabel(q)}, {ovrOf(q.z, q.id)}){q.injury ? ' – injured' : ''}</option>)}
             </select>
           </div>; }); })()}</div>
+        {(() => { const auto = startingFive(lg, lg.userTid), five = SLOTS.map((_, i) => { const p = st[i] ? lg.players[st[i]] : auto.find((x: any) => x.slot === i + 1); return p ? { ...lg.players[p.id], slot: i + 1 } : null; }).filter(Boolean); return five.length === 5 && new Set(five.map((p: any) => p.id)).size === 5 ? <WeakSpots lg={lg} five={five} /> : null; })()}
         <div className="def-row"><button className="small ghost" disabled={!named} onClick={() => upd(m => { m.starters = ['', '', '', '', '']; })}>Clear – all Auto</button></div>
       </div>
       <div className="panel">
@@ -374,6 +386,9 @@ function Matchups({ lg, openPlayer, onChange }: any) {
   const theirs = lg.teams[opp].roster.map((pid: string) => lg.players[pid]).sort((a: any, b: any) => ovrOf(b.z, b.id) - ovrOf(a.z, a.id)).slice(0, 9);
   const set = (theirPid: string, myPid: string) => upd(m => { m.mm ??= {}; m.mm[opp] ??= {}; if (myPid) m.mm[opp][theirPid] = myPid; else delete m.mm[opp][theirPid]; });
   const cur = m.mm?.[opp] ?? {};
+  // how each of their starters would do against the man who has him: the one picked here, else my starter at his position
+  const five5 = startingFive(lg, me), their5 = startingFive(lg, opp);
+  const hole = (p: any) => { const a = their5.find((x: any) => x.id === p.id), d = cur[p.id] ? lg.players[cur[p.id]] : a ? five5.find((x: any) => x.slot === a.slot) : null; if (!d) return null; const x = holeSize(lg.players[p.id], lg.players[d.id], lg.season, a?.slot, five5.find((q: any) => q.id === d.id)?.slot); return x > 0.6 ? { d, x } : null; };
   const teams = Object.values(lg.teams).filter((t: any) => t.active && t.tid !== me).sort((a: any, b: any) => a.name.localeCompare(b.name));
   const sets = Object.entries(m.mm ?? {}).filter(([, v]: any) => Object.keys(v).length);
   return (
@@ -396,7 +411,7 @@ function Matchups({ lg, openPlayer, onChange }: any) {
             <td className="l"><select aria-label={`Who guards ${p.name}`} value={cur[p.id] ?? ''} onChange={e => set(p.id, e.target.value)}>
               <option value="">Auto – by position (stopper on their top scorer)</option>
               {mine.map((q: any) => <option key={q.id} value={q.id}>{q.name} ({posLabel(q)}, {ovrOf(q.z, q.id)})</option>)}
-            </select>{d && Math.abs(d.ht - p.ht) >= 4 ? <span className={`chip tiny ${d.ht < p.ht ? 'neg' : ''}`} title="Height difference">{htDiff(d.ht - p.ht)}</span> : null}</td>
+            </select>{d && Math.abs(d.ht - p.ht) >= 4 ? <span className={`chip tiny ${d.ht < p.ht ? 'neg' : ''}`} title="Height difference">{htDiff(d.ht - p.ht)}</span> : null}{(() => { const h = hole(p); return h ? <span className="chip tiny neg" title={`${h.d.name} cannot hold him: more touches, easier shots, more free throws for ${p.name}`}>{h.x > 1.4 ? 'big mismatch' : 'mismatch'}</span> : null; })()}</td>
           </tr>;
         })}</tbody>
       </table></div>

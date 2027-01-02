@@ -69,12 +69,50 @@ export const ATHX = { rim: 0.12, mid: 0.05, fb: 0.15, fbFreq: 0.3, drw: 0.12, bl
  * shares, ath in athleticism z); carry: minutes of cap lost per unit of fatigue he brought into the game.
  */
 export const STAX = { k: 0.04, shot: 1.0, def: 0.8, foul: 1.5, ath: 2.0, reb: 1.0, carry: 0.25 };
+/**
+ * Holes in a line-up: a man who has nobody to guard him. In the paint – a big against somebody too small or too weak for
+ * the post (nothing when he is merely the better player: that is in the ratings), outside – a guard or wing against a big
+ * who cannot move with him, or a turnstile. It grows with how much the attacker can make of it (his usage and touch).
+ * use: how much more often they go to him (log); shot, three: what it is worth on his shots (logit); ft: trips to the line;
+ * orb: his work on the offensive glass; tov: an easier dribble; dbl: how often the defence has to send a second man;
+ * grav: open threes for the others; noHd, noSh: a five without anybody to run the offence, without a single shooter; rim, glass: no real size on the floor at all – everybody's shots at the rim and the other side's second
+ * chances (per unit of post defence the biggest of them lacks);
+ */
+export const HOLE = { on: 1, use: 0.19, shot: 0.23, three: 0.11, ft: 0.26, orb: 0.2, tov: 0.07, dbl: 0.04, grav: 0.08, rim: 0.2, glass: 0.18, size0: 1, noHd: 0.4, noSh: 0.12, max: 2.6 };
+const noBig = (on: GP[]) => { let m = -9; for (const g of on) if (g.post > m) m = g.post; return Math.max(0, Math.min(1.2, HOLE.size0 - m)); };
+const holeOf = (g: GP, d: GP, zone: boolean) => {
+  if (!HOLE.on) return 0;
+  const touch = Math.max(0.6, Math.min(1.5, 1 + 0.25 * g.p.z[K.ins]));
+  let x: number;
+  if (g.posNum >= 3.5) {
+    const gap = Math.max(0, postSlot(g.posNum) - d.post - Math.max(0.4, Math.min(1.2, 0.4 + 0.4 * (d.posNum - 3)))) + 0.12 * Math.max(0, g.p.ht - d.p.ht - 3);
+    x = Math.pow(gap, 1.5) * Math.min(1.7, Math.pow(g.usg / 0.2, 1.4)) * touch * (0.5 + 0.25 * Math.min(2, g.posNum - 3));
+  } else {
+    const slow = Math.max(0, d.posNum - g.posNum - 1.25) * 0.55 * Math.max(0.25, Math.min(1.2, 1 - 0.4 * d.per)), soft = 0.9 * Math.max(0, -0.9 - d.per) + 0.12 * Math.max(0, g.p.ht - d.p.ht - 5);   // (or a small man on a wing who shoots over him)
+    x = Math.pow(slow + soft, 1.4) * 1.2 * Math.min(1.7, g.usg / 0.2) * (0.8 + 0.3 * Math.min(1, g.ed.att.drive + g.ed.att.handle));
+  }
+  return Math.min(HOLE.max, x) * (zone ? 0.5 : 1);
+};
+/** How big a hole it is when d has to guard a (0 none … 1 he cannot hold him … 2.6 hopeless) – for the coach's pages. */
+export function holeSize(a: Player, d: Player, season: number, slotA?: number, slotD?: number): number {
+  const x = prep(a, season), y = prep(d, season); if (slotA) x.posNum = slotA; if (slotD) y.posNum = slotD;
+  return holeOf(x, y, false);
+}
+/** What the other side will go after when these five are on the floor (slots: who plays the 1 … 5). */
+export function weakSpots(five: Player[], season: number, slots?: number[]): { k: 'size' | 'handler' | 'shooting' | 'soft'; pid?: string; x: number }[] {
+  const g = five.map((p, i) => { const q = prep(p, season); if (slots?.[i]) q.posNum = slots[i]; return q; }), out: { k: 'size' | 'handler' | 'shooting' | 'soft'; pid?: string; x: number }[] = [];
+  const nb = noBig(g); if (nb > 0.3) out.push({ k: 'size', x: nb });
+  const hd = Math.max(...g.map(q => q.ft.hd)); if (hd < 0.4) out.push({ k: 'handler', x: 0.4 - hd });
+  const sh = g.reduce((a, q) => a + q.ft.sh, 0); if (sh < 0.6) out.push({ k: 'shooting', x: 0.6 - sh });
+  for (const q of g) { const m = q.posNum >= 3.75 ? postSlot(q.posNum) - q.post - 1.1 : -0.9 - q.per; if (m > 0.15) out.push({ k: 'soft', pid: q.p.id, x: m }); }
+  return out;
+}
 const legs = (g: GP) => g.st.min > g.cap ? Math.min(0.6, STAX.k * (g.st.min - g.cap)) : 0;
 /** athleticism right now (heavy legs take the burst first) */
 const aN = (g: GP) => g.ath - STAX.ath * legs(g);
 const avgAth = (on: GP[]) => { let a = 0; for (const g of on) a += aN(g); return a / on.length; };
 /** Debug: running sums of lineup-fit measures over plays (to centre FIT0). */
-export const fitStats: Record<string, number> = { rm: 0, nr: 0, pa: 0, n: 0, sh: 0, hd: 0, rp: 0, ck: 0, cdrive: 0, cshoot: 0, cpost: 0, chandle: 0, e2: 0, e3: 0, et: 0 };
+export const fitStats: Record<string, number> = { rm: 0, nr: 0, pa: 0, n: 0, sh: 0, hd: 0, rp: 0, ck: 0, cdrive: 0, cshoot: 0, cpost: 0, chandle: 0, e2: 0, e3: 0, et: 0, hole: 0 };
 
 interface GP {
   p: Player;
@@ -336,6 +374,7 @@ export interface PbpEv {
   od?: number;                              // his edge over the defence on the shot (logit; + he got the better of his man, – it was well defended)
   hp?: string;                              // the help defender at the rim on a shot inside
   op?: 1;                                   // a wide-open look (nobody near him)
+  mm?: 1;                                   // a real mismatch: nobody on the floor could guard him
   kk?: string;                              // the star the defence doubled – the ball was kicked out of the double team
   v?: string;                               // turnover type: strip, pick (intercepted pass), bad (pass out of bounds), travel, oob, clock (shot clock), charge (offensive foul)
   fb?: 1;                                   // fast break
@@ -553,7 +592,7 @@ const easeOff = (lead: number) => { const a = Math.abs(lead); return Math.sign(l
 /** Ahead late, the other side has to foul: whoever gets the ball goes to the line. */
 const foulTime = (period: number, rem: number, lead: number) => period >= 4 && ((lead >= 3 && lead <= 12 && rem <= 62) || (lead >= 1 && lead <= 12 && rem <= 26));
 /** ftFive: the next trip will end at the line – the coach wants his free-throw shooters out there (and takes the poor ones off) */
-function chooseLineup(side: Side, period: number, rem: number, margin: number, start: boolean, elapsed: number, ftFive = false) {
+function chooseLineup(side: Side, period: number, rem: number, margin: number, start: boolean, elapsed: number, ftFive = false, foe?: GP[]) {
   const avail = side.gps.filter(g => g.fouls < 6 && !g.hurt);
   const gb = side.tac?.garb ?? 0, fs = side.tac?.fsit ?? 0;
   const garbage = gb < 0 ? period >= 4 && rem < 120 && Math.abs(margin) >= 30
@@ -601,6 +640,11 @@ function chooseLineup(side: Side, period: number, rem: number, margin: number, s
     if (!cand) break;
     const drop = five.filter(ctr).sort((a, b) => score(a) - score(b))[0];
     five = five.map(g => (g === drop ? cand : g));
+  }
+  // their big man scores down low and nobody here can stand up to him: a real big comes in, if there is one
+  if (HOLE.on && foe && !garbage && noBig(five) > 0.35 && foe.some(g => g.posNum >= 4 && g.usg >= 0.21 && g.post >= 0.9)) {
+    const cand = ranked.find(g => !five.includes(g) && g.post >= 0.9 && score(g) > -40);
+    if (cand) { const inside = five.filter(g => g.posNum >= 3.5), drop = (inside.length ? inside : five).slice().sort((a, b) => score(a) - score(b))[0]; five = five.map(g => (g === drop ? cand : g)); }
   }
   // never fewer than five on the floor (a short-handed team plays its fouled-out or hurt men)
   if (five.length < 5) for (const g of side.gps) if (five.length < 5 && !five.includes(g)) five.push(g);
@@ -952,7 +996,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     if (period > 1) {
       restAll(period === 3 ? 0.22 : 0.07);
       const ph = H.on, pa = A.on;
-      chooseLineup(H, period, rem, H.pts - A.pts, false, elapsed); chooseLineup(A, period, rem, A.pts - H.pts, false, elapsed);
+      chooseLineup(H, period, rem, H.pts - A.pts, false, elapsed, false, A.on); chooseLineup(A, period, rem, A.pts - H.pts, false, elapsed, false, H.on);
       if (ctl?.all) userFive = null;   // whole-game coaching: the user's five holds for the quarter, then the rotation is the coach's again
       if (clutch) applyUserFive();
       logSubs(ph, pa);
@@ -991,7 +1035,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
         adv = true; lateTO.set(off, (lateTO.get(off) ?? 0) + 1);
         if (from === 'drb') { const w = Math.min(rem - 0.2, 0.3 + 0.5 * rng.next()); tick(w); rem -= w; elapsed += w; curRem = rem; }   // the whistle is never quite at once
         ev('timeout', off, 'Timeout', { adv: 1 });
-        const ph = H.on, pa = A.on; chooseLineup(H, period, rem, H.pts - A.pts, false, elapsed); chooseLineup(A, period, rem, A.pts - H.pts, false, elapsed); if (clutch) applyUserFive(); logSubs(ph, pa);
+        const ph = H.on, pa = A.on; chooseLineup(H, period, rem, H.pts - A.pts, false, elapsed, false, A.on); chooseLineup(A, period, rem, A.pts - H.pts, false, elapsed, false, H.on); if (clutch) applyUserFive(); logSubs(ph, pa);
       }
       // what it takes, on the game clock, to get a shot off from where they get the ball: out of the net it is taken out and brought up
       // (the clock stands for the throw-in only late in a period), off the glass (a second for the rebound itself) or after a steal they are already running
@@ -1069,8 +1113,8 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       deadBall = stopped; stopped = false;
       const ph = H.on, pa = A.on;
       if (dead) {
-        chooseLineup(H, period, rem, H.pts - A.pts, false, elapsed, offense === H && foulTime(period, rem, H.pts - A.pts));
-        chooseLineup(A, period, rem, A.pts - H.pts, false, elapsed, offense === A && foulTime(period, rem, A.pts - H.pts));
+        chooseLineup(H, period, rem, H.pts - A.pts, false, elapsed, offense === H && foulTime(period, rem, H.pts - A.pts), A.on);
+        chooseLineup(A, period, rem, A.pts - H.pts, false, elapsed, offense === A && foulTime(period, rem, A.pts - H.pts), H.on);
       }
       if (clutch) applyUserFive();
       if (rem > 0) logSubs(ph, pa);
@@ -1229,6 +1273,8 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const huntK = 1 + ((off.tac.hunt ?? 0) > 0 ? 1.2 : 0.7) * (off.tac.hunt ?? 0);
     const edge = (g: GP) => { const d = guard(g); return huntK * (C.mmUsg * (defZ - d.def) + C.mmSize * Math.max(-6, Math.min(6, g.p.ht - d.p.ht)) * (g.posNum >= 3.5 ? 1 : 0.4)); };
     const fo = off.tac.focus ?? 0, OT = off.tac, DT = def.tac;
+    const holes = on.map(g => holeOf(g, guard(g), dsc === 'zone')), holeMax = Math.max(...holes), hx = (g: GP) => holes[on.indexOf(g)];
+    fitStats.hole += holes.reduce((a, x) => a + x, 0);
     const { o: fitO, d: fitD, to: fitTo } = tacFit(off, def);
     const postW = (g: GP) => 1 + 0.45 * (OT.post ?? 0) * (g.posNum >= 4 ? 1 : -0.15);
     const pnrW = (g: GP) => 1 + 0.4 * (OT.pnr ?? 0) * (g.posNum <= 2 || g.posNum >= 4.5 ? 1 : -0.3);
@@ -1237,19 +1283,21 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const winTime = (curPeriod >= 4 && curRem < 300 && Math.abs(off.pts - def.pts) <= 10) || curPeriod > 4;
     const avgPts = on.reduce((a, g) => a + g.st.pts, 0) / 5;
     const hotW = (g: GP) => ((OT.hot ?? 0) > 0 && curPeriod >= 2 ? Math.exp(Math.max(-0.6, Math.min(0.9, 0.045 * (g.st.pts - avgPts)))) : 1);
-    const aw = on.map(g => Math.pow(g.usg / 0.2, C.usgExp + 0.6 * fo + (winTime ? 1.7 * (1 + 0.55 * (OT.clutch ?? 0)) : 0)) * hotW(g) * postW(g) * pnrW(g) * (0.6 + 0.4 * g.e) * Math.exp(edge(g)) * (offCall === 'three' ? Math.max(0.03, g.tpr) ** 1.5 * 6 : 1));
+    const aw = on.map(g => Math.pow(g.usg / 0.2, C.usgExp + 0.6 * fo + (winTime ? 1.7 * (1 + 0.55 * (OT.clutch ?? 0)) : 0)) * hotW(g) * postW(g) * pnrW(g) * (0.6 + 0.4 * g.e) * Math.exp(edge(g) + huntK * HOLE.use * hx(g)) * (offCall === 'three' ? Math.max(0.03, g.tpr) ** 1.5 * 6 : 1));
     // no one ends more than about two in five of the trips he is on the floor for, however the factors stack up
     // (a dominant big in a post-up offence, hunting mismatches, hot – the real ceiling is ~40% usage); late in a
     // close game the go-to man may take more
-    { const cap = winTime ? USG_CAP.late : USG_CAP.k; const S = aw.reduce((x, y) => x + y, 0); for (let i = 0; i < aw.length; i++) if (aw[i] > cap * S) aw[i] = cap / (1 - cap) * (S - aw[i]); }
+    { const cap = (winTime ? USG_CAP.late : USG_CAP.k) + 0.03 * Math.min(2, holeMax); const S = aw.reduce((x, y) => x + y, 0); for (let i = 0; i < aw.length; i++) if (aw[i] > cap * S) aw[i] = cap / (1 - cap) * (S - aw[i]); }
     let actor = on[rng.weighted(aw)];
     // doubling their star: the ball either stays with him in traffic (turnovers) or goes out to an open shooter
-    const star = on.reduce((a, g) => (g.usg > a.usg ? g : a), on[0]);
-    let kick = false, dblTov = 0;
+    let star = on.reduce((a, g) => (g.usg > a.usg ? g : a), on[0]);
+    let kick = false, dblTov = 0, freed = false;
     if ((DT.dbl ?? 0) > 0 && actor === star && !fastBreak && !afterOrb && rng.chance(0.3 * DT.dbl!)) {
       if (rng.chance(0.65)) { const rest = on.filter(g => g !== star); actor = rest[rng.weighted(rest.map(g => 0.05 + g.tpr))]; kick = true; }
       else dblTov = 0.35;
     }
+    // a hole this big cannot be left alone: a second man comes, and somebody is open
+    else if ((DT.dbl ?? 0) >= 0 && !fastBreak && !afterOrb && HOLE.on && hx(actor) > 0.8 && rng.chance(HOLE.dbl * hx(actor))) { star = actor; const rest = on.filter(g => g !== star); actor = rest[rng.weighted(rest.map(g => 0.05 + g.tpr))]; kick = true; freed = true; }
     const single = (DT.dbl ?? 0) < 0 && actor === star ? 0.04 * -DT.dbl! : 0;
     // the man who just grabbed the offensive rebound is under the basket: he goes right back up about half the time
     const putback = afterOrb && goUp && !!orbBy && on.includes(orbBy);
@@ -1277,6 +1325,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     for (const g of on) { fSh += g.ft.sh; if (g.ft.hd > fHd) fHd = g.ft.hd; fCk += g.ft.cr; }
     for (const g of dOn) if (g.ft.rp > fRp) fRp = g.ft.rp;
     const ckx = Math.max(0, fCk - 1.3);
+    const noHd = HOLE.on ? Math.max(0, 0.4 - fHd) : 0, noSh = HOLE.on ? Math.max(0, 0.6 - fSh) : 0;   // nobody to bring it up and run the offence; nobody they have to guard outside
     // ball movement: good passers on the floor get everyone better looks
     let pa = 0; for (const g of on) pa += g.astZ; pa /= 5; fitStats.pa += pa;
     let hbO = 0, hbD = 0; for (const g of on) hbO += g.hb; for (const g of dOn) hbD += g.hb;
@@ -1299,7 +1348,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
 
     // turnover
     // ball pressure: his own defender's hands count as much as the team's
-    const pTov = sigm(logit(actor.tov) + C.tov + E.tov + C.stlDef * (C.mmDef * md.stlZ + (1 - C.mmDef) * stlZ) + 0.8 * fat - 0.5 * homeAdv - 0.3 * usgShift + (defCall === 'pressure' ? 0.35 : 0) + 0.12 * def.tac.press + 0.07 * -(OT.mid ?? 0) + 0.04 * (OT.draw ?? 0) + 0.03 * Math.max(0, OT.hunt ?? 0) + FIT.to * fitTo + (fitN?._tov?.[0] ?? 0) + 0.08 * Math.max(0, -(off.tac.focus ?? 0)) + 0.05 * (off.tac.pnr ?? 0) + (def.tac.cover === 'blitz' ? 0.12 : 0) + dblTov + (offCall === 'milk' ? 0.1 : 0) + (lc ? 0.15 : 0) - C.fitHd * (fHd - F0.hd) - eT + ATHX.tov * mismatch(aN(md), aN(actor)) + ATHX.tovN);
+    const pTov = sigm(logit(actor.tov) + C.tov + E.tov + C.stlDef * (C.mmDef * md.stlZ + (1 - C.mmDef) * stlZ) + 0.8 * fat - 0.5 * homeAdv - 0.3 * usgShift + (defCall === 'pressure' ? 0.35 : 0) + 0.12 * def.tac.press + 0.07 * -(OT.mid ?? 0) + 0.04 * (OT.draw ?? 0) + 0.03 * Math.max(0, OT.hunt ?? 0) + FIT.to * fitTo + (fitN?._tov?.[0] ?? 0) + 0.08 * Math.max(0, -(off.tac.focus ?? 0)) + 0.05 * (off.tac.pnr ?? 0) + (def.tac.cover === 'blitz' ? 0.12 : 0) + dblTov - HOLE.tov * hx(actor) + HOLE.noHd * noHd + (offCall === 'milk' ? 0.1 : 0) + (lc ? 0.15 : 0) - C.fitHd * (fHd - F0.hd) - eT + ATHX.tov * mismatch(aN(md), aN(actor)) + ATHX.tovN);
     if (rng.chance(pTov)) {
       inc(actor, 'tov');
       const sumStl = dOn.reduce((a, g) => a + g.stl, 0);
@@ -1324,7 +1373,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     // free-throw trip without a field-goal attempt (shooting foul / bonus)
     const defPf = dOn.reduce((a, g) => a + g.pf, 0) / 5;
     const r = Math.max(0, actor.drw - C.andOne * 0.5);
-    const qTrip = Math.min(0.45, (r / (2 + r)) * C.foulTrip * E.ftr * Math.sqrt(defPf / leaguePf) * (offCall === 'inside' ? 1.35 : 1) * (fb ? 1.2 : 1) * (1 + 0.25 * def.tac.press + 0.32 * (def.tac.phys ?? 0)) * (1 + 0.07 * (off.tac.post ?? 0)) * (1 + 0.16 * (off.tac.draw ?? 0) + 0.06 * -(off.tac.mid ?? 0)) * Math.exp(ATHX.drw * mismatch(aN(actor), aN(md)) + ATHX.drwN) * (1 + STAX.foul * legs(md)) * (fitN?._ft?.[0] ?? 1));
+    const qTrip = Math.min(0.45, (r / (2 + r)) * C.foulTrip * E.ftr * Math.sqrt(defPf / leaguePf) * (offCall === 'inside' ? 1.35 : 1) * (fb ? 1.2 : 1) * (1 + 0.25 * def.tac.press + 0.32 * (def.tac.phys ?? 0)) * (1 + 0.07 * (off.tac.post ?? 0)) * (1 + 0.16 * (off.tac.draw ?? 0) + 0.06 * -(off.tac.mid ?? 0)) * Math.exp(ATHX.drw * mismatch(aN(actor), aN(md)) + ATHX.drwN) * (1 + STAX.foul * legs(md)) * (1 + HOLE.ft * hx(actor)) * (fitN?._ft?.[0] ?? 1));
     if (rng.chance(qTrip * (1 - 0.3 * Math.min(1, tight)) * (giveTwo ? 0.5 : 1))) {
       foulOn(def);
       return ftTrip(off, def, actor, 2);
@@ -1344,6 +1393,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const zone = zoneOf(three, actor, fb, putback, OT.mid ?? 0);
     const look = openOf(three, zone, fb, kick);
     let defOn = C.mmDef * md.def + (1 - C.mmDef) * defZ;
+    let holeS = (three ? HOLE.three * (actor.posNum >= 3.5 ? 0 : 1) : putback ? 0.5 * HOLE.shot : HOLE.shot) * hx(actor) + (three && hx(actor) < holeMax ? HOLE.grav * holeMax : 0) + (freed ? 0.25 : 0);   // (a big is not left open out there, he is beaten inside)
     if (C.split) {
       // a post-up: a big working inside, or anyone with 3+ inches on his man – his defender's size counts
       const postUp = !three && !fb && !putback && (actor.posNum >= 3.5 || actor.p.ht - md.p.ht >= 3);
@@ -1355,18 +1405,19 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
         let rm = -9; for (const g of dOn) if (g.rim > rm) rm = g.rim;
         fitStats.rm += rm; fitStats.nr++;
         defOn = C.rimK * ((1 - C.rimHelp) * mdPost(md.rim) + C.rimHelp * (rm - C.rim0));
+        if (HOLE.on && !fb) holeS += HOLE.rim * noBig(dOn);
       }
     }
     // a defender on heavy legs is a step slow
     defOn -= STAX.def * legs(md);
     const size = three ? 0 : C.mmHt * Math.max(-8, Math.min(8, actor.p.ht - md.p.ht));
-    const shift = passQ + homeAdv - fat + usgShift + FIT.k * (fitO - fitD - (fitN?._off?.[0] ?? 0)) - C.def * defOn * (three ? 0.7 : 1) + size + fitAll + (three ? e3 : fit2 + e2) + callShift + (defCall === 'pressure' ? 0.08 : 0) + (fb && !three ? C.fbMake : 0) - (lc ? C.lateClock : 0) - (hurry ? 0.4 : 0) + (giveTwo && !three ? 0.45 : 0) - (curPeriod === 4 && curRem > 24 ? (curRem > 300 ? C.ease : C.easeLate) * easeOff(off.pts - def.pts) : 0) - (putback ? 0.5 : 1) * tight * (three ? C.tight3 : C.tight2);
+    const shift = holeS - 0.3 * HOLE.noHd * noHd - (three ? 0 : HOLE.noSh * noSh) + passQ + homeAdv - fat + usgShift + FIT.k * (fitO - fitD - (fitN?._off?.[0] ?? 0)) - C.def * defOn * (three ? 0.7 : 1) + size + fitAll + (three ? e3 : fit2 + e2) + callShift + (defCall === 'pressure' ? 0.08 : 0) + (fb && !three ? C.fbMake : 0) - (lc ? C.lateClock : 0) - (hurry ? 0.4 : 0) + (giveTwo && !three ? 0.45 : 0) - (curPeriod === 4 && curRem > 24 ? (curRem > 300 ? C.ease : C.easeLate) * easeOff(off.pts - def.pts) : 0) - (putback ? 0.5 : 1) * tight * (three ? C.tight3 : C.tight2);
     // what decided the shot, for the viewer (read only: nothing here draws a random number or changes the game)
     const meta: Partial<PbpEv> = log ? (() => {
       const od = Math.round((-C.def * defOn * (three ? 0.7 : 1) + size + (three ? e3 : e2) + (kick ? 0.3 : 0)) * 100) / 100;
       let help: GP | null = null;
       if (!three && zone.k === 'rim') for (const g of dOn) if (g !== md && (!help || g.rim > help.rim)) help = g;
-      return { od, ...(help ? { hp: help.p.id } : {}), ...(kick ? { kk: star.p.id } : {}), ...(look.open ? { op: 1 as const } : {}) };
+      return { od, ...(help ? { hp: help.p.id } : {}), ...(kick ? { kk: star.p.id } : {}), ...(look.open ? { op: 1 as const } : {}), ...(hx(actor) > 0.9 && !putback ? { mm: 1 as const } : {}) };
     })() : {};
     inc(actor, 'fga'); md.st.dfga++;
     if (three) inc(actor, 'tpa');
@@ -1447,8 +1498,8 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   function midSubs(keep: GP) {
     const ph = H.on, pa = A.on;
     const at = H.gps.includes(keep) ? H : A;   // (he shoots the last one, then the others have the ball)
-    chooseLineup(H, curPeriod, curRem, H.pts - A.pts, false, elapsed, at === A && foulTime(curPeriod, curRem, H.pts - A.pts));
-    chooseLineup(A, curPeriod, curRem, A.pts - H.pts, false, elapsed, at === H && foulTime(curPeriod, curRem, A.pts - H.pts));
+    chooseLineup(H, curPeriod, curRem, H.pts - A.pts, false, elapsed, at === A && foulTime(curPeriod, curRem, H.pts - A.pts), A.on);
+    chooseLineup(A, curPeriod, curRem, A.pts - H.pts, false, elapsed, at === H && foulTime(curPeriod, curRem, A.pts - H.pts), H.on);
     for (const side of [H, A]) if (side.gps.includes(keep) && !side.on.includes(keep)) {
       const out = side.on.filter(g => !ph.concat(pa).includes(g))[0] ?? side.on[side.on.length - 1];
       for (const g of side.gps) g.on = false;
@@ -1474,8 +1525,13 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     const q = g as any; q.rbS = (q.rbS ?? 0) + w; q.rbN = (q.rbN ?? 0) + 1;
     return w / Math.max(0.2, q.rbS / q.rbN);
   }
+  /** who has him on the other side, by position (the coach's own assignment first) */
+  function byPosSlot(off: Side, def: Side, g: GP) {
+    const m = def.mm?.[g.p.id], d = m ? def.on.find(x => x.p.id === m) : undefined; if (d) return d;
+    const i = [...off.on].sort((a, b) => a.posNum - b.posNum).indexOf(g); return [...def.on].sort((a, b) => a.posNum - b.posNum)[i] ?? def.on[0];
+  }
   function rebound(off: Side, def: Side, ft: boolean, cx?: { three: boolean; rim: boolean; fb: boolean; shooter: GP }, ftShooter?: GP): 'end' | 'orb' {
-    const O = off.on.reduce((a, g) => a + g.orb * Math.max(0.4, 1 - STAX.reb * legs(g)), 0) * C.orb * E.orb * (ft ? C.orbFt : 1) * (1 + (off.tac.crash > 0 ? 0.11 : 0.07) * off.tac.crash) * Math.exp(ATHX.orb * (avgAth(off.on) - avgAth(def.on)));
+    const O = off.on.reduce((a, g) => a + g.orb * Math.max(0.4, 1 - STAX.reb * legs(g)) * (HOLE.on && g.posNum >= 3.5 && !ft ? 1 + HOLE.orb * holeOf(g, byPosSlot(off, def, g), dsc === 'zone') : 1), 0) * C.orb * E.orb * (ft ? C.orbFt : 1) * (1 + (off.tac.crash > 0 ? 0.11 : 0.07) * off.tac.crash) * Math.exp(ATHX.orb * (avgAth(off.on) - avgAth(def.on))) * (HOLE.on && !ft ? 1 + HOLE.glass * noBig(def.on) : 1);
     const D = def.on.reduce((a, g) => a + g.drb * Math.max(0.4, 1 - STAX.reb * legs(g)), 0) * (1 + 0.09 * (def.tac.dreb ?? 0));
     if (rng.chance(O / (O + D))) {
       // after a free throw the shooter stands behind the line, the defence has the inside spots on the lane: he almost never gets it back

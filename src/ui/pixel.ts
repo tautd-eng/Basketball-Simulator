@@ -3219,10 +3219,12 @@ export class PixelCourt {
     const verdict: 'beaten' | 'even' | 'on' = beaten ? 'beaten' : onIt ? 'on' : 'even';
     if (actor && type !== 'putback') add(0, () => { this.dRing = { pid: actor, v: verdict, from: items[k].a + release - 1.1, until: items[k].a + release + 0.8, rel: items[k].a + release, rim, dm: dpid }; });
     if (!blocker && type !== 'putback' && motion !== 'dunk') add(Math.max(0, release - 0.05), () => {
-      const [t2, c2] = verdict === 'beaten' ? (rim ? ['BEAT HIS MAN', '#7dff9a'] : ['OPEN', '#7dff9a']) : verdict === 'on' ? ['SMOTHERED', '#ff8a7a'] : ['CONTESTED', '#ffd34d'];
+      const [t2, c2] = verdict === 'beaten' ? ((e as any).mm && !three ? [rim ? 'TOO MUCH FOR HIM' : 'OVER HIM', '#7dff9a'] : rim ? ['BEAT HIS MAN', '#7dff9a'] : ['OPEN', '#7dff9a']) : verdict === 'on' ? ['SMOTHERED', '#ff8a7a'] : ['CONTESTED', '#ffd34d'];
       const a = A(), nd = a ? Math.min(...this.on(def).filter(q => !(q.pt > 0 && (q.pose === 'fall' || q.pose === 'stumble'))).map(q => hyp(q.x - a.x, q.d - a.d))) : 9;
       this.tag = { pid: actor ?? '', text: t2 === 'OPEN' && (nd < 4.2 || type === 'post') ? 'GOOD LOOK' : t2 === 'SMOTHERED' && nd > 4.5 ? 'CONTESTED' : t2, color: c2, t: 0, dur: 1.1 };
     });
+    // nobody over there can guard him, and everybody in the building knows it
+    if ((e as any).mm && actor && type !== 'fb') add(Math.max(0, release - 1.9), () => this.sayAt(actor, 'MISMATCH', '#ffb35c', 1.2));
     if (rim && ['drive', 'iso', 'pnrDrive', 'kickdrive'].includes(type) && beaten) add(Math.max(0, release - 1.0), () => {
       const da = DA(); if (!da || da.side === A()?.side) return;
       da.stun = 0.55; this.setPose(da, 'stumble', 0.45);

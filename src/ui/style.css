@@ -2184,3 +2184,7 @@ main select option { background: var(--surface); color: var(--ink); }
   .play-bar .seg, .live > .live-controls .seg { flex-wrap: nowrap; gap: 3px; }
   .play-bar .seg button, .live > .live-controls .seg button { padding: 6px 9px; min-width: 0; }
 }
+.weak-spots { margin: 10px 0 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--sunk); font-size: 0.9rem; }
+.weak-spots ul { margin: 6px 0 0; padding-left: 18px; }
+.weak-spots li { margin: 3px 0; }
+.weak-spots .note { margin: 4px 0 0; }
