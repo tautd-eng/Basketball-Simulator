@@ -883,12 +883,12 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
       const big = view === 'back';
       const ty = sh.y + (big ? 15 : 13) * u + Math.sin(lean) * 2 * u;
       const tx = sh.x + (side ? 1.5 * u * f : 0);
-      const fs = Math.max(8, (big ? 13.5 : 11.5) * u);
-      ctx.font = `800 ${fs}px "IBM Plex Sans", "Arial Narrow", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const fs = Math.max(8, (big ? 13.5 : 11.5) * u) * (o.crisp ? 1 : 1.24);
+      ctx.font = o.crisp ? `800 ${fs}px "IBM Plex Sans", "Arial Narrow", system-ui, sans-serif` : `700 ${fs}px "Barlow Condensed", "Arial Narrow", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.save(); ctx.translate(tx, ty); ctx.rotate(Math.sin(lean) * f * sx * 0.55); ctx.scale(side ? 0.88 : 1, 1); ctx.lineJoin = 'round';
       if (u > 1.1 && Math.abs(lumHex(k.trim) - lumHex(k.trim2)) > 0.16) { ctx.strokeStyle = k.trim2; ctx.lineWidth = Math.max(1, 1.2 * u); ctx.strokeText(String(b.num), 0, 0); }
       ctx.fillStyle = k.trim; ctx.fillText(String(b.num), 0, 0); ctx.restore();
-      if (big && o.name) { ctx.font = `${Math.max(6, R(3.6 * u))}px ${o.font}`; ctx.fillStyle = k.trim; ctx.fillText(o.name, R(tx), R(sh.y + 6.2 * u)); }
+      if (big && o.name) { ctx.font = o.crisp ? `${Math.max(6, R(3.6 * u))}px ${o.font}` : `700 ${Math.max(7, 5.6 * u)}px "Barlow Condensed", "Arial Narrow", system-ui, sans-serif`; ctx.fillStyle = k.trim; ctx.fillText(o.name, tx, sh.y + 5.9 * u, 17 * u); }
     }
   };
 
