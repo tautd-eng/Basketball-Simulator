@@ -280,6 +280,8 @@ export class PixelCourt {
   private resT = 0;
   /** on a phone held upright the picture is narrow: the camera moves in, so the players stay big enough to follow */
   private closeUp() { const w = this.canvas.clientWidth; return w > 0 && w < 520; }
+  /** how tall the picture is (in view units): on a phone held upright there is room for a taller one, with the stands in it */
+  private vh = VH;
   /** Switch between the classic broadcast court and the arena view. */
   /** Many seasons only say "G" or "F": the height tells the big man from the wing and the point guard from the off guard,
    *  so the centres jump at the tip, set the screens and guard the rim. */
@@ -303,15 +305,18 @@ export class PixelCourt {
     const Rw = this.arena && !this.toon ? Q : 1; // the cartoon look is real pixel art: drawn small, scaled up crisp
     this.canvas.style.imageRendering = this.toon ? 'pixelated' : 'auto';
     if (Rw !== this.Rw) { this.Rw = Rw; this.buf = null; this.courtL = null; this.standsL = null; this.endsL = null; this.sideL = null; }
-    if (R !== this.R || this.canvas.width !== VW * S * R) {
+    const vh = this.arena && !this.toon && this.closeUp() ? 222 : VH;
+    if (vh !== this.vh) { this.vh = vh; this.buf = null; this.lightC = null; }
+    if (R !== this.R || this.canvas.width !== VW * S * R || this.canvas.height !== this.vh * S * R) {
       this.R = R;
-      this.canvas.width = VW * S * R; this.canvas.height = VH * S * R;
+      this.canvas.width = VW * S * R; this.canvas.height = this.vh * S * R;
     }
+    this.canvas.style.aspectRatio = vh === VH ? '' : `${VW} / ${vh}`;
     this.ctx.imageSmoothingEnabled = !this.arena;   // the arena is pixel-exact (smoothing its big layers costs a lot); the board scales its busts smooth
     const z = this.arena ? (this.closeUp() ? 2.4 : AZ) : BZ;
     if (z !== this.z) { this.courtL = null; this.standsL = null; this.endsL = null; this.sideL = null; this.spr.clear(); this.refSpr.clear(); }
     this.z = z;
-    this.camY = this.arena ? AYF + 48 + BAR_H / (S * z) - VH / z : 0;   // the near sideline just above the score bar
+    this.camY = this.arena ? AYF + 48 + BAR_H / (S * z) - this.vh / z : 0;   // the near sideline just above the score bar
     this.camX = this.arena ? AXC - VW / this.z / 2 : 0;
     this.boardL = null; this.coachPic = {};
     this.benchCache.clear();
@@ -4367,7 +4372,7 @@ export class PixelCourt {
     const main = this.ctx;
     if (!this.buf && typeof document !== 'undefined') {
       this.buf = document.createElement('canvas');
-      this.buf.width = VW * S * this.Rw; this.buf.height = VH * S * this.Rw;
+      this.buf.width = VW * S * this.Rw; this.buf.height = this.vh * S * this.Rw;
     }
     if (!this.buf) return;
     const g = this.buf.getContext('2d')!;
@@ -4501,7 +4506,7 @@ export class PixelCourt {
       const a = fade(this.lower.t, 3.6), slide = (1 - Math.min(1, this.lower.t * 4)) * 40;
       g.globalAlpha = a;
       // a narrow plate in the corner: it must not hide the play
-      const h = 38, x = 12 - slide, y = VH * S - BAR_H - h - 8, n1 = font('800', 13), n2 = font('600', 11);
+      const h = 38, x = 12 - slide, y = this.vh * S - BAR_H - h - 8, n1 = font('800', 13), n2 = font('600', 11);
       g.font = n1; const w1 = g.measureText(name).width; g.font = n2; const fp = this.o.looks?.[pid]?.face ? 34 : 0, w = Math.max(w1, g.measureText(line).width) + 28 + fp;
       const bg = g.createLinearGradient(x, 0, x + w, 0); bg.addColorStop(0, 'rgba(10,13,21,0.92)'); bg.addColorStop(1, 'rgba(10,13,21,0.66)');
       g.fillStyle = bg; this.round(g, x, y, w, h, 5); g.fill();
@@ -4515,7 +4520,7 @@ export class PixelCourt {
   }
 
   /** on a phone the picture is small: the cards take more of it */
-  private bigger(g: CanvasRenderingContext2D, k: number) { const w = this.canvas.clientWidth || 640; if (w >= 520) return; const W = VW * S; g.translate(W / 2, 0); g.scale(k, k); g.translate(-W / 2, 0); }
+  private bigger(g: CanvasRenderingContext2D, k: number) { const w = this.canvas.clientWidth || 640; if (w >= 520) return; const W = VW * S; g.translate(W / 2, (this.vh - VH) * S * 0.42); g.scale(k, k); g.translate(-W / 2, 0); }
   private cardMemo: { k: number; q: Record<Side, number[]>; tot: Record<Side, Record<string, number>>; pl: Record<string, Record<string, number>> } | null = null;
   /** A break in play: a timeout (who called it, the run that forced it) or the end of a quarter (the score by quarters,
    *  how the two teams have played, each side's best man so far). Up while the teams are in their huddles. */
@@ -4671,7 +4676,7 @@ export class PixelCourt {
     const it = this.tl?.items.at(-1); if (!it || it.e.k !== 'end' || !this.o.occ?.finals || this.v < it.a || this.replaying) return;
     const win: Side = it.e.hs > it.e.as ? 'h' : 'a'; if (!this.o.occ.clinch[win]) return;
     this.nowT = time; if (!this.partyT) this.partyT = time;
-    const g = this.ctx, [c1, c2] = this.tc(win), cols = [c1, c1, c2, '#ffd34d', '#ffffff'], W = VW * S, H = VH * S - BAR_H, t0 = time - this.partyT;
+    const g = this.ctx, [c1, c2] = this.tc(win), cols = [c1, c1, c2, '#ffd34d', '#ffffff'], W = VW * S, H = this.vh * S - BAR_H, t0 = time - this.partyT;
     g.save(); g.setTransform(this.R, 0, 0, this.R, 0, 0); g.beginPath(); g.rect(0, 0, W, H); g.clip();
     for (let i = 0; i < 190; i++) {
       const h = (k: string) => hash01(`cf${i}${k}`), sp = 42 + h('s') * 46, t = t0 - h('d') * 5; if (t < 0) continue;
@@ -4686,7 +4691,7 @@ export class PixelCourt {
     if (!this.replaying) return;
     const g = this.ctx;
     g.setTransform(this.R, 0, 0, this.R, 0, 0);
-    const W = VW * S, H = VH * S;
+    const W = VW * S, H = this.vh * S;
     g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, 0, W, H);
     const x = 14, y = 50;
     g.fillStyle = 'rgba(10,13,19,0.88)'; g.fillRect(x, y, 112, 26);
@@ -5260,6 +5265,7 @@ export class PixelCourt {
 
   /** crisp overlays drawn at full resolution: the ball handler's name, labels, floaters */
   private drawOverlays(time: number) {
+    if (this.tl && this.introT >= 0 && this.introT < 6.3 && !this.ff && !this.replaying) return;   // (the line-ups are up: no name plates around them)
     const b = this.ball;
     const effH = (pid: string) => { const ht = this.looksOf(pid).ht || 79; return 79 + (ht - 79) * 2.1; };   // as drawn (heights exaggerated)
     const topOf = (p: PSprite) => { const q = this.proj(p.x, p.d); return { x: q.x, y: q.y - (effH(p.pid) / 12) * VZ * depthScale(p.d) * 1.08 - p.z * VZ * depthScale(p.d) }; };
@@ -5344,7 +5350,7 @@ export class PixelCourt {
   private drawLighting(time: number) {
     const g = this.ctx;
     g.setTransform(this.R, 0, 0, this.R, 0, 0);
-    const W = VW * S, H = VH * S;
+    const W = VW * S, H = this.vh * S;
     // out of the lamps' reach the picture falls off toward its corners (one picture, kept)
     if (!this.lightC) {
       const c = document.createElement('canvas'); c.width = 320; c.height = 180; const x = c.getContext('2d')!; x.scale(320 / W, 180 / H);
@@ -5390,11 +5396,11 @@ export class PixelCourt {
     if (!this.tl || !this.tl.items.length) return;
     const g = this.ctx;
     g.setTransform(this.R, 0, 0, this.R, 0, 0);
-    const W = VW * S, H = BAR_H, y0 = VH * S - H;
+    const W = VW * S, H = BAR_H, y0 = this.vh * S - H;
     const c = this.tl.clockAt(this.v), st = this.barState(c.period);
     const F = (w: string, px: number) => `${w} ${px}px "IBM Plex Sans", system-ui, sans-serif`;
     // glass bar with a two-colour edge
-    const bg = g.createLinearGradient(0, y0, 0, VH * S);
+    const bg = g.createLinearGradient(0, y0, 0, this.vh * S);
     bg.addColorStop(0, 'rgba(22,27,40,0.96)'); bg.addColorStop(1, 'rgba(8,10,16,0.98)');
     g.fillStyle = bg; g.fillRect(0, y0, W, H);
     const [ac] = this.tc('a'), [hc] = this.tc('h');
