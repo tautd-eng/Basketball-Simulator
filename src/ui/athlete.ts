@@ -978,8 +978,17 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   }
   if (o.towel && view !== 'back') for (const so of [-1, 1]) { smoothLimb(ctx, [[sh.x + so * 3.2 * u, sh.y - 1.6 * u, 3.2 * u], [sh.x + so * 5 * u, sh.y + 5 * u, 3.9 * u], [sh.x + so * 5.2 * u, sh.y + 13 * u, 3.9 * u]], so > 0 ? shade(o.towel, 0.88) : o.towel, 0); }
   // neck and head
-  smoothLimb(ctx, [[sh.x + 0.5 * u * cY, sh.y + 1 * u, 6.4 * u], [head.x - 0.3 * u * cY, head.y + 5 * u, 4.9 * u]], skinD, 0);
-  if (view !== 'back') limb(ctx, sh.x + 1.4 * u * cY, sh.y, head.x + 1.4 * u * cY, head.y + 5 * u, 1.1 * u, 1.1 * u, skinDD);
+  {
+    // the neck: from under the jaw down into the shoulders, wider at the bottom, in the shadow of the chin at the top
+    const bk = view === 'back', nt = head.x - 1.1 * u * cY * (bk ? 0.5 : 1), nb = sh.x + chest * (bk ? 0.7 : 0.9) * u, ny = head.y + (bk ? 3.2 : 3.2 - 1.9 * aC) * uh, by = sh.y - 0.6 * u, wb = (side ? 2.9 : 3.1) * u, wt = (bk ? 2.75 : 2.75 - 0.45 * aC) * uh;
+    const nk = (c: string, xa: number, xb: number) => {   // (at the bottom it goes into the collar: a V in front, straight across behind)
+      ctx.fillStyle = c; ctx.beginPath(); ctx.moveTo(nt + xa * wt, ny); ctx.quadraticCurveTo(nb + xa * 2.5 * u, by - 2.4 * u, nb + xa * wb, by);
+      if (!bk) ctx.lineTo(nb, sh.y + 3 * u); ctx.lineTo(nb + xb * wb, by); ctx.quadraticCurveTo(nb + xb * 2.5 * u, by - 2.4 * u, nt + xb * wt, ny); ctx.closePath(); ctx.fill();
+    };
+    nk(shade(skin, 0.88), -1, 1);
+    if (!FLAT) { nk(skinD, 0.25, 1); if (view === 'front') { ctx.strokeStyle = shade(skin, 0.76); ctx.lineWidth = 0.5 * u; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(nt + 1.9 * u, sh.y - 3.4 * u); ctx.lineTo(nb + 0.7 * u, sh.y + 0.9 * u); ctx.moveTo(nt - 1.9 * u, sh.y - 3.4 * u); ctx.lineTo(nb - 0.7 * u, sh.y + 0.9 * u); ctx.stroke(); } }
+    if (view !== 'back') oval(ctx, nt + 0.25 * u * cY, head.y + 5.2 * uh, wt * 0.96, 2.2 * uh, shade(skin, 0.66), head.y + 4.6 * uh);   // the chin's shadow
+  }
   if (b.tee && view !== 'back') limb(ctx, sh.x - 2.6 * u, sh.y + 0.4 * u, sh.x + 2.6 * u, sh.y + 0.4 * u, 1.2 * u, 1.2 * u, b.tee);
   if (b.neckTat && view !== 'back') { const ink = shade(skin, 0.55); oval(ctx, sh.x + (side ? 1.2 * u * f : 1.2 * u), sh.y - 1.6 * u, 1.1 * u, 0.9 * u, ink); oval(ctx, sh.x + (side ? 0.2 * u * f : -1.4 * u), sh.y - 2.6 * u, 0.7 * u, 0.6 * u, ink); }
   if (side && Math.abs(hd) > 0.03) { ctx.save(); ctx.translate(head.x - 1.2 * u * f, head.y + 4.5 * uh); ctx.rotate(hd * f); drawHead(ctx, 1.2 * u * f, -4.5 * uh, uh, f, b, skin, skinD, skinL, k, view); ctx.restore(); }
@@ -1055,36 +1064,51 @@ function drawHead(ctx: Ctx, cx: number, cy: number, u: number, f: number, b: Bod
   else if (!back) { oval(ctx, cx - rx - 0.2 * u, cy + 0.8 * u, 1.0 * u, 1.75 * u, skin); oval(ctx, cx + rx + 0.2 * u, cy + 0.8 * u, 1.0 * u, 1.75 * u, shadow); }
   else { oval(ctx, cx - rx - 0.2 * u, cy + 0.8 * u, 1.0 * u, 1.75 * u, shadow); oval(ctx, cx + rx + 0.2 * u, cy + 0.8 * u, 1.0 * u, 1.75 * u, shadow); }
   // hair: a cap following the skull down to the hairline (over the ears at the back and the sides)
-  const cap = (lift: number, line: number, temple = 1) => {
-    if (back) {
-      // (the hairline curves down to the nape, it is not cut straight across)
-      if (!turned) { oval(ctx, cx, cy - lift - 0.6 * u, rx + 0.35 * u, ry + 0.3 * u, hc, -1e9, cy + 0.7 * u); oval(ctx, cx, cy + 0.6 * u, rx * 0.9, 2.7 * u, hc, cy + 0.5 * u); return; }
-      const ex = cx + sg * rx * (Math.cos(phi) * 0.9 - 0.02);   // (behind the ear hair, before it the cheek)
-      const bx = cx - sg * rx * 0.2;
-      oval(ctx, cx, cy - lift - 0.6 * u, rx + 0.35 * u, ry + 0.3 * u, hc, -1e9, cy - line * 0.7); oval(ctx, cx, cy - lift - 0.6 * u, rx + 0.35 * u, ry + 0.3 * u, hc, -1e9, cy + 0.7 * u, sg > 0 ? -1e9 : ex + 0.5 * u, sg > 0 ? ex - 0.5 * u : 1e9);
-      oval(ctx, ex, cy - line * 0.7, 1.5 * u, 1.9 * u, hc, cy - line * 0.7 - 0.1 * u); oval(ctx, bx, cy + 0.6 * u, rx * 0.82, 2.7 * u, hc, cy + 0.5 * u); return;
-    }
-    oval(ctx, cx - fx * 0.3 * u, cy - lift - 0.6 * u, rx + 0.35 * u, ry + 0.3 * u, hc, -1e9, cy - line);
-    if (side) oval(ctx, cx, cy - lift - 0.6 * u, rx + 0.35 * u, ry + 0.3 * u, hc, -1e9, cy - 0.2 * u, f > 0 ? -1e9 : cx + 1.4 * u, f > 0 ? cx - 1.4 * u : 1e9);
-    else if (turned) { const ex = cx - sg * rx * Math.cos(phi) * 0.86; oval(ctx, cx, cy - lift - 0.6 * u, rx + 0.35 * u, ry + 0.3 * u, hc, -1e9, cy + 0.9 * u, sg > 0 ? -1e9 : ex + 0.7 * u, sg > 0 ? ex - 0.7 * u : 1e9); if (temple) oval(ctx, ex + sg * 1.1 * u, cy - 1.5 * u, 0.8 * u, 1.7 * u, hc); }
-    else if (temple) { oval(ctx, cx - rx + 0.5 * u, cy - 1.3 * u, 0.9 * u, 2.0 * u, hc); oval(ctx, cx + rx - 0.5 * u, cy - 1.3 * u, 0.9 * u, 2.0 * u, hc); }
-    // a sheen where the light hits the hair
-    oval(ctx, cx - (side ? -f * 0.6 : 1.6) * u, cy - ry * 0.95, rx * 0.4, 0.7 * u, hcL, -1e9, 1e9);
+  // the hairline runs round the head – forehead, temple, sideburn, over the ear, down to the nape – and we see the part of it that is on our side
+  const Phi = side ? f * Math.PI / 2 : back ? Math.PI - phi : phi;
+  const brd = b.facial === 'beard' || b.facial === 'longbeard';   // (the sideburns run into the beard)
+  const LN = (th: number, line: number, temple: number, nape: number) => {
+    const a = Math.abs(Math.atan2(Math.sin(th), Math.cos(th))) * 180 / Math.PI;
+    const K: [number, number][] = [[0, -line - 0.2], [28, -line - 0.55], [54, -line * 0.92], [66, -1.9], [71, brd ? 2.6 : temple ? 0.2 : -1.9], [84, brd ? 2.9 : temple ? 0.4 : -1.9], [91, -1.5], [112, -1.5], [122, 0.1], [142, nape - 0.5], [180, nape]];
+    for (let i = 1; i < K.length; i++) if (a <= K[i][0]) { const t = (a - K[i - 1][0]) / (K[i][0] - K[i - 1][0]), e = t * t * (3 - 2 * t); return K[i - 1][1] + (K[i][1] - K[i - 1][1]) * e; }
+    return nape;
   };
-  const clumps = (n: number, r: number) => { for (let i = 0; i < n; i++) { const a = Math.PI * (0.1 + 0.8 * i / (n - 1)); oval(ctx, cx - Math.cos(a) * (rx + 1.2 * u) - fx * 0.5 * u, cy - 2 * u - Math.sin(a) * (ry + 0.6 * u), r * u, r * 0.9 * u, i % 2 ? hcD : hc); } };
+  const cap = (lift: number, lineU: number, temple = 1, nape = 2.7) => {
+    const line = lineU / u, X2 = rx + 0.35 * u, l = lift + 0.6 * u, N = u > 0.8 ? 18 : 11;
+    const yL = cy + LN(-Math.PI / 2 - Phi, line, temple, nape) * u, yR = cy + LN(Math.PI / 2 - Phi, line, temple, nape) * u;
+    ctx.fillStyle = hc; ctx.beginPath();
+    ctx.moveTo(cx - X2 * (yL > cy + u ? 0.95 : 1), yL); ctx.lineTo(cx - X2, Math.min(yL, cy - 0.5 * u));
+    ctx.bezierCurveTo(cx - X2 * 1.03, cy - ry * 1.18 - l, cx + X2 * 1.03, cy - ry * 1.18 - l, cx + X2, Math.min(yR, cy - 0.5 * u)); ctx.lineTo(cx + X2 * (yR > cy + u ? 0.95 : 1), yR);
+    for (let i = 1; i < N; i++) { const t = Math.PI / 2 - Math.PI * i / N; ctx.lineTo(cx + X2 * Math.sin(t), cy + LN(t - Phi, line, temple, nape) * u); }
+    ctx.closePath(); ctx.fill();
+    // the side away from the light, and a sheen where it hits
+    if (!FLAT) { ctx.save(); ctx.clip(); ctx.globalAlpha = 0.55; ctx.fillStyle = hcD; ctx.beginPath(); ctx.ellipse(cx + rx * 1.05, cy - 0.5 * u, rx * 0.62, ry * 1.25, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 0.5; ctx.fillStyle = hcL; ctx.beginPath(); ctx.ellipse(cx - rx * 0.34, cy - ry * 0.86 - lift, rx * 0.42, 0.95 * u, -0.28, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
+  };
+  /** curls: one row along the outline of the hair, another inside it */
+  const clumps = (n: number, r: number, far = 0.5) => {
+    const c3 = [hc, shade(hc, 0.82), shade(hc, 1.16)];
+    for (let i = 0; i < n; i++) { const a = Math.PI * (0.03 + 0.94 * i / (n - 1)); oval(ctx, cx - Math.cos(a) * (rx + far * u) - fx * 0.3 * u, cy - 1.7 * u - Math.sin(a) * (ry - 0.5 * u + far * u), r * u, r * 0.94 * u, c3[i % 3]); }
+    if (u > 0.8) for (let i = 0; i < n - 1; i++) { const a = Math.PI * (0.1 + 0.8 * i / (n - 2)); oval(ctx, cx - Math.cos(a) * (rx - 1.7 * u) - fx * 0.3 * u, cy - 2.6 * u - Math.sin(a) * (ry - 3.2 * u), r * 0.86 * u, r * 0.8 * u, c3[(i + 2) % 3]); }
+  };
+  /** braids along the skull, from the forehead over the top to the back */
+  const rows = () => {
+    ctx.strokeStyle = hcL; ctx.lineWidth = 0.42 * u; ctx.lineCap = 'round'; ctx.beginPath(); const sP = Math.sin(Phi), cP = Math.cos(Phi);
+    for (let i = -3; i <= 3; i++) { const lat = i * 0.25, m = Math.sqrt(1 - lat * lat); let on2 = false; for (let a = 0.5; a < 2.9; a += 0.3) { const fw = m * Math.cos(a), up = m * Math.sin(a), dz = fw * cP - lat * sP; const px = cx + (rx - 0.2 * u) * (lat * cP + fw * sP), py = cy - 0.9 * u - (ry - 1.4 * u) * up; if (dz < -0.06) { on2 = false; continue; } if (on2) ctx.lineTo(px, py); else ctx.moveTo(px, py); on2 = true; } }
+    ctx.stroke();
+  };
   switch (style) {
     case 'bald': oval(ctx, cx - (fx || -0.6) * 1.4 * u, cy - 4.9 * u, 1.8 * u, 0.8 * u, hi); break;
-    case 'afro': case 'fro': oval(ctx, cx, cy - 1.8 * u, rx + 1.4 * u, ry + 0.4 * u, hc, -1e9, back ? cy + 3 * u : cy - 2.6 * u); clumps(7, 1.5); break;
+    case 'afro': case 'fro': cap(1.5 * u, 2.5 * u, 1, 3.1); clumps(u > 0.8 ? 11 : 8, 1.6, 1.5); break;
     case 'dreads': cap(0.5 * u, 2.4 * u); for (let i = 0; i < 5; i++) limb(ctx, cx + (i - 2) * 2 * u, cy - ry - 0.2 * u, cx + (i - 2) * 2.2 * u - fx * 1.2 * u, cy - 3 * u, 0.6 * u, 0.6 * u, hcD); break;
-    case 'cornrows': cap(-0.1 * u, 3.2 * u); for (let i = -2; i <= 2; i++) limb(ctx, cx + i * 1.6 * u, cy - 6.6 * u, cx + i * 1.9 * u - fx * 1.5 * u, cy - 1.8 * u, 0.45 * u, 0.45 * u, hcL); break;
+    case 'cornrows': cap(-0.1 * u, 3.2 * u); rows(); break;
     case 'flattop': cap(0, 3 * u); ctx.fillStyle = hc; ctx.fillRect(cx - rx * 0.92, cy - ry - 2.6 * u, rx * 1.84, 3.4 * u); oval(ctx, cx, cy - ry - 2.5 * u, rx * 0.9, 0.5 * u, hcL); break;
     case 'spiky': case 'quiff': cap(0.6 * u, 2.8 * u); for (let i = 0; i < 4; i++) limb(ctx, cx + (i - 1.5) * 2 * u, cy - ry + 0.6 * u, cx + (i - 1.2) * 2 * u + fx * 1.1 * u, cy - ry - 1.8 * u, 1.6 * u, 0.6 * u, i % 2 ? hcL : hc); break;
     case 'bun': cap(0, 3 * u); oval(ctx, cx - fx * 1.6 * u, cy - ry - 1.4 * u, 2.2 * u, 2 * u, hc); oval(ctx, cx - fx * 2 * u, cy - ry - 1.9 * u, 0.8 * u, 0.6 * u, hcL); break;
-    case 'mop': case 'curly': cap(0.7 * u, 2.2 * u); clumps(6, 1.3); break;
-    case 'parted': cap(0.3 * u, 2.8 * u); limb(ctx, cx + (fx || 0.4) * 1.4 * u, cy - ry - 0.4 * u, cx + (fx || 0.4) * 0.6 * u, cy - ry + 2.2 * u, 0.4 * u, 0.4 * u, back ? hcD : shade(hc, 1.6)); break;
+    case 'mop': case 'curly': cap(0.5 * u, 2.3 * u); clumps(u > 0.8 ? 11 : 8, 1.5); break;
+    case 'parted': cap(0.3 * u, 2.8 * u); limb(ctx, cx + (fx || 0.4) * 1.4 * u, cy - ry + 0.5 * u, cx + (fx || 0.4) * 0.6 * u, cy - ry + 2.4 * u, 0.4 * u, 0.4 * u, back ? hcD : shade(hc, 1.6)); break;
     case 'buzz': case 'fade': {
       // short on top, faded to skin on the sides
-      cap(-0.3 * u, 3.4 * u, 0);
+      cap(-0.3 * u, 3.4 * u, 0, 1.6);
       if (!back) {
         // the faded sides: a shadow of hair over the temples and above the ears, never across the face
         ctx.save(); ctx.globalAlpha = 0.45;
@@ -1184,12 +1208,12 @@ export function drawAthleteOutlined(ctx: Ctx, X: number, Y: number, o: AthOpts, 
     a.fillStyle = lg; a.fillRect(0, 0, W, Hh);
     // the rig above and behind him draws a bright edge on his head, shoulders and arms; the side away from it falls off
     const e = Math.max(1.1, o.H / 104);
-    for (const [dx, dy, col, al] of ([[e * 0.9, e * 1.15, '#fff3da', 0.42], [-e * 1.25, -e * 0.5, '#160b08', 0.36]] as [number, number, string, number][]).slice(0, LOD.edge)) {
+    for (const [dx, dy, col, al] of ([[e * 0.9, e * 1.15, '#fff3da', 0.6], [-e * 1.25, -e * 0.5, '#160b08', 0.36]] as [number, number, string, number][]).slice(0, LOD.edge)) {
       bb.setTransform(1, 0, 0, 1, 0, 0); bb.globalCompositeOperation = 'source-over'; bb.clearRect(0, 0, W, Hh);
       bb.drawImage(bufA, 0, 0, W, Hh, 0, 0, W, Hh);
       bb.globalCompositeOperation = 'destination-out'; bb.drawImage(bufA, 0, 0, W, Hh, dx, dy, W, Hh);
       bb.globalCompositeOperation = 'source-in'; bb.fillStyle = col; bb.fillRect(0, 0, W, Hh);
-      a.globalAlpha = al; a.drawImage(bufB!, 0, 0, W, Hh, 0, 0, W, Hh); a.globalAlpha = 1;
+      a.globalAlpha = al; if (dx > 0) a.globalCompositeOperation = 'overlay'; a.drawImage(bufB!, 0, 0, W, Hh, 0, 0, W, Hh); a.globalAlpha = 1; a.globalCompositeOperation = 'source-atop';
     }
     a.globalCompositeOperation = 'source-over';
   }
