@@ -175,7 +175,7 @@ export function Guide({ onBack }: any) {
           <li><b>Lineup fit:</b> spacing (shooters), ball-handling, rim protection and creation on the floor together change how everyone plays – five non-shooters clog the lane, no handler means turnovers.</li>
           <li><b>Holes in the lineup:</b> when somebody has nobody to guard him, the other side goes there again and again. A scoring big against a five without a real big gets the ball more often, scores far better, lives at the free-throw line and on the offensive glass – and when a second man comes to help, somebody is open. The same goes for a guard chased by a slow big man, or by a defender who cannot stay in front of anybody. Without any size on the floor everybody finishes more easily at the rim. Team management shows the weak spots of your five and the matchups you cannot win.</li>
           <li>Home court, travel, back-to-backs and era (pace, three-point rates, rules) are all in the numbers.</li>
-          <li>You can watch any game live at the speed you pick, jump to the last five or two minutes, or (single player) coach the last five minutes or the whole game yourself. The Sound button in the corner of the picture turns the arena’s sound on; at ×1 and ×2 big plays get a slow-motion replay.</li>
+          <li>You can watch any game live at the speed you pick, jump to the last five or two minutes, or (single player) coach the last five minutes or the whole game yourself. The ⛶ button fills the whole screen with the picture – on a phone, turn it on its side; a tap brings up pause, speed and the way out. The Sound button in the corner of the picture turns the arena’s sound on; at ×1 and ×2 big plays get a slow-motion replay.</li>
         </ul>
       </Sec>
 

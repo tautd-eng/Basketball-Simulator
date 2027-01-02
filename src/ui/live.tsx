@@ -3,7 +3,7 @@
 // on the pixel court or the shot chart, with both teams' box scores side by side.
 import { Skills } from './skills';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CourtCanvas, SoundBtn, occasionOf, boxOf, BoxPair, rosterMaps, fmtTxt, mmss, periodName, looksFor, FloorCorners } from './court';
+import { CourtCanvas, SoundBtn, useTheater, TheaterBar, occasionOf, boxOf, BoxPair, rosterMaps, fmtTxt, mmss, periodName, looksFor, FloorCorners } from './court';
 import { colorsOf, TLogo } from './art';
 import { natural, posLabel } from './positions';
 import { Timeline } from './timeline';
@@ -33,7 +33,7 @@ export function LiveGame({ lg, data, close, openPlayer, hold }: any) {
   const t = tl.gameAt(v);
   const setT = (g: number) => setV(Math.min(endV, tl.vOfGame(g)));
   const raf = useRef(0);
-  const stage = useRef<HTMLDivElement>(null);
+  const th = useTheater(), stage = th.ref;
   const holdRef = useRef(hold);
   holdRef.current = hold;
   // where the viewer is when he closes (the main screen offers to pick up from there)
@@ -135,10 +135,10 @@ export function LiveGame({ lg, data, close, openPlayer, hold }: any) {
           <button className="ghost" onClick={shut}>Close</button>
         </div>
         {view !== 'chart' && (
-          <div className="live-stage" ref={stage}>
-            <CourtCanvas mode={view} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos} events={pbp} v={v} replays={replays} toon={toon} occ={occ} />
+          <div className={`live-stage${th.on ? ' theater' : ''}`} ref={stage} onClick={() => th.on && th.poke()}>
+            <CourtCanvas mode={view} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos} events={pbp} v={v} replays={replays} toon={toon} occ={occ} fill={th.fill} />
             <SoundBtn />
-            <button className="stage-full" title="Full screen" aria-label="Full screen" onClick={() => { const el: any = stage.current; try { if (document.fullscreenElement) document.exitFullscreen(); else el?.requestFullscreen?.(); } catch { /* not available */ } }}>⛶</button>
+            <TheaterBar th={th} playing={playing} toggle={() => { if (done) { setV(0); setPlaying(true); } else setPlaying(p => !p); }} speed={speed} speeds={[1, 2, 4, 8, 24]} setSpeed={setSpeed} />
           </div>
         )}
         <OnFloor teams={[

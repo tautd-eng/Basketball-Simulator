@@ -282,7 +282,12 @@ export class PixelCourt {
   }
   private resT = 0;
   /** on a phone held upright the picture is narrow: the camera moves in, so the players stay big enough to follow */
-  private closeUp() { const w = this.canvas.clientWidth; return w > 0 && w < 520; }
+  private closeUp() { const w = this.canvas.clientWidth; return !this.fill && w > 0 && w < 520; }
+  /** over the whole screen: the picture takes the shape of the screen (width to height; 0 = the usual 16:9) */
+  private fill = 0;
+  setFill(r: number) { if (r === this.fill) return; this.fill = r; const f = () => this.setStyle(this.arena ? 'arena' : 'classic'); f(); requestAnimationFrame(() => requestAnimationFrame(f)); }   // (again once the page has taken its new shape)
+  /** the camera: closer on a phone held upright, a step back where the picture is very low and wide */
+  private wantZ() { return this.closeUp() ? 2.4 : this.fill > 2 ? 1.84 : AZ; }
   /** how tall the picture is (in view units): on a phone held upright there is room for a taller one, with the stands in it */
   private vh = VH;
   /** Switch between the classic broadcast court and the arena view. */
@@ -308,7 +313,7 @@ export class PixelCourt {
     const Rw = this.arena && !this.toon ? Q : 1; // the cartoon look is real pixel art: drawn small, scaled up crisp
     this.canvas.style.imageRendering = this.toon ? 'pixelated' : 'auto';
     if (Rw !== this.Rw) { this.Rw = Rw; this.buf = null; this.courtL = null; this.standsL = null; this.endsL = null; this.sideL = null; }
-    const vh = this.arena && !this.toon && this.closeUp() ? 222 : VH;
+    const vh = this.arena && !this.toon && this.closeUp() ? 222 : this.arena && this.fill ? Math.round(Math.max(146, Math.min(200, VW / this.fill))) : VH;
     if (vh !== this.vh) { this.vh = vh; this.buf = null; this.lightC = null; }
     if (R !== this.R || this.canvas.width !== VW * S * R || this.canvas.height !== this.vh * S * R) {
       this.R = R;
@@ -316,7 +321,7 @@ export class PixelCourt {
     }
     this.canvas.style.aspectRatio = vh === VH ? '' : `${VW} / ${vh}`;
     this.ctx.imageSmoothingEnabled = !this.arena;   // the arena is pixel-exact (smoothing its big layers costs a lot); the board scales its busts smooth
-    const z = this.arena ? (this.closeUp() ? 2.4 : AZ) : BZ;
+    const z = this.arena ? this.wantZ() : BZ;
     if (z !== this.z) { this.courtL = null; this.standsL = null; this.endsL = null; this.sideL = null; this.spr.clear(); this.refSpr.clear(); }
     this.z = z;
     this.camY = this.arena ? AYF + 48 + BAR_H / (S * z) - this.vh / z : 0;   // the near sideline just above the score bar
@@ -3961,7 +3966,7 @@ export class PixelCourt {
     const Zz = this.z;
     const kk = S * Zz * this.R;
     ctx.setTransform(kk, 0, 0, kk, -this.camX * kk, -this.camY * kk);
-    if (time - this.resT > 1.5) { this.resT = time; const Q = this.resQ(), want = this.toon ? 2 : Q; if (want !== this.R || (this.arena && (this.z !== AZ) !== this.closeUp())) this.setStyle(this.arena ? 'arena' : 'classic'); }   // the window was resized
+    if (time - this.resT > 1.5) { this.resT = time; const Q = this.resQ(), want = this.toon ? 2 : Q; if (want !== this.R || (this.arena && this.z !== this.wantZ())) this.setStyle(this.arena ? 'arena' : 'classic'); }   // the window was resized
     if (this.arena) { this.drawArena(time); return; }
     if (BOARD) { this.drawBoard(time); return; }
     // arena
@@ -5601,6 +5606,7 @@ export class PixelCourt {
     const u1 = this.z * S, X = (x - this.camX) * u1, w = g.measureText(t).width + 12 * k, h = 15 * k; let Y = (y - this.camY) * u1;
     // two men next to each other: the second plate goes above (or below) the first
     for (let it = 0; it < 3; it++) { const hit = this.plates.find(q => Math.abs(q.x - x) < q.w + w / u1 / 2 && Math.abs(q.y - Y / u1 - this.camY) < (q.h + h / u1) / 2 - 0.05); if (!hit) break; Y = (hit.y + (y < hit.y ? -1 : 1) * (hit.h + h / u1 + 0.3) / 2 - this.camY) * u1; }
+    Y = Math.max(Y, h / 2 + 3);
     this.plates.push({ x, y: Y / u1 + this.camY, w: w / u1 / 2, h: h / u1 });
     g.fillStyle = 'rgba(9,12,19,0.78)'; this.round(g, X - w / 2, Y - h / 2, w, h, 3.5 * k); g.fill();
     g.fillStyle = team; g.fillRect(X - w / 2 + 2, Y + h / 2 - 1.6, w - 4, 1.6);
@@ -5614,14 +5620,14 @@ export class PixelCourt {
     if (this.arena || BOARD) {
       // broadcast lettering: heavy, slanted, a dark edge and a soft shadow under it
       ctx.font = `italic 800 ${size * S * 1.12}px "IBM Plex Sans", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-      const X = screen ? x * S : (x - this.camX) * this.z * S, Y = screen ? y * S : (y - this.camY) * this.z * S;
+      const X = screen ? x * S : (x - this.camX) * this.z * S, Y = screen ? y * S : Math.max(size * 0.62, (y - this.camY) * this.z * S);
       if (outline) { ctx.strokeStyle = 'rgba(7,9,15,0.35)'; ctx.lineWidth = size * 0.75; ctx.strokeText(t, X, Y + size * 0.16); ctx.strokeStyle = 'rgba(7,9,15,0.92)'; ctx.lineWidth = size * 0.42; ctx.strokeText(t, X, Y); }
       ctx.fillStyle = color; ctx.fillText(t, X, Y); ctx.restore(); return;
     }
     ctx.font = `${size * S}px ${this.font}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const X = Math.round(screen ? x * S : (x - this.camX) * this.z * S), Y = Math.round(screen ? y * S : (y - this.camY) * this.z * S);
+    const X = Math.round(screen ? x * S : (x - this.camX) * this.z * S), Y = Math.round(screen ? y * S : Math.max(size * 0.62, (y - this.camY) * this.z * S));
     if (outline) {
       ctx.fillStyle = '#0b0d12';
       for (const [dx, dy] of [[-2, 0], [2, 0], [0, -2], [0, 2], [2, 2], [-2, -2], [2, -2], [-2, 2]]) ctx.fillText(t, X + dx, Y + dy);

@@ -277,3 +277,20 @@ div.fold-h::before { margin: 0; top: 50%; left: 2px; transform: translateY(-65%)
 .stage-snd:hover { opacity: 1; background: rgba(8,11,18,.8); }
 .stage-snd.on { padding: 7px 8px; opacity: .6; }
 .clutch-stage .stage-snd { right: calc((100% - max(min(100%, 520px), min(100%, calc((100vh - 330px) * 16 / 9)))) / 2 + 8px); }
+@media (max-width: 620px) { .stage-snd span { display: none; } .stage-snd { padding: 6px 8px; opacity: .8; }
+  .live-stage.live-stage .stage-full, .clutch-stage.clutch-stage .stage-full { right: 50px; top: 8px; bottom: auto; border-radius: 999px; background: rgba(8,11,18,.62); font-size: 15px; padding: 6px 9px; opacity: .8; min-height: 0; } }
+.clutch-stage .stage-full { right: calc((100% - max(min(100%, 520px), min(100%, calc((100vh - 330px) * 16 / 9)))) / 2 + 8px); }
+/* the picture over the whole screen; on a phone held upright it lies on its side */
+.theater.theater { position: fixed; z-index: 1000; margin: 0; min-width: 0; max-width: none; background: #000; display: flex; align-items: center; justify-content: center;
+  left: env(safe-area-inset-left, 0px); top: 0; width: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)); height: 100vh; height: 100dvh; box-shadow: 0 0 0 100vmax #000; }
+.theater.theater .pixel-court { width: var(--cw, 100%); min-width: 0; max-width: 100%; height: auto; margin: 0; border-radius: 0; flex: none; }
+.theater.theater .stage-snd { right: 10px; top: 10px; }
+.theater.theater .floor-corner { display: none; }
+@media (orientation: portrait) and (max-width: 620px) {
+  .theater.theater { left: 100vw; top: env(safe-area-inset-top, 0px); width: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); width: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); height: 100vw; transform-origin: 0 0; transform: rotate(90deg); }
+}
+.thea-bar { position: absolute; left: 10px; top: 10px; z-index: 4; display: flex; align-items: center; gap: 6px; padding: 4px; border-radius: 999px; background: rgba(8,11,18,.66); transition: opacity .25s; }
+.thea-bar.off { opacity: 0; pointer-events: none; }
+.thea-bar button { border: none; background: transparent; color: #fff; min-width: 36px; min-height: 34px; padding: 4px 9px; border-radius: 999px; font-size: 14px; font-weight: 700; line-height: 1; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.thea-bar .on { background: #fff; color: #10141d; }
+.thea-sp { display: inline-flex; gap: 2px; }

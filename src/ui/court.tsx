@@ -74,7 +74,7 @@ export function looksFor(names: Record<string, string>) {
  * The pixel court. Live viewer: pass `v` (broadcast time from the timeline). Clutch mode: pass `upto`
  * (events to play) and the court plays forward on its own at `speed`, calling onIdle when it catches up.
  */
-export function CourtCanvas({ home, away, names, sides, pos, events, v, upto, speed = 1, onIdle, onShown, mode = 'classic', replays = true, toon = false, paused = false, occ }: any) {
+export function CourtCanvas({ home, away, names, sides, pos, events, v, upto, speed = 1, onIdle, onShown, mode = 'classic', replays = true, toon = false, paused = false, occ, fill = 0 }: any) {
   const ref = useRef<HTMLCanvasElement>(null);
   const court = useRef<PixelCourt | null>(null);
   const idle = useRef(onIdle);
@@ -106,6 +106,7 @@ export function CourtCanvas({ home, away, names, sides, pos, events, v, upto, sp
   useEffect(() => { if (court.current) { court.current.replays = replays; if (!replays) court.current.pending = null; } }, [replays]);
   useEffect(() => { if (court.current) { court.current.toon = toon; court.current.benchCache.clear(); court.current.setStyle(mode, looksFor(names)); } }, [toon]);
   useEffect(() => { court.current?.setStyle(mode, looksFor(names)); }, [mode]);
+  useEffect(() => { court.current?.setFill(fill); }, [fill, court.current]);
 
   return <canvas ref={ref} className="pixel-court" aria-label="Court" />;
 }
@@ -130,6 +131,44 @@ export function SoundBtn() {
     return () => { SOUND.subs.delete(f); window.removeEventListener('pointerdown', w); SOUND.hush(); };
   }, []);
   return <button className={`stage-snd${SOUND.on ? ' on' : ''}`} aria-pressed={SOUND.on} title={SOUND.on ? 'Turn the arena sound off' : 'Turn the arena sound on'} onClick={e => { e.stopPropagation(); SOUND.toggle(); }}>{SOUND.on ? '🔊' : '🔇'}{!SOUND.on && <span>Sound</span>}</button>;
+}
+
+/**
+ * The picture over the whole screen. On a phone held upright it lies on its side (turn the phone), and it takes the shape of
+ * the screen. A tap shows the controls for a moment. Works without the browser's own full-screen mode (an iPhone has none
+ * for pages), and uses that as well where there is one.
+ */
+export function useTheater() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [on, setOn] = useState(false);
+  const [fill, setFill] = useState(0);
+  const [bar, setBar] = useState(true);
+  const hide = useRef<any>(0);
+  const poke = () => { setBar(true); clearTimeout(hide.current); hide.current = setTimeout(() => setBar(false), 2600); };
+  const leave = () => { setOn(false); try { if (document.fullscreenElement) (document.exitFullscreen() as any)?.catch?.(() => {}); } catch { /* not available */ } };
+  const enter = () => { setOn(true); try { (document.documentElement.requestFullscreen?.() as any)?.catch?.(() => {}); } catch { /* not available */ } };
+  useEffect(() => {
+    if (!on) { setFill(0); return; }
+    const el = ref.current; if (!el) return;
+    const fit = () => { const w = el.clientWidth, h = el.clientHeight; if (w > 0 && h > 0) { const r = Math.max(1.6, Math.min(2.19, w / h)); el.style.setProperty('--cw', `${Math.floor(Math.min(w, h * r))}px`); setFill(+r.toFixed(3)); } };
+    const ro = new ResizeObserver(fit); ro.observe(el); fit(); poke();
+    const was = document.body.style.overflow; document.body.style.overflow = 'hidden';
+    let full = !!document.fullscreenElement; const fs = () => { if (document.fullscreenElement) full = true; else if (full) setOn(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); leave(); } };
+    document.addEventListener('fullscreenchange', fs); window.addEventListener('keydown', key, true);
+    return () => { ro.disconnect(); clearTimeout(hide.current); document.body.style.overflow = was; el.style.removeProperty('--cw'); document.removeEventListener('fullscreenchange', fs); window.removeEventListener('keydown', key, true); };
+  }, [on]);
+  return { ref, on, fill, bar, poke, enter, leave };
+}
+/** The button into the full-screen picture; inside it the way out, play and pause, and the speed. */
+export function TheaterBar({ th, playing, toggle, speed, speeds, setSpeed }: { th: ReturnType<typeof useTheater>; playing?: boolean; toggle?: () => void; speed: number; speeds: readonly number[]; setSpeed: (v: number) => void }) {
+  if (!th.on) return <button className="stage-full" title="Full screen" aria-label="Full screen" onClick={e => { e.stopPropagation(); th.enter(); }}>⛶</button>;
+  const stop = (f: () => void) => (e: any) => { e.stopPropagation(); f(); th.poke(); };
+  return <div className={`thea-bar${th.bar || !playing ? '' : ' off'}`}>
+    {toggle && <button onClick={stop(toggle)} aria-label={playing ? 'Pause' : 'Play'}><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d={playing ? 'M6 4h4.4v16H6zM13.6 4H18v16h-4.4z' : 'M7 4l13 8-13 8z'} /></svg></button>}
+    <span className="thea-sp">{speeds.map(v => <button key={v} className={speed === v ? 'on' : ''} onClick={stop(() => setSpeed(v))}>×{v}</button>)}</span>
+    <button onClick={e => { e.stopPropagation(); th.leave(); }} aria-label="Leave full screen"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19" /></svg></button>
+  </div>;
 }
 
 export function rosterMaps(boxes: { pid: string; name: string; pos?: string }[][], posOf: (pid: string) => string) {

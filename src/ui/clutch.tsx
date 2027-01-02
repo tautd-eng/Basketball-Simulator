@@ -3,7 +3,7 @@
 // user coaching one team (play calls, isolation, defence, substitutions, timeouts).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { clutchStep, clutchAuto, seriesText } from '../league/league';
-import { CourtCanvas, SoundBtn, occasionOf, boxOf, BoxPair, rosterMaps, fmtTxt, mmss, periodName, looksFor } from './court';
+import { CourtCanvas, SoundBtn, useTheater, TheaterBar, occasionOf, boxOf, BoxPair, rosterMaps, fmtTxt, mmss, periodName, looksFor } from './court';
 import { OnFloor } from './live';
 import { colorsOf, TLogo } from './art';
 import { ShotChart } from './recap';
@@ -32,6 +32,8 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
   const [waiting, setWaiting] = useState(false);
   const occ = useMemo(() => occasionOf(home.tid, away.tid), []);   // (as the series stood before the game)
   const [paused, setPaused] = useState(false);
+  const th = useTheater();
+  useEffect(() => { if (th.on && (waiting || stage === 'final')) th.leave(); }, [waiting, stage]);   // (a play to call, or the result: back to the page)
   const [replays, setReplays0] = useState(() => { try { return localStorage.getItem('replays') !== '0'; } catch { return true; } });
   const setReplays = (on: boolean) => { setReplays0(on); try { localStorage.setItem('replays', on ? '1' : '0'); } catch { /* optional */ } };
   const full = !!cs.full, spect = !!cs.spect;
@@ -213,10 +215,11 @@ export function ClutchGame({ lg, cs, onFinish, close, openPlayer }: any) {
             <button className="ghost" onClick={closeNow}>Leave</button>
           </div>
         )}
-        <div className="clutch-stage">
+        <div className={`clutch-stage${th.on ? ' theater' : ''}`} ref={th.ref} onClick={() => th.on && th.poke()}>
           {mode === 'chart' ? <ShotChart shown={log.slice(0, shownUpto)} names={maps.names} sides={maps.sides} abbr={{ h: home.abbr, a: away.abbr }} done={!!final && stage === 'final'} /> : <CourtCanvas key={courtKey} mode={mode} home={{ tid: home.tid, abbr: home.abbr }} away={{ tid: away.tid, abbr: away.abbr }} names={maps.names} sides={maps.sides} pos={maps.pos}
-            events={log} upto={upto} speed={speed} paused={paused} replays={replays} occ={occ} onIdle={() => idleRef.current()} onShown={(n: number) => setShownN(n)} />}
+            events={log} upto={upto} speed={speed} paused={paused} replays={replays} occ={occ} fill={th.fill} onIdle={() => idleRef.current()} onShown={(n: number) => setShownN(n)} />}
           {mode !== 'chart' && <SoundBtn />}
+          {mode !== 'chart' && <TheaterBar th={th} playing={!paused} toggle={stage === 'play' ? () => setPaused((p: boolean) => !p) : undefined} speed={speed} speeds={full ? [1, 2, 4, 8, 16] : [1, 2, 4, 8]} setSpeed={setSpeed} />}
           {mode === 'chart' && !paused && <ChartPump upto={upto} shown={shownN} speed={speed} onShown={setShownN} onIdle={() => idleRef.current()} />}
           {stage === 'intro' && mode === 'chart' && (
             <div className="stage-card">
