@@ -4,7 +4,12 @@
 // in canvas pixels — realistic proportions, era kits, skin shading, hair,
 // facial hair, socks, shoes, sleeves and knee pads.
 
-export interface Kit { jersey: string; trim: string; trim2: string; shorts: string }
+export interface Kit {
+  jersey: string; trim: string; trim2: string; shorts: string;
+  num?: string; edge?: string;            // the number and the line round it (without them: trim and trim2)
+  word?: string;                          // the name across the chest
+  pat?: 'side' | 'pin' | 'yoke' | 'hem' | 'fade';   // the cut: panels down the sides, pinstripes, contrasting shoulders, stripes at the waist, a fading hem
+}
 export interface Body {
   skin: string; hair: string; hairColor: string; facial: string; band: boolean; num: number; ht: number;
   build?: number; socks?: string; sockH?: number; shoe?: string; sleeve?: number; knee?: boolean; wrist?: boolean;
@@ -917,6 +922,19 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
       };
       body(); ctx.fillStyle = gx; ctx.fill();
       ctx.save(); body(); ctx.clip(); ctx.lineCap = 'round';
+      if (k.pat) {
+        const mid = (al.x + ar.x) / 2, hw = (ar.x - al.x) / 2 + 0.6 * u, top = sh.y - 2 * u, bot = wl.y + 2 * u, turn = yawed ? Math.atan2(cY, sY) : side ? f * Math.PI / 2 : view === 'back' ? Math.PI : 0;
+        // (a line down the body at so many degrees round from the breastbone, as it lies on him now)
+        const down = (lon: number, wd: number, c: string, from: number) => { const q = lon + turn, z = Math.cos(q); if (z < 0.02) return; const x = mid + Math.sin(q) * hw, wq = wd * u * Math.max(0.35, z); ctx.strokeStyle = c; ctx.lineWidth = wq; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(x, from); ctx.quadraticCurveTo(x + (x - mid) * 0.05, (from + bot) / 2, mid + (wl.x + wr.x) / 2 - mid + Math.sin(q) * (hipW / 2 + 0.6 * u), bot); ctx.stroke(); };
+        if (k.pat === 'side') for (const q of [1, -1]) { down(q * 1.5, 6.4, k.trim, al.y - 1 * u); down(q * 1.5 - q * 0.42, 0.7, k.edge ?? k.trim2, al.y - 1 * u); }
+        else if (k.pat === 'pin') { ctx.globalAlpha = u > 1.4 ? 0.62 : 0.4; for (let i = 0; i < 20; i++) down(i * Math.PI / 10 + 0.157, 0.34, k.trim, top); ctx.globalAlpha = 1; }
+        else if (k.pat === 'yoke') { ctx.fillStyle = k.trim; ctx.beginPath(); ctx.moveTo(al.x - 2 * u, top); ctx.lineTo(ar.x + 2 * u, top); ctx.lineTo(ar.x + 2 * u, sh.y + 4.6 * u); ctx.quadraticCurveTo(mid, sh.y + 3.6 * u, al.x - 2 * u, sh.y + 4.6 * u); ctx.closePath(); ctx.fill(); }
+        else if (k.pat === 'hem') for (const [dy, wd, c] of [[-4.2, 1.5, k.trim], [-2, 0.8, k.trim]] as [number, number, string][]) { ctx.strokeStyle = c; ctx.lineWidth = wd * u; ctx.beginPath(); ctx.moveTo(wl.x - 3 * u, wl.y + dy * u); ctx.quadraticCurveTo(mid, wl.y + (dy + 1.4) * u, wr.x + 3 * u, wr.y + dy * u); ctx.stroke(); }
+        else if (k.pat === 'fade') { const gf = ctx.createLinearGradient(0, sh.y + 15 * u, 0, wl.y + 1 * u); ctx.fillStyle = k.trim; gf.addColorStop(0, 'rgba(0,0,0,0)'); gf.addColorStop(1, k.trim); ctx.globalAlpha = 0.85; ctx.fillStyle = gf; ctx.fillRect(al.x - 3 * u, sh.y + 12 * u, hw * 2 + 6 * u, wl.y - sh.y); ctx.globalAlpha = 1; }
+        // (the far side of him is in the shade whatever the cloth)
+        const gs = ctx.createLinearGradient(sh.x - shW / 2, 0, sh.x + shW / 2, 0); gs.addColorStop(0.55, 'rgba(0,0,0,0)'); gs.addColorStop(1, 'rgba(0,0,0,0.22)'); ctx.fillStyle = gs; ctx.fillRect(al.x - 3 * u, top, hw * 2 + 6 * u, bot - top + 2 * u);
+        ctx.lineCap = 'round';
+      }
       const cv = (x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, w: number, cl: string, a: number) => { ctx.globalAlpha = a; ctx.strokeStyle = cl; ctx.lineWidth = w * u; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(x1, y1, x2, y2); ctx.stroke(); };
       const dk = tone(k.jersey, 0.5), lt = tone(k.jersey, 1.22), mx = (al.x + ar.x) / 2, W2 = ar.x - al.x;
       // the chest over the ribs, the lats, and the cloth gathering where it is tucked in
@@ -942,14 +960,18 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     // number (and the name on the back)
     if (o.num !== false && pose !== 'sit') {
       const big = view === 'back';
-      const ty = sh.y + (big ? 15 : 13) * u + Math.sin(lean) * 2 * u;
-      const tx = sh.x + (yawed ? chest * (big ? 0.6 : 0.9) * u : side ? 1.5 * u * f : 0);
-      const fs = Math.max(8, (big ? 13.5 : 11.5) * u) * (o.crisp ? 1 : 1.24);
+      const word = !big && k.word && u > 1.05 && (!yawed || w > 0.45) ? k.word : '', numC = k.num ?? k.trim, edgeC = k.edge ?? k.trim2;
+      const ty = sh.y + (big ? 15 : k.word && u > 1.05 ? 15.6 : 13) * u + Math.sin(lean) * 2 * u;
+      const pan = k.pat === 'side' ? aC * aC : 0;   // (side-on the panel is in the middle of him, the number out on the chest)
+      const tx = sh.x + (yawed ? (chest * (big ? 0.6 : 0.9) + pan * cY * 1.5 * (big ? -1 : 1)) * u : side ? 1.5 * u * f : 0);
+      const fs = Math.max(8, (big ? 13.5 : k.word && u > 1.05 ? 10.8 : 11.5) * u) * (o.crisp ? 1 : 1.24);
       ctx.font = o.crisp ? `800 ${fs}px "IBM Plex Sans", "Arial Narrow", system-ui, sans-serif` : `700 ${fs}px "Barlow Condensed", "Arial Narrow", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.save(); ctx.translate(tx, ty); ctx.rotate(Math.sin(lean) * f * sx * 0.55); ctx.scale(yawed ? 1 - (big ? 0.34 : 0.24) * aC : side ? 0.88 : 1, 1); ctx.lineJoin = 'round';
-      if (u > 1.1 && Math.abs(lumHex(k.trim) - lumHex(k.trim2)) > 0.16) { ctx.strokeStyle = k.trim2; ctx.lineWidth = Math.max(1, 1.2 * u); ctx.strokeText(String(b.num), 0, 0); }
-      ctx.fillStyle = k.trim; ctx.fillText(String(b.num), 0, 0); ctx.restore();
-      if (big && o.name) { ctx.font = o.crisp ? `${Math.max(6, R(3.6 * u))}px ${o.font}` : `700 ${Math.max(7, 5.6 * u)}px "Barlow Condensed", "Arial Narrow", system-ui, sans-serif`; ctx.fillStyle = k.trim; ctx.fillText(o.name, tx, sh.y + 5.9 * u, 17 * u * (yawed ? 1 - 0.34 * aC : 1)); }
+      ctx.save(); ctx.translate(tx, ty); ctx.rotate(Math.sin(lean) * f * sx * 0.55); ctx.scale(yawed ? 1 - (big ? 0.34 : 0.24) * aC - 0.14 * pan : side ? 0.88 : 1, 1); ctx.lineJoin = 'round';
+      if (k.num ? u > 0.9 : u > 1.1 && Math.abs(lumHex(k.trim) - lumHex(k.trim2)) > 0.16) { ctx.strokeStyle = edgeC; ctx.lineWidth = Math.max(1, 1.2 * u); ctx.strokeText(String(b.num), 0, 0); }
+      ctx.fillStyle = numC; ctx.fillText(String(b.num), 0, 0);
+      if (word) { ctx.font = `700 ${5 * u}px "Barlow Condensed", "Arial Narrow", system-ui, sans-serif`; ctx.fillText(word, 0, -8.5 * u, 15.5 * u); }
+      ctx.restore();
+      if (big && o.name) { ctx.font = o.crisp ? `${Math.max(6, R(3.6 * u))}px ${o.font}` : `700 ${Math.max(7, 5.6 * u)}px "Barlow Condensed", "Arial Narrow", system-ui, sans-serif`; ctx.fillStyle = numC; ctx.fillText(o.name, tx, sh.y + 5.9 * u, 17 * u * (yawed ? 1 - 0.34 * aC : 1)); }
     }
   };
 

@@ -206,52 +206,87 @@ const FHAIR = ['#17110d', '#2d1c12', '#4a3020', '#6d4a2c', '#a8854e', '#8b8883',
 
 /** a shirt in the half-light of the stands: less colour than on a hanger */
 const quiet = (c: string) => { const [r, g, b] = hex(c), l = 0.299 * r + 0.587 * g + 0.114 * b, q = (v: number) => Math.round(l + (v - l) * 0.66).toString(16).padStart(2, '0'); return `#${q(r)}${q(g)}${q(b)}`; };
-/** One seated (or standing) fan: head, neck, shoulders, arms – the size of a thumbnail, but a person. (x, y) = between the shoulders at the seat's edge. */
-function fan(g: C2, x: number, y: number, u: number, id: string, o: { primary: string; secondary: string }, dim: number, up: number, wear: number) {
-  const h = (q: string) => hash01(id + q);
-  const own = h('t') < wear;
-  const shirt = own ? (h('c') < (wear > 0.9 ? 0.88 : 0.66) ? o.primary : lumOf(o.secondary) > 0.08 ? o.secondary : '#e9e6df') : quiet(SHIRTS[Math.floor(h('s') * SHIRTS.length)]);
-  const skin = FSKIN[Math.floor(h('k') * FSKIN.length)], hair = FHAIR[Math.floor(h('h') * FHAIR.length)];
+/** One seated (or standing) fan: a face, hair or a cap, clothes of his own or the team's, something in his hands – the size of
+ *  a thumbnail, but a person. (x, y) = between the shoulders at the seat's edge. */
+function fan(g: C2, x: number, y: number, u0: number, id: string, o: { primary: string; secondary: string }, dim: number, up: number, wear: number, alt = false) {
+  const h = (q: string) => hash01(id + q), kid = h('kid') < 0.09, u = u0 * (kid ? 0.8 : 0.95 + 0.1 * h('sz'));
+  const own = h('t') < wear, s2 = lumOf(o.secondary) > 0.08 ? o.secondary : '#e9e6df';
+  const shirt = own ? (h('c') < (wear > 0.9 ? 0.88 : 0.66) ? o.primary : s2) : quiet(SHIRTS[Math.floor(h('s') * SHIRTS.length)]), other = own ? (shirt === o.primary ? s2 : o.primary) : lumOf(shirt) > 0.5 ? '#3a3f4c' : '#d8d5cc';
+  const skin = FSKIN[Math.floor(h('k') * FSKIN.length)], hair = FHAIR[Math.floor(h('h') * FHAIR.length)], woman = h('wm') < 0.42;
   const D = (c: string, f = 1) => shadeHex(c, dim * f);
-  const hy = y - 11.2 * u, wide = 6.6 + h('w') * 1.8;
+  const turn = (h(alt ? 'tn2' : 'tn') - 0.5) * (alt ? 2.6 : 1.5), hx = x + turn * 0.5 * u, hy = y - 11.2 * u, wide = (woman ? 5.7 : 6.5) + h('w') * 1.6, fine = u > 1.3;
+  const el = (cx: number, cy: number, rx: number, ry: number, c: string, a0 = 0, a1 = Math.PI * 2, rot = 0) => { g.fillStyle = c; g.beginPath(); g.ellipse(cx, cy, rx * u, ry * u, rot, a0, a1); g.fill(); };
+  const ln = (w: number, c: string, ...p: number[]) => { g.strokeStyle = c; g.lineWidth = w * u; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x + p[0] * u, y + p[1] * u); for (let q = 2; q < p.length; q += 2) g.lineTo(x + p[q] * u, y + p[q + 1] * u); g.stroke(); };
+  const sleeve = h('sl') < 0.55 ? D(shirt, 0.86) : D(skin, 0.95);
+  // long hair falls behind the shoulders
+  if (woman && h('lg') < 0.75) el(hx, hy + 1.8 * u, 3.9, 5.6, D(hair, 0.86));
   // arms up first (behind the head)
   if (up > 0) {
-    g.strokeStyle = D(skin, 0.95); g.lineWidth = 1.9 * u; g.lineCap = 'round';
-    const a = 0.25 + h('a') * 0.55, r = 8.5 * u * (0.7 + 0.3 * up);
-    for (const s of h('one') < 0.3 ? [h('sd') < 0.5 ? 1 : -1] : [1, -1]) { g.beginPath(); g.moveTo(x + s * wide * 0.8 * u, y - 5 * u); g.lineTo(x + s * (wide * 0.8 + Math.sin(a) * 4) * u, y - 5 * u - r); g.stroke(); }
+    const a = 0.2 + h('a') * 0.5, r = 8.5 * (0.72 + 0.28 * up), clap = h('cl') < 0.3;
+    for (const s of h('one') < 0.22 ? [h('sd') < 0.5 ? 1 : -1] : [1, -1]) {
+      if (clap) { ln(2.2, sleeve, s * wide * 0.85, -4.6, s * (wide * 0.85 + 1.5), -9.5); ln(1.8, D(skin, 0.95), s * (wide * 0.85 + 1.5), -9.5, s * 1, -5 - r - 3.5); }
+      else { ln(2.3, sleeve, s * wide * 0.82, -4.8, s * (wide * 0.82 + Math.sin(a) * 3), -5 - r * 0.55); ln(1.8, D(skin, 0.95), s * (wide * 0.82 + Math.sin(a) * 3), -5 - r * 0.55, s * (wide * 0.82 + Math.sin(a) * 3.6), -5 - r * 1.05); el(x + s * (wide * 0.82 + Math.sin(a) * 3.6) * u, y - (5.6 + r * 1.05) * u, 1.15, 1.4, D(skin)); }
+    }
   }
-  // torso: sloping shoulders
-  g.fillStyle = D(shirt); g.beginPath();
-  g.moveTo(x - wide * u, y + 3 * u); g.quadraticCurveTo(x - wide * 1.02 * u, y - 5.4 * u, x - 2.4 * u, y - 7 * u);
-  g.lineTo(x + 2.4 * u, y - 7 * u); g.quadraticCurveTo(x + wide * 1.02 * u, y - 5.4 * u, x + wide * u, y + 3 * u); g.closePath(); g.fill();
-  g.fillStyle = D(shirt, 0.8); g.beginPath(); g.moveTo(x + wide * u, y + 3 * u); g.quadraticCurveTo(x + wide * 1.02 * u, y - 5.4 * u, x + 2.4 * u, y - 7 * u); g.lineTo(x + 2.6 * u, y + 3 * u); g.closePath(); g.fill();
-  // neck, head (lit from the floor and the rig), hair
-  g.fillStyle = D(skin, 0.7); g.fillRect(x - 1.5 * u, y - 8.8 * u, 3 * u, 3 * u);
-  g.fillStyle = D(skin); g.beginPath(); g.ellipse(x, hy, 3.1 * u, 3.9 * u, 0, 0, Math.PI * 2); g.fill();
-  g.fillStyle = D(skin, 0.78); g.beginPath(); g.ellipse(x + 1.3 * u, hy + 0.4 * u, 1.9 * u, 3.4 * u, 0, 0, Math.PI * 2); g.fill();
-  const st = h('hs'); g.fillStyle = D(hair, 1.05);
-  if (st < 0.12) { /* bald */ }
-  else if (st < 0.3) { g.fillStyle = D(own ? o.primary : SHIRTS[Math.floor(h('cap') * SHIRTS.length)]); g.beginPath(); g.ellipse(x, hy - 1.4 * u, 3.4 * u, 2.9 * u, 0, Math.PI, 0); g.fill(); g.fillRect(x - 3.8 * u, hy - 1.7 * u, 6.2 * u, 0.9 * u); }
-  else if (st < 0.52) { g.beginPath(); g.ellipse(x, hy + 0.9 * u, 3.9 * u, 4.9 * u, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = D(skin); g.beginPath(); g.ellipse(x, hy + 0.5 * u, 2.9 * u, 3.5 * u, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = D(hair, 1.05); g.beginPath(); g.ellipse(x - 0.5 * u, hy - 1.5 * u, 3.3 * u, 2.3 * u, -0.12, Math.PI, 0); g.fill(); }
-  else { g.beginPath(); g.ellipse(x, hy - 1 * u, 3.4 * u, 3.4 * u, 0, Math.PI, 0); g.fill(); g.fillRect(x - 3.3 * u, hy - 1.2 * u, 0.9 * u, 1.8 * u); g.fillRect(x + 2.4 * u, hy - 1.2 * u, 0.9 * u, 1.8 * u); }
-  // a face at this distance: the eyes' shadow
-  if (u > 1.05) { g.fillStyle = `rgba(20,10,6,${0.32 * dim})`; g.fillRect(x - 2 * u, hy - 0.5 * u, 4 * u, 0.9 * u); }
+  // torso: sloping shoulders, the far side in the shade
+  const body = () => { g.beginPath(); g.moveTo(x - wide * u, y + 3 * u); g.quadraticCurveTo(x - wide * 1.02 * u, y - 5.4 * u, x - 2.4 * u, y - 7 * u); g.lineTo(x + 2.4 * u, y - 7 * u); g.quadraticCurveTo(x + wide * 1.02 * u, y - 5.4 * u, x + wide * u, y + 3 * u); g.closePath(); };
+  g.fillStyle = D(shirt); body(); g.fill();
+  const cut = h('ct');
+  if (fine) {
+    g.save(); body(); g.clip();
+    if (own && cut < 0.4) { ln(1.3, D(other), -2.5, -7.2, 0, -4.2, 2.5, -7.2); g.fillStyle = D(other); g.font = `700 ${6.2 * u}px ${AFONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(Math.floor(h('nr') * 55)), x, y - 0.6 * u); ln(0.9, D(other), -wide + 1.9, -5.4, -wide + 1.5, 1); ln(0.9, D(other), wide - 1.9, -5.4, wide - 1.5, 1); }   // the shirt of his favourite
+    else if (cut < 0.55) { g.fillStyle = D(other, 0.94); g.beginPath(); g.moveTo(x - 1.9 * u, y - 7.4 * u); g.lineTo(x + 1.9 * u, y - 7.4 * u); g.lineTo(x + 1.3 * u, y + 4 * u); g.lineTo(x - 1.3 * u, y + 4 * u); g.closePath(); g.fill(); ln(0.7, D(shirt, 0.66), -2.1, -7, -1.4, 3.4); ln(0.7, D(shirt, 0.66), 2.1, -7, 1.4, 3.4); }   // an open jacket
+    else if (cut < 0.68) for (let q = -4; q < 4; q += 2.6) ln(0.9, D(other, 0.9), -9, q, 9, q);             // stripes
+    else if (cut < 0.8) { ln(2.2, D(shirt, 0.72), -3, -6.6, 0, -4.9, 3, -6.6); ln(0.35, D(other), -0.9, -5, -1, -2.2); ln(0.35, D(other), 0.9, -5, 1, -2.4); }   // a hood down his back
+    else el(x, y - 7 * u, 1.9, 1.6, D(skin, 0.8));
+    g.globalAlpha = 0.24; g.fillStyle = '#000'; g.fillRect(x + 2.6 * u, y - 8 * u, 9 * u, 12 * u); g.globalAlpha = 1; g.restore();
+    // his hands in his lap, a cup, a phone
+    if (up <= 0 && alt && h('ac') < 0.4) { for (const s of [1, -1]) { ln(2.2, sleeve, s * wide * 0.84, -3.8, s * wide * 0.8, 0.4); ln(1.7, D(skin, 0.95), s * wide * 0.8, 0.4, s * 0.8, -3.4); } el(x, y - 3.8 * u, 1.3, 1.5, D(skin)); }   // he claps
+    else if (up <= 0 && alt && h('ac') < 0.6) { ln(2.2, sleeve, -wide * 0.84, -3.6, -wide * 0.7, 1.4); ln(2.2, sleeve, wide * 0.84, -3.8, wide * 0.95, -1); ln(1.7, D(skin, 0.95), wide * 0.95, -1, wide * 0.45, -8.6); }   // … leans his chin on his hand
+    else if (up <= 0) { ln(2.2, sleeve, -wide * 0.84, -3.6, -wide * 0.7, 1.4); ln(2.2, sleeve, wide * 0.84, -3.6, wide * 0.7, 1.4); const t = h('hd'); if (t < 0.1) { g.fillStyle = D(t < 0.05 ? '#e9e6df' : o.primary); g.fillRect(x + 1.6 * u, y - 3 * u, 2.6 * u, 3.8 * u); el(x + 2.9 * u, y - 0.4 * u, 1.5, 1.1, D(skin)); } else if (t < 0.17) { g.fillStyle = `rgba(170,205,255,${0.8 * dim})`; g.fillRect(x - 1.2 * u, y - 3.4 * u, 2.2 * u, 3.1 * u); el(x - 0.1 * u, y - 0.2 * u, 1.6, 1.1, D(skin)); } }
+  } else { g.fillStyle = D(shirt, 0.8); g.beginPath(); g.moveTo(x + wide * u, y + 3 * u); g.quadraticCurveTo(x + wide * 1.02 * u, y - 5.4 * u, x + 2.4 * u, y - 7 * u); g.lineTo(x + 2.6 * u, y + 3 * u); g.closePath(); g.fill(); }
+  // neck, a scarf, the head (lit from the floor and the rig)
+  g.fillStyle = D(skin, 0.7); g.fillRect(x - 1.5 * u, y - 8.8 * u, 3 * u, 2.6 * u);
+  if (own && h('sc') < 0.16) { ln(2.5, D(other), -2.2, -6.9, 2.2, -6.9); ln(2.1, D(other, 0.85), 1.5, -6.4, 2, -1.4); }
+  el(hx - 3 * u, hy + 0.5 * u, 0.7, 1.1, D(skin, 0.85)); el(hx + 3 * u, hy + 0.5 * u, 0.7, 1.1, D(skin, 0.72));
+  el(hx, hy, 3.05, 3.9, D(skin)); el(hx + 1.35 * u, hy + 0.4 * u, 1.8, 3.35, D(skin, 0.82));
+  // the face
+  if (fine) {
+    const ex = hx + turn * 0.5 * u, ink = D('#2a1710', 0.8);
+    el(ex - 1.15 * u, hy - 0.1 * u, 0.42, 0.5, ink); el(ex + 1.15 * u, hy - 0.1 * u, 0.42, 0.5, ink);
+    g.fillStyle = D(hair, 0.9); g.fillRect(ex - 1.75 * u, hy - 1.15 * u, 1.2 * u, 0.38 * u); g.fillRect(ex + 0.55 * u, hy - 1.15 * u, 1.2 * u, 0.38 * u);
+    el(ex + 0.15 * u, hy + 0.85 * u, 0.45, 0.6, D(skin, 0.74));
+    if (!woman && h('bd') < 0.3) { g.save(); g.beginPath(); g.ellipse(hx, hy, 3.05 * u, 3.9 * u, 0, 0, Math.PI * 2); g.clip(); g.fillStyle = D(hair, 1.02); g.beginPath(); g.ellipse(hx, hy + 3.4 * u, 3.3 * u, 2.2 * u, 0, 0, Math.PI * 2); g.fill(); g.restore(); }
+    if (up > 0.5) el(ex, hy + 2.05 * u, 0.95, 0.85, D('#5a1c1c')); else { g.fillStyle = D(skin, 0.55); g.fillRect(ex - 0.8 * u, hy + 1.9 * u, 1.6 * u, 0.36 * u); }
+    if (h('gl') < 0.1) { g.strokeStyle = D('#15171c'); g.lineWidth = 0.36 * u; g.strokeRect(ex - 2 * u, hy - 0.75 * u, 1.7 * u, 1.3 * u); g.strokeRect(ex + 0.3 * u, hy - 0.75 * u, 1.7 * u, 1.3 * u); }
+  } else { g.fillStyle = `rgba(20,10,6,${0.32 * dim})`; g.fillRect(hx - 2 * u, hy - 0.5 * u, 4 * u, 0.9 * u); }
+  // hair, or something on it
+  const st = h('hs'), HC = D(hair, 1.05), HL = D(hair, 1.35);
+  const crown = (l = 0) => { g.fillStyle = HC; g.beginPath(); g.ellipse(hx, hy - (0.9 + l) * u, 3.4 * u, (3.4 + l) * u, 0, Math.PI, 0); g.quadraticCurveTo(hx + 2.3 * u, hy - 2.6 * u, hx + (0.4 + turn * 0.6) * u, hy - 2.3 * u); g.quadraticCurveTo(hx - 2 * u, hy - 2.5 * u, hx - 3.4 * u, hy - 0.9 * u); g.closePath(); g.fill(); g.globalAlpha = 0.5; el(hx - 1.1 * u, hy - 3.2 * u, 1.3, 0.5, HL, 0, Math.PI * 2, -0.3); g.globalAlpha = 1; };
+  if (st < 0.26) {   // a cap (some of them back to front), or a woolly hat
+    const c = own ? (h('cc') < 0.6 ? o.primary : s2) : SHIRTS[Math.floor(h('cap') * SHIRTS.length)], dir = turn > 0 ? 1 : -1;
+    if (h('bn') < 0.3) { el(hx, hy - 1.3 * u, 3.45, 3.6, D(c), Math.PI, 0); g.fillStyle = D(c, 1.25); g.fillRect(hx - 3.5 * u, hy - 2 * u, 7 * u, 1.3 * u); if (h('pm') < 0.5) el(hx, hy - 5.1 * u, 1.1, 1.1, D('#e9e6df')); }
+    else { el(hx, hy - 1.4 * u, 3.4, 3.1, D(c), Math.PI, 0); if (h('bk') > 0.25) { g.fillStyle = D(c, 0.72); g.beginPath(); g.ellipse(hx + dir * 1.3 * u, hy - 1.4 * u, 3.4 * u, 0.75 * u, 0, 0, Math.PI * 2); g.fill(); } }
+  } else if (woman) { crown(0.2); if (h('pn') < 0.25) el(hx, hy - 5 * u, 1.5, 1.3, HC); else { g.fillStyle = HC; g.beginPath(); g.ellipse(hx - 3 * u, hy + 0.9 * u, 0.85 * u, 3 * u, 0.08, 0, Math.PI * 2); g.fill(); g.beginPath(); g.ellipse(hx + 3 * u, hy + 0.9 * u, 0.85 * u, 3 * u, -0.08, 0, Math.PI * 2); g.fill(); } }
+  else if (st < 0.36) { g.globalAlpha = 0.7; el(hx - 1 * u, hy - 2.9 * u, 1.2, 0.6, D(skin, 1.2)); g.globalAlpha = 1; }   // bald
+  else if (st < 0.46 && lumOf(hair) < 0.2) { el(hx, hy - 2 * u, 4.3, 3.9, HC, Math.PI * 0.93, Math.PI * 0.07); }   // a big round head of hair
+  else crown();
 }
 
-export interface Stands extends Layer { cheer: HTMLCanvasElement; cheer2: HTMLCanvasElement; led: HTMLCanvasElement[]; ledY: number }
+export interface Stands extends Layer { cheer: HTMLCanvasElement; cheer2: HTMLCanvasElement; rest: HTMLCanvasElement; led: HTMLCanvasElement[]; ledY: number }
 /** The stands behind the far sideline and the LED boards in front of them. Three frames of the crowd: seated, and two of it on its feet. */
 export function renderStands(k: number, o: { primary: string; secondary: string; label: string; abbr: string; emblem?: CanvasImageSource | null; po?: string; season?: number }): Stands {
   const x0 = VX0, x1 = VX1, y0 = 25, y1 = AYF - 8, W = Math.ceil((x1 - x0) * k), H = Math.ceil((y1 - y0) * k);
   const V = (vy: number) => (vy - y0) * k, X = (vx: number) => (vx - x0) * k;
   const base = AYF - 13;                                          // the foot of the front row (behind the boards)
   const aisles = [-6, 62, 124, 196, 258, 326];
-  const frames = [0, 1, 2].map(fr => {
-    const { c, x: g } = mk(W, H);
+  const frames = [0, 1, 2, 3].map(fr0 => {
+    const fr = fr0 === 3 ? 0 : fr0, { c, x: g } = mk(W, H);   // (the fourth: seated, but some of them have moved)
     const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#05070c'); bg.addColorStop(1, '#161c2b');
     g.fillStyle = bg; g.fillRect(0, 0, W, H);
     // the far rows first, each lower row in front of the one behind it
     for (let r = 7; r >= 0; r--) {
-      const vy = base + 0.6 - r * 3.05 + r * r * 0.05, sc = 1 - r * 0.035, dim = 0.72 - r * 0.068, u = 0.215 * k * sc;
+      const vy = base + 0.6 - r * 3.05 + r * r * 0.05, sc = 1 - r * 0.035, dim = 0.84 - r * 0.082, u = 0.215 * k * sc;
       const Y = V(vy);
       g.fillStyle = shadeHex('#232a3b', Math.max(0.3, dim)); g.fillRect(0, Y - 1.2 * k, W, 4.4 * k);
       g.fillStyle = `rgba(130,150,190,${0.10 * dim})`; g.fillRect(0, Y - 1.2 * k, W, Math.max(1, 0.16 * k));
@@ -267,7 +302,7 @@ export function renderStands(k: number, o: { primary: string; secondary: string;
         if (hash01(id) < 0.06 + r * 0.012) continue;              // an empty one
         const wave = fr > 0 ? hash01(id + 'u' + fr) : 1, up = wave < 0.62 ? 1 : wave < 0.8 ? 0.4 : 0;
         const stand = fr > 0 && hash01(id + 'st') < 0.75 ? 0.9 + 0.5 * hash01(id + 'q' + fr) : 0;
-        fan(g, X(vx + jx), Y - stand * k, u, id, o, dim, up, o.po ? 0.93 : 0.46);   // (playoffs: a shirt on every seat)
+        fan(g, X(vx + jx), Y - stand * k, u, id, o, dim, fr ? up : 0, o.po ? 0.93 : 0.46, fr0 === 3 && hash01(id + 'mv') < 0.3);   // (playoffs: a shirt on every seat)
         // a few towels and signs when the place is up
         if (up === 1 && r < 5) { const z = hash01(id + 'z'); if (z < 0.07) { g.save(); g.translate(X(vx + jx) + 3 * u, Y - stand * k - 19 * u); g.rotate((hash01(id + 'zr' + fr) - 0.5) * 1.4); g.fillStyle = shadeHex(z < 0.035 ? '#f2efe8' : o.primary, dim); g.fillRect(-4.5 * u, -3 * u, 9 * u, 5.4 * u); g.restore(); } }
       }
@@ -277,7 +312,7 @@ export function renderStands(k: number, o: { primary: string; secondary: string;
       }
     }
     // out of focus: the camera is on the players, and the higher the row the softer it gets
-    for (const [f, a, from] of [[0.42, 0.66, 1], [0.2, 0.9, 0.62]] as const) {
+    for (const [f, a, from] of [[0.42, 0.9, 0.96], [0.2, 0.9, 0.55]] as const) {
       const { c: s, x: sg } = mk(W * f, H * f); sg.drawImage(c, 0, 0, s.width, s.height);
       if (from < 1) { const m = sg.createLinearGradient(0, 0, 0, s.height); m.addColorStop(0, '#000'); m.addColorStop(0.25, '#000'); m.addColorStop(from, 'rgba(0,0,0,0)'); sg.globalCompositeOperation = 'destination-in'; sg.fillStyle = m; sg.fillRect(0, 0, s.width, s.height); }
       g.globalAlpha = a; g.drawImage(s, 0, 0, W, H); g.globalAlpha = 1; s.width = 1;
@@ -323,7 +358,7 @@ export function renderStands(k: number, o: { primary: string; secondary: string;
     g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(0, lh - Math.max(1, Math.round(0.3 * k)), W, k);
     return c;
   });
-  return { img: frames[0], cheer: frames[1], cheer2: frames[2], led, ledY: AYF - 13, x0, y0 };
+  return { img: frames[0], cheer: frames[1], cheer2: frames[2], rest: frames[3], led, ledY: AYF - 13, x0, y0 };
 }
 
 /** A fan at the end of the floor, seen from the side: he looks the way the court is (dir −1: to the left). */
@@ -338,9 +373,18 @@ function fanSide(g: C2, x: number, y: number, u: number, id: string, o: { primar
   g.fillStyle = D(shirt, 0.66); g.beginPath(); g.moveTo(X(-3.4), Y(3.4)); g.quadraticCurveTo(X(-4.4 + lean * 0.5), Y(-3.6), X(-1.8 + lean), Y(-7)); g.lineTo(X(-0.6 + lean), Y(-7)); g.lineTo(X(-0.8), Y(3.4)); g.closePath(); g.fill();
   if (up) { const a = h('a') * 2.6; line(2.1, D(shirt, 0.86), 0.2 + lean, -4.6, 2.6 + a * 0.4, -8.6); line(1.8, D(skin), 2.6 + a * 0.4, -8.6, 3 + a, -14); }
   else { line(2.3, D(shirt, 0.82), 0.1 + lean, -4.4, 1.2, 0); line(1.8, D(skin), 1.2, 0, 5, 0.8); }
-  const hx = lean + 0.7, hy = -11; g.fillStyle = D(skin, 0.72); g.fillRect(Math.min(X(hx - 1.5), X(hx + 1.2)), Y(-9), 2.7 * u, 3 * u);
-  g.fillStyle = D(skin); g.beginPath(); g.ellipse(X(hx + 0.3), Y(hy), 3.2 * u, 3.8 * u, 0, 0, Math.PI * 2); g.fill(); g.beginPath(); g.ellipse(X(hx + 3.2), Y(hy + 0.5), 0.8 * u, 0.8 * u, 0, 0, Math.PI * 2); g.fill();
-  if (h('hs') > 0.1) { g.fillStyle = D(h('hs') < 0.28 ? (own ? o.primary : SHIRTS[Math.floor(h('cap') * SHIRTS.length)]) : hair, 1.05); g.beginPath(); g.ellipse(X(hx - 0.7), Y(hy - 0.9), 3.3 * u, 3.5 * u, 0, 0, Math.PI * 2); g.fill(); g.fillStyle = D(skin); g.beginPath(); g.ellipse(X(hx + 1.5), Y(hy + 0.9), 2.1 * u, 2.7 * u, 0, 0, Math.PI * 2); g.fill(); }
+  const hx = lean + 0.7, hy = -11, woman = h('wm') < 0.42, HC = D(hair, 1.05), st = h('hs'), el = (a: number, b: number, rx: number, ry: number, c: string) => { g.fillStyle = c; g.beginPath(); g.ellipse(X(a), Y(b), rx * u, ry * u, 0, 0, Math.PI * 2); g.fill(); };
+  if (own && h('sc') < 0.16) line(2.4, D(shirt === o.primary && lumOf(o.secondary) > 0.08 ? o.secondary : '#e9e6df'), lean - 1.6, -7.3, lean + 1.6, -7);
+  if (woman && st > 0.24) el(hx - 1.9, hy + 2.6, 2.1, 4.4, D(hair, 0.9));                                  // long hair down her back
+  g.fillStyle = D(skin, 0.72); g.fillRect(Math.min(X(hx - 1.5), X(hx + 1.2)), Y(-9), 2.7 * u, 3 * u);
+  el(hx + 0.3, hy, 3.1, 3.8, D(skin)); el(hx + 3.2, hy + 0.5, 0.75, 0.75, D(skin));                        // the head and the nose
+  if (!woman && h('bd') < 0.28) { g.fillStyle = HC; g.beginPath(); g.moveTo(X(hx - 0.6), Y(hy + 0.6)); g.lineTo(X(hx + 3), Y(hy + 1.9)); g.quadraticCurveTo(X(hx + 2.6), Y(hy + 4.4), X(hx + 0.8), Y(hy + 4)); g.closePath(); g.fill(); }
+  if (up) el(hx + 2.4, hy + 2, 0.8, 0.8, D('#5a1c1c')); else line(0.35, D(skin, 0.55), hx + 1.7, hy + 2, hx + 3, hy + 2);
+  el(hx + 1.9, hy - 0.2, 0.42, 0.55, D('#2a1710', 0.8)); line(0.4, D(hair, 0.9), hx + 1.3, hy - 1.3, hx + 2.7, hy - 1.2);
+  if (st < 0.24) { const c = own ? o.primary : SHIRTS[Math.floor(h('cap') * SHIRTS.length)]; g.fillStyle = D(c, 1.05); g.beginPath(); g.ellipse(X(hx), Y(hy - 1.3), 3.5 * u, 3.1 * u, 0, Math.PI, 0); g.fill(); if (h('bk') > 0.25) line(0.9, D(c, 0.75), hx + 1.5, hy - 1.3, hx + 5.2, hy - 1); }
+  else if (st < 0.34 && !woman) { /* bald */ }
+  else { g.fillStyle = HC; g.beginPath(); g.moveTo(X(hx + 2.7), Y(hy - 2)); g.bezierCurveTo(X(hx + 2.4), Y(hy - 5), X(hx - 3.6), Y(hy - 5.4), X(hx - 3.2), Y(hy)); g.lineTo(X(hx - 2.6), Y(hy + 1.9)); g.lineTo(X(hx - 1.2), Y(hy + 1.2)); g.lineTo(X(hx - 0.5), Y(hy - 1)); g.quadraticCurveTo(X(hx + 1), Y(hy - 2.4), X(hx + 2.7), Y(hy - 2)); g.closePath(); g.fill(); }
+  el(hx - 0.5, hy + 0.5, 0.6, 0.95, D(skin, 0.84));                                                        // the ear
 }
 /** A photographer on the floor behind the basket, one knee up, his eye to the camera. (x, y) = where he sits on the floor. */
 function photographer(g: C2, x: number, y: number, u: number, id: string, dir: number) {
@@ -373,7 +417,7 @@ export function renderEnd(k: number, s: 1 | -1, o: { primary: string; secondary:
     for (const f of all) { const q = row(f.r), jd = (hash01(f.id + 'j') - 0.5) * 0.5, dim = 0.78 - f.r * 0.056, on = fr > 0 && hash01(f.id + 'st') < 0.72, p = P(q.x, f.d + jd, q.z + (on ? 0.9 + hash01(f.id + 'q') * 0.5 : 0)); if (p.X < -3 * k || p.X > W + 3 * k || p.Y > H + 5 * k) continue;
       const u = 0.262 * k * p.sc; if (hash01(f.id) < 0.07) { g.fillStyle = shadeHex(o.primary, dim * 0.45); g.beginPath(); (g as any).roundRect ? (g as any).roundRect(p.X - 3 * u, p.Y - 6 * u, 6 * u, 9 * u, 1.5 * u) : g.rect(p.X - 3 * u, p.Y - 6 * u, 6 * u, 9 * u); g.fill(); continue; }
       fanSide(g, p.X, p.Y, u, f.id, o, dim, fr > 0 && hash01(f.id + 'u') < 0.66, o.po ? 0.93 : 0.46, -s); }
-    { const f = 0.42, { c: b, x: bgx } = mk(W * f, H * f); bgx.drawImage(c, 0, 0, b.width, b.height); g.globalAlpha = 0.6; g.drawImage(b, 0, 0, W, H); g.globalAlpha = 1; b.width = 1; }
+    { const f = 0.42, { c: b, x: bgx } = mk(W * f, H * f); bgx.drawImage(c, 0, 0, b.width, b.height); g.globalAlpha = 0.34; g.drawImage(b, 0, 0, W, H); g.globalAlpha = 1; b.width = 1; }
     g.fillStyle = 'rgba(14,16,40,0.16)'; g.fillRect(0, 0, W, H);
     { const a = P(B + 4, 10), b = P(B + 20, 10, 11), dk = g.createLinearGradient(a.X, a.Y, b.X, b.Y); dk.addColorStop(0, 'rgba(3,5,10,0)'); dk.addColorStop(1, 'rgba(3,5,10,0.72)'); g.fillStyle = dk; g.fillRect(0, 0, W, H); }
     { const q = P(B + 3, -12, 3), sh = g.createLinearGradient(q.X - s * 2 * k, 0, q.X + s * 11 * k, 0); sh.addColorStop(0, 'rgba(3,5,10,0.55)'); sh.addColorStop(1, 'rgba(3,5,10,0)'); g.fillStyle = sh; g.fillRect(0, 0, W, P(B, -4).Y); }

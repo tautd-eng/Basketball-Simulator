@@ -11,10 +11,11 @@ import { lastOf } from './names';
 import type { PbpEv } from '../engine/game';
 import { hash01 } from '../rng';
 import { Timeline } from './timeline';
-import { emblemURL, eraColors } from './emblem';
+import { emblemURL, eraColors, splitName } from './emblem';
+import { makeKit } from './kits';
 import { Crew, RefMan, RefScene } from './refs';
 import { SOUND } from './sound';
-import { drawAthleteOutlined as drawAthlete, LOD, shrinkAthleteBuffers, shade, lumHex, Body, Hands, AthPose } from './athlete';
+import { drawAthleteOutlined as drawAthlete, LOD, shrinkAthleteBuffers, shade, lumHex, Body, Hands, AthPose, Kit } from './athlete';
 import { AZ, AXC, AFX, AFY, AYF, VZ, AFONT, aproj, depthScale, renderCourt, floorTexture, renderStands, renderEnd, renderGloss, ballPic, softShadow, VX0, VX1, Layer, Stands, End } from './arena';
 
 export const VW = 320, VH = 180;
@@ -320,7 +321,7 @@ export class PixelCourt {
     this.z = z;
     this.camY = this.arena ? AYF + 48 + BAR_H / (S * z) - this.vh / z : 0;   // the near sideline just above the score bar
     this.camX = this.arena ? AXC - VW / this.z / 2 : 0;
-    this.boardL = null; this.coachPic = {};
+    this.boardL = null; this.coachPic = {}; this.kits = {};
     this.benchCache.clear();
   }
 
@@ -4478,15 +4479,16 @@ export class PixelCourt {
       if (this.standsL) {
         const L = this.standsL;
         const loud = this.cheerSide === 'a' ? 0 : this.cheer;   // (the road team's baskets keep them in their seats)
-        if (loud > 0.15) {
+        {
           const cols = 40, w = Math.ceil(L.img.width / cols), x0 = Math.round((L.x0 - this.camX) * K), y0 = Math.round((L.y0 - this.camY) * K);
           for (let i = 0; i < cols; i++) {
             if (x0 + (i + 1) * w < 0 || x0 + i * w > this.buf.width) continue;
-            const ph = Math.sin(time * 8.5 + i * 1.9), img = loud < 0.4 && ph < 0 ? L.img : ph > 0 ? L.cheer : L.cheer2;
+            // (between the baskets they sit, and here and there somebody stirs)
+            const ph = Math.sin(time * 8.5 + i * 1.9), img = loud <= 0.15 || (loud < 0.4 && ph < 0) ? (hash01(`st${i}|${Math.floor(time / 1.7 + hash01('sp' + i))}`) < 0.45 ? L.rest : L.img) : ph > 0 ? L.cheer : L.cheer2;
             const sw = Math.min(w, L.img.width - i * w); if (sw <= 0) continue;
             g.drawImage(img, i * w, 0, sw, L.img.height, x0 + i * w, y0, sw, L.img.height);
           }
-        } else this.drawLayer(L);
+        }
       }
       if (this.courtL) this.drawLayer(this.courtL);
       this.drawBoards(time);
@@ -4874,7 +4876,7 @@ export class PixelCourt {
         // a shooting shirt over the jersey for some, a towel round the neck for others
         const kit = this.kitOf(side), wear = hash01(pid + 'wear' + (this.o.season ?? 0)), [c1, c2] = this.tc(side), shirt = wear < 0.5;
         const top = lumHex(c1) > 0.8 ? c2 : c1;
-        drawAthlete(c.getContext('2d')!, c.width / 2, c.height - 4, { H, light: true, headU: this.headU(-6) * 0.92, face: hash01(pid + 'f') < 0.5 ? 1 : -1, pose, sit, headTo, towel: !shirt && wear > 0.72 ? '#f1f1ee' : undefined, ph: 0, amp: 0, air: false, kit: shirt ? { ...kit, jersey: top, trim: kit.trim === top ? '#f1f1ee' : kit.trim } : kit, body: shirt ? { ...lk, tee: top } : lk, shorts: this.shortsLen(), font: this.font, num: false, view: 'front' });
+        drawAthlete(c.getContext('2d')!, c.width / 2, c.height - 4, { H, light: true, headU: this.headU(-6) * 0.92, face: hash01(pid + 'f') < 0.5 ? 1 : -1, pose, sit, headTo, towel: !shirt && wear > 0.72 ? '#f1f1ee' : undefined, ph: 0, amp: 0, air: false, kit: shirt ? { ...kit, pat: undefined, jersey: top, trim: kit.trim === top ? '#f1f1ee' : kit.trim } : kit, body: shirt ? { ...lk, tee: top } : lk, shorts: this.shortsLen(), font: this.font, num: false, view: 'front' });
         this.benchCache.set(key, img = c);
       }
       if (img) g.drawImage(img, Math.round(X - img.width / 2), Math.round(Y - img.height + 4));
@@ -5038,11 +5040,10 @@ export class PixelCourt {
     return (eff / 12) * VZ * depthScale(d) * this.K * 1.08 * (this.toon ? TOON.body : 1);
   }
   private headU(d = 25) { return (79 / 12) * VZ * depthScale(d) * this.K * 1.2 / 100 * (this.toon ? TOON.head / 1.1 : 0.9); }   // (the HD look: a little smaller head, an athlete's long body) // close to life size (a little larger, so faces still read at broadcast distance)
-  private kitOf(side: Side) {
-    const [prim, sec] = this.tc(side);
-    return side === 'h'
-      ? { jersey: '#f4f4f2', trim: prim, trim2: sec, shorts: '#f4f4f2' }
-      : { jersey: prim, trim: sec === '#111111' || sec === '#2a2a2a' ? '#f4f4f4' : sec, trim2: shade(prim, 0.55), shorts: prim };
+  private kits: Partial<Record<Side, Kit>> = {};
+  private kitOf(side: Side): Kit {
+    const t = side === 'h' ? this.o.home : this.o.away, nm = side === 'h' ? this.o.homeName : this.o.awayName, [prim, sec] = this.tc(side), sn = nm ? splitName(nm) : null;
+    return this.kits[side] ??= makeKit(side === 'h', prim, sec, t.abbr, this.o.season ?? 2000, sn && !this.closeUp() ? (side === 'h' || hash01(t.abbr + 'wd') < 0.45 ? sn.nick : sn.city) : undefined);
   }
   private shortsLen() { const s = this.o.season ?? 2000; return s < 1985 ? 0.3 : s < 1992 ? 0.45 : s < 2000 ? 0.75 : 0.95; }
   /** view units → buffer pixels */
