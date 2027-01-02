@@ -41,6 +41,7 @@ export interface AthOpts {
   view?: 'side' | 'front' | 'back'; // profile, facing the camera, or running away from it
   name?: string;      // surname on the back of the jersey
   suit?: string;      // a coach: suit of this colour (long sleeves and trousers)
+  zip?: boolean;      // … or, these days, a pullover with a short zip
   ref?: boolean;      // an official: the shirt (short sleeves) over trousers of the suit's colour
   yaw?: number;       // which way he is turned, in degrees: 0 to the right, 90 toward us, 180 to the left, 270 away (then view and face follow from it)
   mir?: boolean;      // … and which hand is the 'front' one: his right (true) or his left
@@ -783,7 +784,12 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     const ex = L.h.x + (L.kn.x - L.h.x) * t, ey = L.h.y + (L.kn.y - L.h.y) * t;
     const col = back ? tone(k.shorts, 0.8) : k.shorts;
     const w1 = (9.6 + 2.2 * t) * u * lw;
-    if (o.suit) { limb(ctx, L.h.x, L.h.y - 1 * u, ex, ey, 9.6 * u * lw, w1, col); limb(ctx, L.h.x, L.h.y, L.kn.x, L.kn.y, 6.4 * u * lw, 5.6 * u * lw, col); limb(ctx, L.kn.x, L.kn.y, L.an.x, L.an.y + 1.4 * u, 5.6 * u * lw, 5.2 * u * lw, col); return; }
+    if (o.suit) {   // trousers: one leg beside the other, a crease down the front, breaking over the shoe
+      const far = L === LB, tc = far ? tone(col, 0.74) : col, kx = L.kn.x, ky = L.kn.y;
+      smoothLimb(ctx, [[L.h.x, L.h.y - 1.5 * u, 8.8 * u * lw], [(L.h.x + kx) / 2, (L.h.y + ky) / 2, 7.8 * u * lw], [kx, ky, 6.5 * u * lw], [(kx + L.an.x) / 2, (ky + L.an.y) / 2, 6 * u * lw], [L.an.x, L.an.y + 1.2 * u, 5.5 * u * lw]], tc, far ? 0 : 1);
+      if (!FLAT && u > 0.8) { ctx.strokeStyle = tone(col, far ? 0.95 : 1.4); ctx.globalAlpha = 0.5; ctx.lineWidth = 0.4 * u; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(L.h.x, L.h.y + 6 * u); ctx.lineTo(kx, ky); ctx.lineTo(L.an.x, L.an.y - 1 * u); ctx.stroke(); ctx.globalAlpha = 1; }
+      return;
+    }
     const l = Math.hypot(ex - L.h.x, ey - L.h.y) || 1, bx = (ex - L.h.x) / l, by = (ey - L.h.y) / l;
     let nx = -by, ny = bx; if (nx > 0) { nx = -nx; ny = -ny; }            // n points to the lit side (left on the screen)
     const w0 = 10.4 * u * lw, hang = Math.abs(bx) * 2.4 * u, tY = L.h.y - 2.6 * u;
@@ -892,7 +898,30 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     ctx.lineCap = 'round';
     for (const [w, c, dy] of [[2.9, tone(k.shorts, 0.86), 0.9], [1.9, k.shorts, 0.8], [0.7, k.trim, 1.0]] as [number, string, number][]) { ctx.strokeStyle = c; ctx.lineWidth = w * u; ctx.beginPath(); ctx.moveTo(x0 + 1 * u, y + dy * u); ctx.quadraticCurveTo(hipC.x, y + (dy + 1.1) * u, x1 - 1 * u, y + dy * u); ctx.stroke(); }
   };
+  /** a suit: the jacket over the hips, a shirt and a tie in the opening, lapels, two buttons */
+  const drawJacket = () => {
+    const c = o.suit!, s1 = shoulder(1), s2 = shoulder(-1), L0 = s1.x < s2.x ? s1 : s2, R0 = s1.x < s2.x ? s2 : s1, mid = (L0.x + R0.x) / 2;
+    const lx = Math.min(L0.x, sh.x - shW * 0.34) - 1.6 * u, rx2 = Math.max(R0.x, sh.x + shW * 0.34) + 1.6 * u, hemY = pose === 'sit' ? hipC.y + 1 * u : hipC.y + 8 * u, hw2 = hipW / 2 + 2.6 * u, wy = hipC.y - 8 * u;
+    const body = () => { ctx.beginPath(); ctx.moveTo(sh.x - 2.6 * u, sh.y - 4 * u); ctx.quadraticCurveTo(sh.x - 4.4 * u, sh.y - 2.2 * u, lx, sh.y + 0.4 * u); ctx.quadraticCurveTo(lx - 0.5 * u, sh.y + 6 * u, lx + 1.6 * u, sh.y + 10 * u); ctx.quadraticCurveTo(hipC.x - hw2 + 0.6 * u, wy, hipC.x - hw2, hemY); ctx.quadraticCurveTo(hipC.x, hemY + 1.4 * u, hipC.x + hw2, hemY); ctx.quadraticCurveTo(hipC.x + hw2 - 0.6 * u, wy, rx2 - 1.6 * u, sh.y + 10 * u); ctx.quadraticCurveTo(rx2 + 0.5 * u, sh.y + 6 * u, rx2, sh.y + 0.4 * u); ctx.quadraticCurveTo(sh.x + 4.4 * u, sh.y - 2.2 * u, sh.x + 2.6 * u, sh.y - 4 * u); ctx.closePath(); };
+    const g2 = ctx.createLinearGradient(lx, 0, rx2, 0); g2.addColorStop(0, tone(c, 1.35)); g2.addColorStop(0.4, c); g2.addColorStop(1, tone(c, 0.62));
+    body(); ctx.fillStyle = g2; ctx.fill(); ctx.save(); body(); ctx.clip();
+    const q = yawed ? chest : side ? 3.2 * f : 0, nx = sh.x + q * u, k2 = 1 - 0.45 * aC * (yawed || side ? 1 : 0), vy = sh.y + 14 * u, dk = tone(c, 0.55), lt = tone(c, 1.6);
+    if (o.zip) {
+      limb(ctx, sh.x - 3.6 * u, sh.y - 1.6 * u, sh.x + 3.6 * u, sh.y - 1.6 * u, 2.6 * u, 2.6 * u, tone(c, 0.72));   // the collar, a zip, piping over the shoulders
+      if (view !== 'back') { ctx.strokeStyle = tone(c, 2.2); ctx.lineWidth = 0.5 * u; ctx.beginPath(); ctx.moveTo(nx, sh.y - 2 * u); ctx.lineTo(nx, sh.y + 7 * u); ctx.stroke(); oval(ctx, nx + 5.4 * k2 * u, sh.y + 6.4 * u, 0.9 * u, 0.9 * u, k.trim); }
+      for (const S of [s1, s2]) limb(ctx, sh.x + Math.sign(S.x - sh.x) * 3 * u, sh.y - 2.4 * u, S.x, S.y + 2 * u, 0.7 * u, 0.7 * u, k.trim);
+    } else if (view !== 'back') {
+      const V = (w0: number, y1: number): [number, number][] => [[nx - w0 * k2 * u, sh.y - 4 * u], [nx + w0 * k2 * u, sh.y - 4 * u], [nx + (w0 * 0.55) * k2 * u, sh.y + 5 * u], [nx, y1], [nx - (w0 * 0.55) * k2 * u, sh.y + 5 * u]];
+      poly(ctx, V(6.2, vy + 2.4 * u), dk); poly(ctx, V(4.2, vy), k.jersey);                       // the lapels, the shirt
+      poly(ctx, [[nx - 1.1 * k2 * u, sh.y - 0.4 * u], [nx + 1.1 * k2 * u, sh.y - 0.4 * u], [nx + 0.8 * k2 * u, sh.y + 2 * u], [nx + 1.4 * k2 * u, sh.y + 10.5 * u], [nx, vy - 0.4 * u], [nx - 1.4 * k2 * u, sh.y + 10.5 * u], [nx - 0.8 * k2 * u, sh.y + 2 * u]], k.trim);   // the tie
+      ctx.strokeStyle = tone(c, 0.45); ctx.lineWidth = 0.5 * u; ctx.beginPath(); ctx.moveTo(nx, vy + 1.6 * u); ctx.quadraticCurveTo(nx + 0.3 * u, hipC.y, hipC.x + q * 0.9 * u, hemY + 2 * u); ctx.stroke();
+      for (const y of [17.6, 21.6]) oval(ctx, nx + 0.9 * k2 * u, sh.y + y * u, 0.45 * u, 0.5 * u, lt);
+      if (aC < 0.8 && !side) limb(ctx, nx + 5.6 * k2 * u, sh.y + 7.6 * u, nx + 7.8 * k2 * u, sh.y + 7.3 * u, 0.7 * u, 0.7 * u, tone(k.jersey, 0.94));   // a pocket square
+    } else { ctx.strokeStyle = tone(c, 0.5); ctx.lineWidth = 0.5 * u; ctx.beginPath(); ctx.moveTo(nx, sh.y + 1 * u); ctx.lineTo(hipC.x + q * 0.6 * u, hemY + 2 * u); ctx.stroke(); }
+    void mid; ctx.restore();
+  };
   const drawTorso = () => {
+    if (o.suit && !o.ref) return drawJacket();
     const s1 = shoulder(1), s2 = shoulder(-1);
     const lit = side && !yawed ? (f > 0 ? s2 : s1) : (s1.x < s2.x ? s1 : s2);
     // the trapezius sloping from the neck to the shoulders, then the deltoids (the jersey straps sit on them)

@@ -14,6 +14,7 @@ export interface RefMan {
   look: Body; alpha: number;
   view: 'side' | 'front' | 'back'; viewAt: number;
   cur?: AthPose; from?: AthPose; at?: number;
+  th?: number; thAt?: number; mir?: boolean;   // the way he faces as drawn (degrees), turning smoothly
 }
 export interface RefScene {
   att: number;                        // +1: the right basket is attacked, -1: the left one

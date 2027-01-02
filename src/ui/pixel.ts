@@ -127,7 +127,7 @@ const SP: Record<string, [number, number]> = {
 };
 
 /** the officials' shirts: light grey, black at the collar and the sleeves */
-const REFKIT = { jersey: '#a9adb5', trim: '#1b1c21', trim2: '#1b1c21', shorts: '#1b1c21' };
+const REFKIT: Kit = { jersey: '#a9adb5', trim: '#1b1c21', trim2: '#1b1c21', shorts: '#1b1c21', num: '#1b1c21', edge: '#a9adb5', pat: 'side' };
 const surname = (n: string) => lastOf(n).toUpperCase();
 function posNumOf(pos: string) {
   const m: Record<string, number> = { PG: 1, SG: 2, G: 1.5, GF: 2.5, SF: 3, F: 3.5, FC: 4.5, PF: 4, C: 5 };
@@ -1785,6 +1785,7 @@ export class PixelCourt {
     if (e.k === 'make3') c.call('good3', b.x, b.d);
     else if (e.k === 'miss3') c.drop();
     else if (e.k === 'foul' && !e.q) { const f = this.P(this.pidOf(e, 'pf')); c.call('foul', f?.x ?? b.x, f?.d ?? b.d); }
+    else if (e.k === 'tov' && (e.v === 'charge' || e.v === 'screen')) { const f = this.P(this.pidOf(e, 'tov')); c.call('foul', f?.x ?? b.x, f?.d ?? b.d); }
     else if (e.k === 'tov' && !this.pidOf(e, 'stl')) c.call('out', b.x, b.d, -this.dir(e.s as Side));
     else if (e.k === 'timeout') c.call('stop', b.x, b.d);
   }
@@ -1802,13 +1803,17 @@ export class PixelCourt {
     let s = this.refSpr.get(m.i);
     const W = Math.ceil(H * 2), Hh = Math.ceil(H * 1.6);
     if (!s) { const c = document.createElement('canvas'); s = { c, x: c.getContext('2d')!, ox: 0, oy: 0, key: '', at: -9 }; this.refSpr.set(m.i, s); }
-    const key = `${pose}|${m.view}|${m.face}|${H.toFixed(0)}`;
+    // (he turns round smoothly, like the players)
+    { const want = m.view === 'front' ? (m.face > 0 ? 72 : 108) : m.view === 'back' ? (m.face > 0 ? 288 : 252) : sp > 2.2 && m.pt <= 0 ? Math.atan2(m.vd * 0.55, m.vx) * 180 / Math.PI : m.face > 0 ? 14 : 166;
+      const dt = Math.min(0.1, Math.max(0, time - (m.thAt ?? time))); m.thAt = time; if (m.th === undefined) m.th = want; const d = ((want - m.th + 540) % 360) - 180; m.th += Math.sign(d) * Math.min(Math.abs(d), dt * 420 * Math.min(1, 0.35 + Math.abs(d) / 60)); }
+    const yaw = ((m.th! % 360) + 360) % 360, cy = Math.cos(yaw * Math.PI / 180); m.mir = Math.abs(cy) < 0.12 ? m.mir ?? cy >= 0 : cy >= 0;
+    const key = `${pose}|${Math.round(yaw / 5)}|${H.toFixed(0)}`;
     if (key !== s.key || bl < 1 || (sp > 0.8 || m.pt > 0 ? this.frameN - s.at > 2 + this.lod : this.frameN - s.at > 9)) {
       s.key = key; s.at = this.frameN;
       if (s.c.width < W || s.c.height < Hh) { s.c.width = Math.ceil(W * 1.1); s.c.height = Math.ceil(Hh * 1.1); }
       s.ox = Math.round(s.c.width / 2); s.oy = s.c.height - Math.ceil(H * 0.1);
       s.x.setTransform(1, 0, 0, 1, 0, 0); s.x.clearRect(0, 0, s.c.width, s.c.height);
-      drawAthlete(s.x, s.ox, s.oy, { H, light: true, headU: this.headU(m.d), face: m.face, pose, ph: pose === 'stand' ? time * 2.2 + m.i * 2 : m.ph, amp: Math.min(1, sp / 15), air: false, kit: REFKIT, body: { ...m.look, tee: REFKIT.jersey }, suit: '#1b1c21', ref: true, shorts: 0.9, font: this.font, num: m.view === 'back', view: m.view, from: bl < 1 ? m.from : undefined, blend: bl, age: Math.max(0, time - (m.at ?? time)) });
+      drawAthlete(s.x, s.ox, s.oy, { H, light: true, headU: this.headU(m.d), face: m.face, pose, ph: pose === 'stand' ? time * 2.2 + m.i * 2 : m.ph, amp: Math.min(1, sp / 15), air: false, kit: REFKIT, body: { ...m.look, tee: REFKIT.jersey }, suit: '#1b1c21', ref: true, shorts: 0.9, font: this.font, num: Math.sin(yaw * Math.PI / 180) < -0.35, view: m.view, yaw, mir: m.mir, from: bl < 1 ? m.from : undefined, blend: bl, age: Math.max(0, time - (m.at ?? time)) });
     }
     g.save();
     g.globalAlpha = 0.45 * m.alpha; g.drawImage(softShadow(), X - H * 0.25, Y - H * 0.065, H * 0.5, H * 0.13);
@@ -4419,7 +4424,7 @@ export class PixelCourt {
 
   private spr = new Map<string, { c: HTMLCanvasElement; x: CanvasRenderingContext2D; ox: number; oy: number; X: number; Y: number; feet?: { x: number; y: number }[]; at: number; m?: HTMLCanvasElement; mAt?: number; mG?: CanvasGradient }>();
   private frameN = 0;
-  private coachPic: Partial<Record<Side, { c: HTMLCanvasElement; x: CanvasRenderingContext2D; w: number; h: number; at: number }>> = {};
+  private coachPic: Partial<Record<Side, { c: HTMLCanvasElement; x: CanvasRenderingContext2D; w: number; h: number; at: number; th?: number; th0?: number }>> = {};
   /** Every player drawn once a frame on his own little canvas (with the ball in his hands), so the same picture
    *  can stand on the floor and be mirrored in it. */
   private spriteOf(p: PSprite, time: number) {
@@ -4826,7 +4831,7 @@ export class PixelCourt {
     for (let i = 0; i < 5; i++) {
       const h = (q: string) => hash01(`off${i}|${this.o.home.tid}${q}`), vx = tx0 + 5 + i * 9;
       const body: Look = { skin: SKIN[Math.floor(h('k') * SKIN.length)], hair: h('h') < 0.25 ? 'bald' : 'short', hairColor: h('g') < 0.4 ? '#8a8a8a' : '#2a1d14', facial: 'none', band: false, num: 0, ht: 74, build: 0.5 };
-      drawAthlete(g, Math.round(X(vx)), Math.round(Y(AYF - 6)), { H: this.heightPx({ ...body, ht: 77 }, -6) * 0.86, light: true, headU: this.headU(-6) * 0.88, face: 1, pose: 'sit', ph: 0, amp: 0, air: false, kit: { jersey: '#e9e9e9', trim: '#1c1c22', trim2: '#000000', shorts: '#23262e' }, body, shorts: 1, font: this.font, num: false, view: 'front', suit: '#262a35' });
+      drawAthlete(g, Math.round(X(vx)), Math.round(Y(AYF - 6)), { H: this.heightPx({ ...body, ht: 77 }, -6) * 0.86, light: true, headU: this.headU(-6) * 0.88, face: 1, pose: 'sit', ph: 0, amp: 0, air: false, kit: { jersey: h('sh') < 0.6 ? '#eceae4' : '#c6d3e4', trim: [p1, '#8c2f39', '#2b3f6b', '#3c3f47'][Math.floor(h('ti') * 4)], trim2: '#000000', shorts: '#23262e' }, body, shorts: 1, font: this.font, num: false, view: 'front', suit: ['#262a35', '#1f2a44', '#33363d', '#2b2624'][Math.floor(h('su') * 4)] });
     }
     pad(AXC, tb, tw * 0.9);
     rr(X(tx0 - 0.6), Y(ty0), (tw + 1.2) * K, 1.1 * K, 0.3 * K, '#d8dbe2'); rr(X(tx0 - 0.6), Y(ty0 + 0.8), (tw + 1.2) * K, 0.5 * K, 0.2 * K, '#7d8494');
@@ -4894,7 +4899,11 @@ export class PixelCourt {
     let co = this.coachPic[side];
     if (!co) { const c = document.createElement('canvas'); c.width = Math.ceil(H * 1.7); c.height = Math.ceil(H * 1.4); co = this.coachPic[side] = { c, x: c.getContext('2d')!, w: Math.round(c.width / 2) * 2, h: c.height, at: -9 }; }
     if (Math.abs(time - co.at) > 0.08) { co.at = time; co.x.clearRect(0, 0, co.c.width, co.c.height);
-      drawAthlete(co.x, co.w / 2, co.h - 6, { H, light: true, headU: this.headU(-2), face: side === 'h' ? 1 : -1, pose, ph: time * 4, amp: pose === 'run' ? 0.18 : 0, air: false, kit: { jersey: ch('c') < 0.5 ? '#23262e' : '#3a3f4a', trim: '#e9e9e9', trim2: '#9b2335', shorts: ch('c') < 0.5 ? '#23262e' : '#3a3f4a' }, body, shorts: 0.9, font: this.font, num: false, view: 'side', suit: ch('c') < 0.5 ? '#23262e' : '#3a3f4a' }); }
+      // he walks up and down in front of his bench, and turns to the floor when he stops
+      const vx = Math.cos(time * 0.35 + ch('p') * 6), want = pose === 'run' ? (vx > 0 ? 18 : 162) : 90 + (ch('tn') - 0.5) * 40, dt = Math.min(0.2, time - (co.th0 ?? time)); co.th0 = time;
+      if (co.th === undefined) co.th = want; co.th += Math.sign(want - co.th) * Math.min(Math.abs(want - co.th), dt * 190);
+      const se = this.o.season ?? 2000, late = se >= 2021, SU = se < 1990 ? ['#3a3f4a', '#6b5a44', '#23262e', '#5a4636', '#4c5668'] : ['#23262e', '#3a3f4a', '#1f2a44', '#2b2b2e', '#4a4f5c'], [p1, p2] = this.tc(side), cloth = late ? (ch('z') < 0.5 ? '#25272e' : shade(p1, 0.55)) : SU[Math.floor(ch('c') * SU.length)], tie = [p1, '#8c2f39', '#2b3f6b', p2, '#5d5f66'][Math.floor(ch('ti') * 5)], cs = Math.cos(co.th * Math.PI / 180);
+      drawAthlete(co.x, co.w / 2, co.h - 6, { H, light: true, headU: this.headU(-2), face: cs >= 0 ? 1 : -1, yaw: co.th, mir: cs >= 0, pose, ph: time * 4, amp: pose === 'run' ? 0.18 * Math.min(1, Math.abs(vx) * 1.4) : 0, air: false, kit: { jersey: late ? cloth : ch('sh') < 0.7 ? '#eceae4' : '#c9d6e6', trim: late ? p2 : tie, trim2: '#9b2335', shorts: late ? '#23252b' : shade(cloth, 0.92) }, body, shorts: 0.9, font: this.font, num: false, view: 'front', suit: cloth, zip: late }); }
     g.drawImage(co.c, Math.round(X) - co.w / 2, Math.round(Y) - co.h + 6);
   }
 
