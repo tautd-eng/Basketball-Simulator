@@ -113,6 +113,11 @@ const headTo = (rad: number, cur: number | undefined, dead: number) => { const a
 const SHOTS = new Set<string>(['shoot', 'shootlow', 'layup', 'dunk', 'windmill', 'tomahawk']);
 /** … and what is aimed at the rim: from a corner he has his back to us, or his chest */
 const ATRIM = new Set<string>(['shoot', 'shootlow', 'follow', 'gather', 'fade', 'layup']);
+const GR = 32.2;   // feet a second, a second
+/** how long a jump of so many feet takes, the loading of the legs included (men a little springier than life) */
+const airOf = (h: number) => Math.sqrt(8 * h / (GR * 1.16)) / 0.91;
+/** how long a jump shot from so far out is in the air (released at some 8 1/2 ft, at about 50 degrees) */
+const shotTime = (dist: number) => Math.sqrt(2 * Math.max(3.2, dist * 1.17 - 1.6) / GR);
 const J0 = 0.09;   // the share of a jump spent loading the legs
 const WALK = 5, JOG = 11, RUN = 16, SPRINT = 22, ACC = 32;
 /** after these, a jump ends in a landing (knees bent a moment) */
@@ -611,7 +616,7 @@ export class PixelCourt {
   }
   private jump(p: PSprite | null, h: number, dur: number, pose: Pose = 'jump') {
     if (!p) return;
-    h = Math.min(h, 4.3); dur = Math.max(dur, h / 5.6);   // nobody flies up like a rocket
+    h = Math.min(h, 4.2); dur = Math.max(dur, airOf(h) * 0.96);   // what goes up comes down at the pace of gravity
     if (p.z > 0.15 && p.jd > 0) {
       if (p.z >= h) { p.pose = pose; p.pt = Math.max(0.2, p.jd - p.jt + 0.1); return; }        // already higher than that: he just changes what he does up there
       p.jt = dur * (1 - Math.sqrt(1 - p.z / h)) / 2; p.jd = dur; p.jh = h; p.pose = pose; p.pt = dur - p.jt + 0.15; return;
@@ -663,6 +668,7 @@ export class PixelCourt {
     const z0 = Math.max(ha ? ha.z : from ? Math.max(5, b.z) : b.z, from && from.z > 0.6 ? 7.6 + from.z : 0);
     if (!from && !b.fly && to && hyp(b.x - x1, b.d - d1) > 30) this.flag('flyLoose', this.P(to) ?? null, `${hyp(b.x - x1, b.d - d1).toFixed(0)} ft from a loose ball at ${b.x.toFixed(0)},${b.d.toFixed(0)} prev=${this.tl?.items[this.cur - 1]?.e.k} how=${this.curHow} lT=${this.looseT.toFixed(1)} into=${(this.v - (this.tl?.items[this.cur]?.a ?? 0)).toFixed(1)} lastGive=${this.lastGive ? this.o.names[this.lastGive.pid] + '@' + (this.v - this.lastGive.v).toFixed(1) : '-'}`);
     b.holder = null;
+    if (peak < 0) peak = Math.max(z0, z1) + GR * dur * dur / 8;
     b.fly = { x0, d0, z0, x1, d1, z1, peak, t: 0, dur, done, to };
     if (this.dbgTele) (b.fly as any).src = (new Error().stack ?? '').split('\n').slice(2, 4).map(l => l.replace(/.*pixel\.ts:(\d+).*/, '$1')).join('<');
   }
@@ -670,7 +676,7 @@ export class PixelCourt {
    *  if he needs longer, it bounces once on the floor first. */
   private carom(L: number) {
     const f = this.ball.fly; if (!f) return;
-    if (L <= 1.5) { f.dur = Math.max(0.45, L); f.z1 = 10; f.peak = Math.max(11.2, 10 + 3.6 * f.dur * f.dur); }
+    if (L <= 1.5) { f.dur = Math.max(0.45, L); f.z1 = 10; f.peak = Math.max(11.2, 10 + GR / 8 * f.dur * f.dur); }
     else { f.dur = 0.95; f.z1 = 0.4; f.peak = 13.5; f.to = undefined; }
   }
   /** the defender whose hands are in the way of a pass (and how far along it), if any */
@@ -764,7 +770,7 @@ export class PixelCourt {
     const flash = !!passer && !lob && dist > 6 && dist < 24 && !this.ff && passer.pid !== this.inbPid && this.sk(passer.pid, 'pass') >= 0.82 && hash01(`${passer.pid}|bp|${Math.round(this.v * 4)}`) < 0.12;
     if (passer) { this.setPose(passer, flash ? 'bpass' : 'pass', flash ? 0.36 : 0.28); passer.face = Math.sign(r.x - passer.x) || passer.face; if (flash) { passer.face = -passer.face; if (hash01(`${passer.pid}|bpl|${Math.round(this.v * 4)}`) < 0.5) this.sayAt(passer.pid, 'BEHIND THE BACK', '#9fd3ff', 0.9); } }
     // how it travels: flat and quick up close; the length of the floor it is thrown high, ahead of a man on the run
-    let peak = lob ? 9 + dist * 0.08 : bounce ? 0 : 4.9 + dist * 0.012, dur = lob ? 0.35 + dist / 34 : Math.max(0.16, 0.08 + dist / (bounce ? 40 : 50)), low = bounce;
+    let peak = lob ? 9 + dist * 0.08 : bounce ? 0 : 4.9 + dist * 0.03, dur = lob ? 0.35 + dist / 34 : Math.max(0.16, 0.08 + dist / (bounce ? 40 : 50)), low = bounce;
     if (!lob && dist > 28) { dur = 0.3 + dist / 45; peak = 5 + 3.4 * dur * dur + 1; low = false; }
     // somebody in the lane: over his hands
     const blk = lob ? null : this.inLane(from.x, from.d, r);
@@ -1493,7 +1499,7 @@ export class PixelCourt {
     if (!cur) this.stopper = { pid: q.pid, of: h.pid, t: this.v };
     if (!mine && r < 17 && e.k !== 'foul' && h.beh.k === 'spot' && h.pt <= 0) h.spd = Math.min(h.spd, 8.5);   // he sees him coming over and picks up his dribble's pace, he does not run into the paint for nothing
     (q as any).st = { x: gx, d: gd }; if (hyp(q.x - gx, q.d - gd) > 1.5) q.spd = Math.max(q.spd, SPRINT);
-    if (miss && this.relAt - this.v < 0.2 && q.pt <= 0 && q.z < 0.1 && hyp(q.x - h.x, q.d - h.d) < 5) { this.jump(q, 2.1, 0.62, 'contest'); this.setPose(q, 'contest', 0.5); }
+    if (miss && this.relAt - this.v < 0.2 && q.pt <= 0 && q.z < 0.1 && hyp(q.x - h.x, q.d - h.d) < 5) { this.jump(q, 1.6, 0.62, 'contest'); this.setPose(q, 'contest', 0.5); }
   }
   /** Running the floor: team-mates of the man bringing it up fill their own lanes instead of running along in his. */
   /** who is part of the action right now (a screen, a hand-off, a cut): they may come close to the ball, the others make room */
@@ -1563,7 +1569,7 @@ export class PixelCourt {
       p.vx += wx; p.vd += wd;
       p.x += p.vx * dt; p.d += p.vd * dt;
       // the legs turn over with the floor that goes by (a stride is as long as his speed and his legs make it); moving backwards they run the other way; a slide has steps of its own
-      const back = Math.abs(p.vx) > 1 && Math.sign(p.vx) !== p.face && Math.abs(p.vx) > Math.abs(p.vd) * 0.6;
+      const hT = this.arena ? (p as any).th as number | undefined : undefined, back = hT !== undefined ? p.vx * Math.cos(hT * Math.PI / 180) + p.vd * 0.68 * Math.sin(hT * Math.PI / 180) < -0.3 * hyp(p.vx, p.vd * 0.68) : Math.abs(p.vx) > 1 && Math.sign(p.vx) !== p.face && Math.abs(p.vx) > Math.abs(p.vd) * 0.6;
       { const sp = hyp(p.vx, p.vd); const sl = SLIDES.has(p.curPose ?? ''); p.ph = (p.ph + (back && !sl ? -1 : 1) * sp * dt * (Math.PI * 2 / (sl ? slideOf : strideOf)(sp, this.tallOf(p.pid))) + Math.PI * 2) % (Math.PI * 2); }
       // turning: no flicker – he only turns when he clearly runs the other way or has watched the ball a moment
       p.ft = (p.ft ?? 1) + dt;
@@ -1636,7 +1642,7 @@ export class PixelCourt {
         if (!o || this.v > f.until) { p.five = undefined; this.go(p, f.x, f.d, JOG); }
         else if (hyp(o.x - p.x, o.d - p.d) < 3.2) {
           p.five = undefined; p.face = Math.sign(o.x - p.x) || 1; o.face = -p.face;
-          if (f.big && hash01(pid + Math.floor(this.v)) < 0.45) { this.jump(p, 2.2, 0.32, 'celebrate'); this.jump(o, 2.2, 0.32, 'celebrate'); }
+          if (f.big && hash01(pid + Math.floor(this.v)) < 0.45) { this.jump(p, 1.3, 0.56, 'celebrate'); this.jump(o, 1.3, 0.56, 'celebrate'); }
           else { this.setPose(p, 'pass', 0.3); this.setPose(o, 'pass', 0.3); }
           this.go(p, f.x, f.d, JOG); if (o.beh.k === 'spot' && hyp(o.tx - o.x, o.td - o.d) < 2) this.go(o, f.x + this.dir(o.side) * 4, 50 - f.d, JOG);
         } else if (p.beh.k !== 'follow') p.beh = { k: 'follow', pid: o.pid, dx: -Math.sign(o.x - p.x || 1) * 1.6, dd: 0 };
@@ -2385,7 +2391,7 @@ export class PixelCourt {
           this.ball.fly = { x0: b.x, d0: b.d, z0: 3, x1: 47, d1: 24.6, z1: 5, peak: 7, t: 0, dur: Math.min(1.1, w * 0.6), done: () => { this.ball.fly = { x0: 47, d0: 24.6, z0: 5, x1: 47, d1: 24.6, z1: 5, peak: 5, t: 0, dur: Math.max(0.1, w * 0.45) }; } };
           add(w, toss);
         }
-        add(w + 0.42 * sc, () => { this.jump(c1 ?? null, 3.5, 0.72 * sc, 'reb'); this.jump(c2 ?? null, 3.1, 0.72 * sc, 'reb'); });
+        add(w + 0.34 * sc, () => { this.jump(c1 ?? null, 3.1, 0.8 * sc, 'reb'); this.jump(c2 ?? null, 2.8, 0.8 * sc, 'reb'); });
         add(w + 0.75 * sc, () => { const f = this.P(first); if (f) { const bx = this.ball.x, bd = this.ball.d; this.flyBall(f.x, f.d, 5, 11, 0.55, () => this.give(first), first); this.ball.fly!.x0 = bx; this.ball.fly!.d0 = bd; } });   // the tap goes straight to him
         add(w + 0.9 * sc, () => this.guardAll(off));   // nobody moves before the tap
       } else {
@@ -2722,8 +2728,8 @@ export class PixelCourt {
     const sk = e.sk ?? (rim ? 'layup' : three ? 'three' : 'jumper');
     const motion = type === 'putback' ? (sk === 'dunk' ? 'dunk' : 'tip') : sk === 'dunk' ? 'dunk' : sk === 'layup' || sk === 'putback' ? 'layup' : sk === 'floater' ? 'floater' : sk === 'hook' ? 'hook' : sk === 'fadeaway' || sk === 'turnaround' ? 'fade' : sk === 'stepback' ? 'stepback' : 'jumper';
     const dist0 = hyp(S.x - B.x, S.d - B.d);
-    const FL: Record<string, number> = { dunk: 0.14, tip: 0.35, layup: 0.45, floater: 0.7, hook: 0.62 };
-    const fl = Math.min(L * 0.45, FL[motion] ?? 0.62 + dist0 * 0.017);
+    const FL: Record<string, number> = { dunk: 0.14, tip: 0.35, layup: 0.45, floater: 0.86, hook: 0.74 };
+    const fl = Math.min(L * 0.45, FL[motion] ?? shotTime(dist0));
     const release = L - fl;
     if (clutchCall && actor) add(Math.max(0, release - 2.4), () => this.call(off, `${this.o.names[actor]} – the game in his hands`));
     // an athletic finisher rolling or cutting to the rim with a passer finding him: the lob, finished in the air
@@ -3327,7 +3333,7 @@ export class PixelCourt {
         const da = DA(); if (!da || da.side === A()?.side) return;
         bitten = true;
         const a = A(); if (a) this.go(da, a.x + s * (pumpPost ? 0.8 : 1.2), a.d + 0.5, SPRINT);
-        this.jump(da, pumpPost ? 2.6 : 2.2, 0.55, pumpPost ? 'block' : 'contest'); da.next = ['stumble', 0.3];
+        this.jump(da, pumpPost ? 1.9 : 1.7, 0.62, pumpPost ? 'block' : 'contest'); da.next = ['stumble', 0.3];
         this.sayAt(actor, pumpPost ? 'UP AND UNDER' : 'PUMP FAKE', '#ffd34d', 1.0);
       });
       if (pumpShot) add(Math.max(0, release - 0.6), () => { const a = A(); if (a) { const p1 = perp0(a, a.d < 25 ? 1 : -1, 2.2); a.beh = { k: 'arrive', x: S.x, d: S.d, at: abs(release - 0.32) }; void p1; } });
@@ -3351,7 +3357,7 @@ export class PixelCourt {
       this.flyBall(B.x - s * 0.8, B.d, 11.2, 15.5, 0.78, () => this.give(actor));
       this.call(off, `${name2(passer)} throws the lob…`);
     });
-    const up = motion === 'dunk' ? 0.5 : motion === 'layup' || motion === 'floater' ? 0.45 : motion === 'tip' ? 0.3 : motion === 'hook' ? 0.35 : 0.22;
+    const up = motion === 'dunk' ? 0.5 : motion === 'layup' || motion === 'floater' ? 0.45 : motion === 'tip' ? 0.3 : motion === 'hook' ? 0.37 : 0.27;
     if (motion === 'jumper' || motion === 'stepback' || motion === 'fade') add(release - up - 0.13, () => {
       const a = A(); if (!a) return;
       if (this.ball.holder !== actor && !this.ball.fly) this.getBall(actor);
@@ -3375,7 +3381,7 @@ export class PixelCourt {
           // only the dunks he has in his bag (a high flyer's windmill and 360, a strong big's tomahawk)
           const bag = [T.windmill && 'windmill', T.tomahawk && 'tomahawk', T.spin360 && '360'].filter(Boolean) as string[];
           dunkStyle = oop || !bag.length || r() >= often ? '' : bag[Math.floor(r() * bag.length)];
-          this.jump(a, 3.1 + ath * 1.1 + T.lift, 0.95 + (T.lift > 0.15 ? 0.08 : 0), dunkStyle === 'windmill' || dunkStyle === 'tomahawk' ? dunkStyle : 'dunk');
+          this.jump(a, 2.9 + ath * 1.1 + T.lift, 0.95 + (T.lift > 0.15 ? 0.08 : 0), dunkStyle === 'windmill' || dunkStyle === 'tomahawk' ? dunkStyle : 'dunk');
           if (dunkStyle === '360') a.spin = 0.32;
           if (T.trail && (dunkStyle || T.lift > 0.2)) a.ghost = this.v + 1.2;
           break;
@@ -3392,7 +3398,7 @@ export class PixelCourt {
             // a strong finisher goes right into the help big: the bodies meet in the air, he still lays it in
             const hp = blocker || type === 'putback' ? null : this.on(def).filter(q => q.pid !== DA()?.pid && hyp(q.x - B.x, q.d - B.d) < 11).sort((p, q) => hyp(p.x - B.x, p.d - B.d) - hyp(q.x - B.x, q.d - B.d))[0];
             if (hp && made && this.sk(actor, 'finish') > 0.6 && this.posN(actor!) >= 2 && r() < 0.45) {
-              this.go(hp, B.x - s * 2.2, a.d + (B.d - a.d) * 0.5, SPRINT); this.jump(hp, 2.3, 0.6, 'block'); hp.next = ['stumble', 0.35];
+              this.go(hp, B.x - s * 2.2, a.d + (B.d - a.d) * 0.5, SPRINT); this.jump(hp, 2.0, 0.7, 'block'); hp.next = ['stumble', 0.35];
               a.next = ['land', 0.3];
               this.sayAt(actor, 'THROUGH CONTACT', '#ffd34d', 1.1);
             }
@@ -3402,17 +3408,23 @@ export class PixelCourt {
           // the help big steps up to the rim and the guard lofts it over him from the lane
           this.go(a, a.x + s * 1.5, a.d, JOG); this.jump(a, 1.9, 0.7, 'layup');
           const hp = blocker ? null : this.on(def).filter(q => q.pid !== DA()?.pid).sort((p, q) => (this.posN(q.pid) - this.posN(p.pid)) * 3 + hyp(p.x - B.x, p.d - B.d) - hyp(q.x - B.x, q.d - B.d))[0];
-          if (hp && !blocker && hp.pid !== DA()?.pid) { this.go(hp, a.x + s * 4, a.d + (B.d - a.d) * 0.3, SPRINT); this.jump(hp, 2.0, 0.6, 'contest'); }
+          if (hp && !blocker && hp.pid !== DA()?.pid) { this.go(hp, a.x + s * 4, a.d + (B.d - a.d) * 0.3, SPRINT); this.jump(hp, 1.7, 0.64, 'contest'); }
           if (this.sk(actor, 'finish') > 0.55 || star > 0) this.sayAt(actor, 'FLOATER', '#ffd34d', 1.0);
           break;
         }
         case 'hook': this.go(a, a.x + s * 0.6, a.d + (B.d - a.d) * 0.1, WALK); this.jump(a, 1.3, 0.6, 'hook'); break;
         case 'tip': a.beh = { k: 'arrive', x: B.x - s * 1.1, d: B.d, at: abs(release) }; this.jump(a, 3.0, 0.6, 'reb'); break;
         case 'fade': { const kick = T.fadekick && r() < often; this.go(a, a.x - s * 2.2, a.d, JOG); this.jump(a, 1.9 + (kick ? 0.3 : 0), 0.68 + (kick ? 0.08 : 0), kick ? 'fadekick' : 'fade'); break; }
-        default: this.go(a, S.x, S.d, WALK); if (T.sht < 0.36) this.jump(a, 0.9, 0.5, 'shootlow'); else this.jump(a, three ? 1.9 : 2.1, 0.62, 'shoot');   // a poor shooter pushes it, he does not rise
+        default: this.go(a, S.x, S.d, WALK); if (T.sht < 0.36) this.jump(a, 0.9, 0.5, 'shootlow'); else this.jump(a, three ? 1.45 : 1.75, 0.62, 'shoot');   // a poor shooter pushes it, he does not rise
       }
       const da = DA();
       if (da && !blocker) { da.beh = { k: 'mark', pid: a.pid, dist: rim ? 1.4 : 2.6 }; this.label2 = { pid: da.pid, t: 1.4 }; }
+    });
+    // the man who blocks it is on his way up as the ball leaves the hand
+    if (blocker) add(Math.max(0, release - 0.2), () => {
+      const bp = this.P(blocker), a = A(); if (!bp || !a || (bp.pose === 'fall' && bp.pt > 0)) return;
+      const chase = type === 'fb' && this.traits(blocker).ath >= 0.72 && this.posN(blocker) <= 3.5;
+      this.go(bp, a.x + s * (chase ? -1.0 : 1.2), a.d + (chase ? 0.6 : 0), SPRINT); if (!bp.jd) this.jump(bp, 2.3 + 1.0 * this.sk(blocker, 'blk') * (this.o.looks?.[blocker]?.ath ?? 0.5) * 2, 0.7, 'block');
     });
     // the defender contests: a jump with a hand up when he is close, a raised hand otherwise
     add(release - 0.12, () => {
@@ -3422,13 +3434,13 @@ export class PixelCourt {
       const dd = hyp(da.x - a.x, da.d - a.d);
       if (motion === 'dunk' && made && dd < 6 && r() < 0.3 + 0.3 * ath) {
         // he challenges at the rim – and wears it
-        this.go(da, a.x + s * 0.8, a.d + 0.6, SPRINT); this.jump(da, 2.6, 0.6, 'block');
+        this.go(da, a.x + s * 0.8, a.d + 0.6, SPRINT); this.jump(da, 2.2, 0.72, 'block');
         da.next = ['stumble', 0.6];
         if (!this.ff) this.poster = actor;
         return;
       }
       const dq2 = this.sk(da.pid, rim ? 'blk' : 'def');
-      if (dd < 5) this.jump(da, (rim ? 2.2 : 1.3) + dq2 * (rim ? 1.4 : 1.0), 0.6, rim ? 'block' : 'contest');
+      if (dd < 5) this.jump(da, (rim ? 1.8 : 1.15) + dq2 * (rim ? 1.0 : 0.7), 0.6, rim ? 'block' : 'contest');
       else if (dd < 10) this.setPose(da, 'contest', 0.7);
     });
     add(Math.max(0, release - 1.2), () => { try { (globalThis as any).__shot = { m: motion, t: type, at: Date.now(), pid: actor }; } catch { /* dev */ } });
@@ -3480,7 +3492,7 @@ export class PixelCourt {
         const chase = type === 'fb' && !!bp && this.traits(blocker).ath >= 0.72 && this.posN(blocker!) <= 3.5;
         const spike = this.sk(blocker, 'blk') >= 0.8;
         if (bp && a && !this.ff && hyp(bp.x - a.x, bp.d - a.d) > 4.5) this.flag('blkFar', bp, `${hyp(bp.x - a.x, bp.d - a.d).toFixed(1)} ft ${type} ${motion}`);
-        if (bp && a) { this.go(bp, a.x + s * (chase ? -1.0 : 1.2), a.d + (chase ? 0.6 : 0), SPRINT); this.jump(bp, 2.8 + 1.4 * this.sk(blocker, 'blk') * (this.o.looks?.[blocker!]?.ath ?? 0.5) * 2, 0.6, 'block'); }
+        if (bp && a) { this.go(bp, a.x + s * (chase ? -1.0 : 1.2), a.d + (chase ? 0.6 : 0), SPRINT); if (!bp.jd) this.jump(bp, 2.3 + 1.0 * this.sk(blocker, 'blk') * (this.o.looks?.[blocker!]?.ath ?? 0.5) * 2, 0.6, 'block'); }
         this.flyBall((a?.x ?? S.x) + s * 1.2, a?.d ?? S.d, 11, 12, 0.18, () => {
           const bs = this.sk(blocker, 'blk'); this.sayAt(blocker, chase ? 'CHASE-DOWN BLOCK!' : bs > 0.7 ? (r() < 0.5 ? 'REJECTED!' : 'NOT IN MY HOUSE!') : 'BLOCKED!', '#ff6b6b', 1.3);
           if (spike || chase) { this.shake = Math.max(this.shake, 0.4); this.cheer = Math.max(this.cheer, def === 'h' ? 1.6 : 0.6); this.cheerSide = def; }
@@ -3498,8 +3510,7 @@ export class PixelCourt {
           // makes drop through the middle; misses catch the front or the back of the rim
           const front = r() < 0.6 ? 1 : -1;
           const tx = made ? B.x : B.x - s * 0.62 * front, td = made ? B.d : B.d + (r() - 0.5) * 0.9;
-          const peak = rim ? 11.6 : motion === 'floater' ? 14.5 : motion === 'hook' ? 13.5 : 12.5 + hyp(S.x - B.x, S.d - B.d) * 0.22;
-          this.flyBall(tx, td, made ? 10.1 : 10.4, peak, fl);
+          this.flyBall(tx, td, made ? 10.1 : 10.4, rim ? 11.6 : -1, fl);   // (the arc is what gravity makes of it)
           if (a && (motion === 'jumper' || motion === 'stepback') && T.sht >= 0.36) this.setPose(a, 'follow', T.sht >= 0.8 ? 0.95 : 0.55);   // a sniper holds his follow-through
         }
       }
@@ -3637,8 +3648,10 @@ export class PixelCourt {
         const left = Math.max(0.3, Math.min(L, f.dur - f.t + 0.25)), reach = left * SPRINT * 0.85, far = hyp(p.x - f.x1, p.d - f.d1);
         if (far > reach + 1) {
           const k2 = Math.min(1, (far - reach) / far) * 0.85, nx = f.x1 + (p.x - f.x1) * k2, nd = f.d1 + (p.d - f.d1) * k2;
-          const u = Math.min(0.95, f.t / f.dur), cx = this.ball.x, cd = this.ball.d;
-          f.x1 = nx; f.d1 = nd; f.x0 = (cx - nx * u) / (1 - u); f.d0 = (cd - nd * u) / (1 - u);   // from where it is now, no jump
+          const u = f.t / f.dur, cx = this.ball.x, cd = this.ball.d;
+          if (u < 0.75) { f.x0 = (cx - nx * u) / (1 - u); f.d0 = (cd - nd * u) / (1 - u); }   // from where it is now, no jump
+          else { const go = Math.max(f.dur - f.t, hyp(nx - cx, nd - cd) / 38); f.x0 = cx; f.d0 = cd; f.z0 = this.ball.z; f.t = 0; f.dur = go; f.peak = Math.max(f.z0, f.z1) + GR * go * go / 8; }   // (almost down: one more hop off the floor or a hand)
+          f.x1 = nx; f.d1 = nd;
         }
       }
       const lx = f ? f.x1 : this.ball.x, ld = f ? f.d1 : this.ball.d;
@@ -3649,7 +3662,8 @@ export class PixelCourt {
     });
     // a great rebounder goes up higher and chins it with his elbows out
     const glass = this.sk(pid, 'reb');
-    add(Math.max(0, L - 0.33), () => { const p = this.P(pid); if (p) { if (!p.jd) this.jump(p, (this.ball.fly ? 2.6 : 0.6) + (this.ball.fly ? Math.max(0, glass - 0.6) * 3 : 0), 0.62, 'reb'); this.label = { pid: p.pid, t: 0.9 }; } });
+    const hR = 2.15 + Math.max(0, glass - 0.6) * 2.4;
+    add(Math.max(0, L - 0.56 * airOf(hR)), () => { const p = this.P(pid); if (p) { if (!p.jd) this.jump(p, this.ball.fly ? hR : 0.6, this.ball.fly ? airOf(hR) : 0.5, 'reb'); this.label = { pid: p.pid, t: 0.9 }; } });
     add(L, () => this.xf(pid, 'glass'));
     if (glass >= 0.75 && e.k === 'drb') add(L + 0.12, () => { const p = this.P(pid); if (p && this.ball.holder === pid) { p.next = undefined; this.setPose(p, 'chin', 0.5); } });
     add(L, () => {
@@ -3884,7 +3898,7 @@ export class PixelCourt {
       const f = this.P(fouler); if (f) f.beh = { k: 'mark', pid: a.pid, dist: 1.2 };
       this.label = { pid: a.pid, t: 1.6 }; if (f) this.label2 = { pid: f.pid, t: 1.6 };
     });
-    add(L - 0.35, () => { const a = this.P(shooter); this.jump(a, 3, 0.55, 'shoot'); const f = this.P(fouler); this.jump(f, 2.4, 0.5); });
+    add(L - 0.35, () => { const a = this.P(shooter); this.jump(a, 1.9, 0.66, 'shoot'); const f = this.P(fouler); this.jump(f, 1.7, 0.66); });
     add(L, () => {
       this.sayAt(fouler, 'FOUL', '#ffd34d', 1.1);
       // the contact: the defender's arm comes down, the shooter is knocked off balance
@@ -5159,15 +5173,16 @@ export class PixelCourt {
     const blend = p.fromPose ? Math.min(1, (this.animT - (p.poseV ?? 0) + 0.008) / bt) : 1;
     // --- which way he is turned: a heading that swings round (0 = to the right, 90 = toward us, 180 = to the left, 270 = away), so a
     //     change of side is a real turn through the front (or the back) and never a cut
-    const Bx = this.basket(p.side).x, aim = SHOTS.has(ap) ? Math.sign(Bx - p.x) || 1 : p.face || 1, side = aim > 0 ? 0 : 180;
+    const Bx = this.basket(p.side).x, aim = SHOTS.has(ap) && !(ap === 'gather' && p.pt <= 0) ? Math.sign(Bx - p.x) || 1 : p.face || 1, side = aim > 0 ? 0 : 180;
     let want = side, at = 0.12, sure = false;   // (sure: no doubt about it, he need not have kept his last heading for a while)
-    if (ATRIM.has(ap) || ap === 'pass') {
+    const carry = ap === 'gather' && p.pt <= 0;   // (walking with the ball in both hands, not going up with it)
+    if ((ATRIM.has(ap) && !carry) || ap === 'pass') {
       const to = ap === 'pass' && q.aim && this.v - q.aim.v < 0.7 && this.ball.fly?.to !== p.pid ? q.aim : null, b = to ?? (ap === 'pass' ? this.ballPos() : { x: Bx, d: 25 }), dx = Math.abs(b.x - p.x), dd = b.d - p.d; at = 0;
       if (ap === 'follow' && p.fromPose && q.hd !== undefined && this.animT - (p.poseV ?? 0) > 0.02) want = q.hd;   // (he holds his follow-through)
       else if (Math.hypot(dx, dd) > 2.5) want = headTo(Math.atan2(dd, b.x - p.x), q.hd, 8);
     } else if (SIDEWAYS.has(ap)) at = 0;
     else if (!ground) { want = q.hd ?? side; at = 0; }   // in the air nobody turns round
-    else if (ap === 'run' || (ap === 'dribble' && sp > 4)) {   // he looks where he runs
+    else if (ap === 'run' || (ap === 'dribble' && sp > 4) || (carry && sp > 2)) {   // he looks where he runs
       const along = Math.abs(p.vx) * AFX, across = Math.abs(p.vd) * AFY * 2.2;
       if (sp > 3) want = headTo(Math.atan2(Math.sign(p.vd) * across, Math.abs(p.vx) * AFX * (Math.abs(p.vx) > 1.5 ? Math.sign(p.vx) : aim)), q.hd, 10);
       sure = sp > 9 && (across > along * 3 || along > across * 2.2);
