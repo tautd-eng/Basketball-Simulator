@@ -37,7 +37,7 @@ export const C = {
   foulTrip: 0.976, andOne: 0.055, silentPf: 0.075,
   home: 0.045, chem: 0.018, def: 0.22, stlDef: 0.22, usgEff: 0.35, insAmp: 0.9, tovAmp: 1.0, tpAmp: 0.6, drwAmp: 1.12, orbAmp: 1, drbAmp: 1.13, blkAmp: 1.07, tprAmp: 1.12, stlAmp: 0.95, // amps: how far a player's own finishing / ball security spreads from the era norm
   fatigue: 0.55, fatBase: 0.8, tpa: 0.104, drain: 0.00062, recover: 0.0011,
-  possSec: 1.09, putback3: 0.9, putback: 0.3, zoneGap: 1.0, charge: 0.11,
+  possSec: 1.09, putback3: 0.9, putback: 0.3, zoneGap: 1.0, charge: 0.29,
   fbStl: 0.55, fbDrb: 0.15, fbMake: 0.85, fbThree: 0.6, lateClock: 0.2, // transition and shot-clock pressure
   star: 1.35, stay: 1.2, ftFive: 40, ease: 0.06, easeLate: 0.14, tight2: 0.3, tight3: 0.25, depth: 10, minAlpha: 1.3, maxMin: 38,
   poDepth: 8, poAlpha: 1.5, poMax: 44, // playoffs: coaches shorten the bench and ride their best players
@@ -376,7 +376,7 @@ export interface PbpEv {
   op?: 1;                                   // a wide-open look (nobody near him)
   mm?: 1;                                   // a real mismatch: nobody on the floor could guard him
   kk?: string;                              // the star the defence doubled – the ball was kicked out of the double team
-  v?: string;                               // turnover type: strip, pick (intercepted pass), bad (pass out of bounds), travel, oob, clock (shot clock), charge (offensive foul)
+  v?: string;                               // turnover type: strip, pick (intercepted pass), bad (pass out of bounds), travel, oob, dbl (double dribble), three (three seconds), clock (shot clock), charge / screen (offensive foul)
   fb?: 1;                                   // fast break
   bk?: 1;                                   // the miss was a blocked shot
   adv?: 1;                                  // a timeout that moves the ball up to the front court
@@ -1359,14 +1359,16 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
         ended = 'stl';
         if (log) ev('tov', off, st === md ? `${short(st.p.name)} strips ${an}` : `${an}'s pass is picked off by ${short(st.p.name)}`, { m: md.p.id, v: st === md ? 'strip' : 'pick', ...tag });
       } else if (actor.fouls < 6 && cr.chance(C.charge * (actor.drw > 0.3 ? 1.3 : 1) * (actor.posNum >= 4 ? 0.8 : 1))) {
-        // an offensive foul: the defender beat him to the spot and took the charge – a turnover and a foul on him
-        const drawer = cr.chance(0.6) ? md : dOn[Math.floor(cr.next() * dOn.length)];
+        // an offensive foul: the defender beat him to the spot and took the charge (or a big man moved on a screen) – a turnover and a foul on him
+        const drawer = cr.chance(0.6) ? md : dOn[Math.floor(cr.next() * dOn.length)], scr = actor.posNum >= 3.5 && cr.chance(0.55);
         actor.fouls++; inc(actor, 'pf');
-        if (log) ev('tov', off, `Offensive foul on ${an} (${actor.fouls}) – ${short(drawer.p.name)} takes the charge`, { m: drawer.p.id, v: 'charge', ...tag });
+        if (log && scr) ev('tov', off, `Offensive foul on ${an} (${actor.fouls}) – illegal screen`, { m: drawer.p.id, v: 'screen', ...tag });
+        else if (log) ev('tov', off, `Offensive foul on ${an} (${actor.fouls}) – ${short(drawer.p.name)} takes the charge`, { m: drawer.p.id, v: 'charge', ...tag });
       } else if (log) {
         const r = cr.next();
-        const v = lc && r < 0.18 ? 'clock' : r < 0.45 ? 'bad' : r < 0.68 ? 'travel' : r < 0.74 && !afterOrb ? 'backcourt' : 'oob';
-        ev('tov', off, v === 'clock' ? `Shot clock violation on ${off === H ? '{h}' : '{a}'}` : v === 'bad' ? `${an} throws it away` : v === 'travel' ? `${an} travels` : v === 'backcourt' ? `Backcourt violation on ${an}` : `${an} loses it out of bounds`, { m: md.p.id, v, ...tag });
+        // (most of the balls that are thrown away are somebody's steal; the rest: a whistle far more often than a ball in the seats)
+        const v = lc && r < 0.3 ? 'clock' : actor.posNum >= 3.5 ? (r < 0.22 ? 'bad' : r < 0.34 ? 'oob' : r < 0.68 || fb || afterOrb ? 'travel' : 'three') : r < 0.3 ? 'bad' : r < 0.46 ? 'oob' : r < 0.8 ? 'travel' : r < 0.9 || afterOrb || fb ? 'dbl' : 'backcourt';
+        ev('tov', off, v === 'clock' ? `Shot clock violation on ${off === H ? '{h}' : '{a}'}` : v === 'bad' ? `${an} throws it away` : v === 'travel' ? `${an} travels` : v === 'three' ? `Three seconds on ${an}` : v === 'dbl' ? `Double dribble on ${an}` : v === 'backcourt' ? `Backcourt violation on ${an}` : `${an} loses it out of bounds`, { m: md.p.id, v, ...tag });
       }
       return 'end';
     }

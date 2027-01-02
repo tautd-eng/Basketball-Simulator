@@ -37,6 +37,8 @@ export interface AthOpts {
   name?: string;      // surname on the back of the jersey
   suit?: string;      // a coach: suit of this colour (long sleeves and trousers)
   ref?: boolean;      // an official: the shirt (short sleeves) over trousers of the suit's colour
+  yaw?: number;       // which way he is turned, in degrees: 0 to the right, 90 toward us, 180 to the left, 270 away (then view and face follow from it)
+  mir?: boolean;      // … and which hand is the 'front' one: his right (true) or his left
   hand?: number;      // dribbling hand (1 = front hand)
   headU?: number;     // head size unit (the same for everybody), defaults to H/100
   crisp?: boolean;    // hard pixel edges (cartoon pixel-art look)
@@ -218,10 +220,16 @@ const OPEN: Record<string, number> = { stance: 0.9, contest: 1, block: 1, jump: 
 const handOpen = (p: string) => OPEN[p] ?? 0.12;
 /** Draws the player with feet at (X, Y) and returns where his hands and head are. */
 export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
-  const u = o.H / 100, f = o.face || 1;
-  const view = o.view ?? 'side';
-  const side = view === 'side';
-  const sx = side ? 1 : 0.3;                 // swing seen across (profile) or foreshortened (front/back)
+  const u = o.H / 100;
+  // how he is turned: cY across the picture (1 to the right, -1 to the left), sY toward us (1) or away (-1); w = how much we see of his front or back
+  const yr = o.yaw === undefined ? 0 : o.yaw * Math.PI / 180, yawed = o.yaw !== undefined;
+  const f = yawed && Math.abs(Math.cos(yr)) > 0.04 ? Math.sign(Math.cos(yr)) : o.face || 1;
+  const cY = yawed ? Math.cos(yr) : (o.view ?? 'side') === 'side' ? f : 0, sY = yawed ? Math.sin(yr) : o.view === 'back' ? -1 : o.view === 'front' ? 1 : 0, w = Math.abs(sY), aC = Math.abs(cY);
+  const ends = sY < 0 ? 'back' as const : 'front' as const;
+  const view: 'side' | 'front' | 'back' = yawed ? (w < 0.42 ? 'side' : ends) : o.view ?? 'side';
+  const side = view === 'side', part = yawed && w > 0.02 && w < 0.985;   // part: somewhere between profile and face-on
+  const mir = o.mir ?? (yawed ? f > 0 : false);
+  const sx = yawed && w > 0.02 ? (part ? aC : 0.3) : side ? 1 : 0.3;                 // swing seen across (profile) or foreshortened (front/back)
   const b = o.body, build = b.build ?? 0.5;
   const skin = b.skin, skinD = shade(skin, 0.8), skinDD = shade(skin, 0.66), skinL = shade(skin, 1.13);
   const k = o.kit;
@@ -229,7 +237,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   // ---- skeleton
   const Lt = 24 * u, Ls = 24 * u, Lu = 16.5 * u, Lf = 15.5 * u, torso = 31 * u;
   const amp = Math.min(1, o.amp);
-  const ps = o.ph, pb = o.ph + Math.PI;
+  const ps = o.ph + (yawed && !mir ? Math.PI : 0), pb = ps + Math.PI;
   const air = o.air;
   const sm = (x: number) => { const c = x < 0 ? 0 : x > 1 ? 1 : x; return c * c * (3 - 2 * c); };
   const mx2 = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -283,8 +291,8 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         // arms bent near ninety degrees, swinging from the shoulder against the legs: the hand comes up to the chest
         // in front (the elbow closes) and back past the hip behind (it opens)
         const as = 0.3 + 0.7 * amp;
-        uA = -0.62 * as * Math.sin(ps) - 0.05; fA = uA + 0.3 + 1.1 * Math.sqrt(amp) + 0.3 * amp * Math.max(0, -Math.sin(ps));
-        uB = -0.62 * as * Math.sin(pb) - 0.05; fB = uB + 0.3 + 1.1 * Math.sqrt(amp) + 0.3 * amp * Math.max(0, -Math.sin(pb));
+        uA = -0.62 * as * Math.sin(ps) - 0.05; fA = uA + 0.3 + 1.1 * Math.sqrt(amp) + 0.6 * Math.sqrt(amp) * Math.max(0, -Math.sin(ps));
+        uB = -0.62 * as * Math.sin(pb) - 0.05; fB = uB + 0.3 + 1.1 * Math.sqrt(amp) + 0.6 * Math.sqrt(amp) * Math.max(0, -Math.sin(pb));
         break;
       }
       case 'dribble': {
@@ -363,7 +371,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
       }
       case 'follow': { // the follow-through: the arm stays up, the wrist hangs over the rim, and only then comes down
         if (air) airLegs(0.14, 0.42, -0.02, 0.58); else { thA = 0.12; bdA = 0.24; thB = -0.06; bdB = 0.2; }
-        const dn = sm((age - 0.42) / 0.4);
+        const dn = sm((age - 0.55) / 0.4);
         uA = mx2(Math.PI - 0.5, 0.75, dn); fA = mx2(Math.PI - 0.42, 1.65, dn); wA = mx2(-1.35, -0.4, dn);
         uB = mx2(Math.PI - 1.15, 0.9, sm(age / 0.4)); fB = mx2(Math.PI - 0.7, 1.7, sm(age / 0.4)); spreadA = -0.3; spreadB = 0.3; hd = -0.24 * (1 - dn);
         break;
@@ -591,94 +599,120 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   const thA = mixR('thA'), bdA = mixR('bdA'), thB = mixR('thB'), bdB = mixR('bdB');
   const uA = mixR('uA'), fA = mixR('fA'), uB = mixR('uB'), fB = mixR('fB'), spreadA = mixR('spreadA'), spreadB = mixR('spreadB'), splay = side ? 0 : mixR('splay');
   const ftA = mixR('ftA'), ftB = mixR('ftB'), wA = mixR('wA'), wB = mixR('wB'), hd = mixR('hd') - (o.tilt ?? 0) * 0.5, tw = mixR('tw'), up2 = mixR('up2');
-  const hx = X, hy = Y + hipY;
-  const legSide = (s: number) => side ? s * 2.6 * u * f : s * 4 * u * (view === 'back' ? -1 : 1);
-  const leg = (s: number, th: number, bd: number) => {
-    const h = { x: hx + legSide(s), y: hy };
-    // seen from the front a wide stance shows: the knees out over the toes, the feet apart
-    const so = s * (view === 'back' ? -1 : 1);
-    const lx = side ? 1 : 0.13;   // (coming at us or running away, a stride goes into the picture, not across it)
-    const kn = { x: h.x + Math.sin(th) * Lt * f * lx + so * Math.sin(splay * 1.22) * Lt, y: h.y + Math.cos(th) * Lt * Math.cos(splay * 0.75) };
-    const sa = th - bd;
-    const an = { x: kn.x + Math.sin(sa) * Ls * f * lx + so * Math.sin(splay * 0.1) * Ls, y: kn.y + Math.cos(sa) * Ls };
-    return { h, kn, an, sa };
-  };
-  const LA = leg(1, thA, bdA), LB = leg(-1, thB, bdB);
-  // where the sole of a tilted shoe reaches: the toe when he is up on it, the heel when it strikes first
-  const reach = (ft: number) => side ? (ft > 0 ? 2.8 * Math.cos(ft) + 6.2 * Math.sin(ft) : 2.8 * Math.cos(ft) - 2.2 * Math.sin(ft)) * u - 0.2 * u : (2.6 + 2.4 * Math.max(0, Math.sin(ft))) * u;
-  if (pose !== 'sit' && !air) {
-    const low = Math.max(LA.an.y + reach(ftA), LB.an.y + reach(ftB));
-    const dy = Y - low - up2;
-    for (const L of [LA, LB]) { L.h.y += dy; L.kn.y += dy; L.an.y += dy; }
-  }
-  const hipC = { x: hx, y: (LA.h.y + LB.h.y) / 2 };
-  const leanX = Math.sin(lean) * torso * f * sx;
-  const sh = { x: hipC.x + leanX, y: hipC.y - Math.cos(lean) * torso };
-  const shW = (18.6 + 5.4 * build) * u * (side ? 0.96 : 1.16), hipW = (11.6 + 2 * build) * u * (side ? 1 : 1.15);
-  const lw = 1.0 + 0.28 * build;
-  const shoulder = (s: number) => side ? { x: sh.x + s * shW * 0.42 * f - s * tw * 1.7 * u * f, y: sh.y + 1.5 * u + s * tw * 0.5 * u } : { x: sh.x + s * shW * 0.47 * (view === 'back' ? -1 : 1), y: sh.y + 1.5 * u };
-  const arm = (s: number, ua: number, fa: number, spread: number) => {
-    const s0 = shoulder(s);
-    const out = side ? 0 : s * (view === 'back' ? -1 : 1);
-    const ex = side ? Math.sin(ua) * Lu * f : out * (Math.sin(Math.min(1.4, spread + 0.12)) * Lu * 0.9);
-    const el = { x: s0.x + ex, y: s0.y + Math.cos(side ? ua : Math.max(Math.abs(ua), spread)) * Lu };   // (seen from the front an arm raised behind him is raised all the same)
-    // (seen from the front, a raised forearm goes up, not out: elbows wide and hands up, never a scarecrow)
-    const up = Math.abs(fa) > 1.57 ? Math.max(0.12, 1 - (Math.abs(fa) - 1.57) / 1.2) : 1;
-    // (a forearm reaching out of the picture, or into it, comes in toward the middle of the body)
-    const inw = Math.max(0, Math.sin(fa)) * (1 - Math.min(1, Math.max(0, spread) * 1.3)) * (o.has ? 0.62 : 0.4);
-    const fx = side ? Math.sin(fa) * Lf * f : out * (Math.sin(Math.min(1.5, spread * 1.1 + 0.15)) * 0.9 * up - inw) * Lf;
-    const ha = { x: el.x + fx, y: el.y + Math.cos(side ? fa : Math.max(Math.abs(fa), spread)) * Lf };
-    return { s0, el, ha };
-  };
-  let AA = arm(1, uA, fA, spreadA), AB = arm(-1, uB, fB, spreadB);
-  // both hands on the ball, seen from the front or the back: it is in front of him, not at one side
-  if (!side && o.has && (pose === 'gather' || pose === 'chin' || pose === 'triple' || pose === 'shoot' || pose === 'shootlow' || pose === 'reb' || pose === 'pass' || pose === 'fade')) {
-    const k = R1 ? e : 1, one = pose === 'shoot' || pose === 'fade' ? 0.55 : 0.78;
-    const inTo = (s: number, A: typeof AA) => { const so = s * (view === 'back' ? -1 : 1), hx3 = sh.x + so * 3.4 * u, d = (hx3 - A.ha.x) * one * k; return { s0: A.s0, el: { x: A.el.x + d * 0.25, y: A.el.y }, ha: { x: A.ha.x + d, y: A.ha.y } }; };
-    AA = inTo(1, AA); AB = inTo(-1, AB);
-  }
-  // hands on the hips, seen from the front: elbows out, the hands back on the hip bones
-  if (!side && pose === 'hips' && !R1) {
-    const hip = (s: number, A: typeof AA) => { const so = s * (view === 'back' ? -1 : 1); return { s0: A.s0, el: { x: A.s0.x + so * 0.62 * Lu, y: A.s0.y + 0.72 * Lu }, ha: { x: hx + so * (hipW / 2 + 0.5 * u), y: Y + hipY - 1 * u } }; };
-    AA = hip(1, AA); AB = hip(-1, AB);
-  }
-  // sitting, seen from the front: forearms resting on the thighs, hands by the knees
-  if (!side && pose === 'sit' && o.sit !== undefined && !R1) {
-    const bk = view === 'back' ? -1 : 1, set = (s: number, A: typeof AA, L: typeof LA): typeof AA => {
-      const so = s * bk, knee = { x: L.kn.x, y: L.kn.y - 1.2 * u };
-      const P = (ex: number, ey: number, hx3: number, hy3: number) => ({ s0: A.s0, el: { x: ex, y: ey }, ha: { x: hx3, y: hy3 } });
-      switch (o.sit) {
-        case 0: return P(knee.x + so * 0.4 * u, knee.y - 2.6 * u, hx + so * 1.3 * u, knee.y + 2.6 * u);          // elbows on the knees, hands together between them
-        case 2: return P(A.s0.x + so * 0.16 * Lu, A.s0.y + 0.86 * Lu, sh.x - so * 4.4 * u, sh.y + (s > 0 ? 10.4 : 11.8) * u);   // arms crossed
-        case 3: return s > 0 ? P(knee.x + so * 0.2 * u, knee.y - 1.6 * u, sh.x + so * 1.4 * u, sh.y - 3.4 * u) : P(knee.x + so * 0.6 * u, knee.y - 3 * u, hx + so * 0.6 * u, knee.y + 0.4 * u);   // chin in hand
-        case 4: return P(A.s0.x + so * 0.3 * Lu, A.s0.y + 0.88 * Lu, knee.x, knee.y);
-        case 5: return P(A.s0.x + so * 0.42 * Lu, A.s0.y + 0.8 * Lu, sh.x + so * 1.5 * u, sh.y + 5.6 * u);
-        case 6: return P(A.s0.x + so * 0.75 * Lu, A.s0.y - 0.55 * Lu, sh.x + so * 2.6 * u, sh.y - 10 * u);
-        default: return P(A.s0.x + so * 0.34 * Lu, A.s0.y + 0.9 * Lu, (A.s0.x + knee.x * 2) / 3 + so * 0.5 * u, knee.y - 1.4 * u);
-      }
-    };
-    AA = set(1, AA, LA); AB = set(-1, AB, LB);
-  } else if (!side && (pose === 'sit' || pose === 'rest') && !R1) {
-    const rest = (s: number, A: typeof AA) => { const so = s * (view === 'back' ? -1 : 1); return { s0: A.s0, el: { x: A.s0.x + so * 0.25 * Lu, y: A.s0.y + 0.92 * Lu }, ha: { x: hx + so * (hipW / 2 + 0.5 * u), y: LA.kn.y - 1.5 * u } }; };
-    AA = rest(1, AA); AB = rest(-1, AB);
-  }
-  // hands on the head, seen from the front: elbows up and out, the hands on top of the head
-  if (!side && pose === 'dismay' && !R1) {
-    const top = (s: number, A: typeof AA) => { const so = s * (view === 'back' ? -1 : 1); return { s0: A.s0, el: { x: A.s0.x + so * 0.75 * Lu, y: A.s0.y - 0.55 * Lu }, ha: { x: sh.x + so * 2.6 * u, y: sh.y - 10.5 * u } }; };
-    AA = top(1, AA); AB = top(-1, AB);
-  }
-  // gestures at the face, seen from the front: the forearm folds in, the hand comes to the face
-  if (!side && !R1 && (pose === 'nightnight' || pose === 'goggles' || pose === 'shh')) {
-    const bk = view === 'back' ? -1 : 1;
-    const toFace = (s: number, A: typeof AA, hx3: number, hy3: number) => { const so = s * bk; return { s0: A.s0, el: { x: A.s0.x + so * 0.55 * Lu, y: A.s0.y + 0.45 * Lu }, ha: { x: hx3, y: hy3 } }; };
-    if (pose === 'nightnight') { AA = toFace(1, AA, sh.x + bk * 5.2 * u, sh.y - 6.5 * u); AB = toFace(-1, AB, sh.x + bk * 4.6 * u, sh.y - 5 * u); }
-    else if (pose === 'goggles') AB = toFace(-1, AB, sh.x - bk * 2.2 * u, sh.y - 9.5 * u);
-    else AA = toFace(1, AA, sh.x + bk * 0.4 * u, sh.y - 6.2 * u);
-  }
-  // heads are about the same size on everybody: a seven-footer is tall in the legs and the body, not the head
   const uh = o.headU ?? u;
-  const head = { x: sh.x + Math.sin(lean) * 4 * u * f * sx, y: sh.y - 3.3 * u - 7 * uh + (side ? 0 : Math.sin(lean) * 2 * u) };
+  const lw = 1.0 + 0.28 * build;
+  const splayR = mixR('splay');
+  /** the joints as seen in profile (side) or from the front / the back; anything in between is put together from the two */
+  const skel = (side: boolean, view: 'side' | 'front' | 'back', fwd: boolean) => {
+    const sx = side ? 1 : fwd ? 0.3 : 0, splay = side ? 0 : splayR;
+    const hx = X, hy = Y + hipY;
+    const legSide = (s: number) => side ? s * (yawed ? 0.9 : 2.6) * u * f : s * 4 * u * (view === 'back' ? -1 : 1);
+    const leg = (s: number, th: number, bd: number) => {
+      const h = { x: hx + legSide(s), y: hy };
+      // seen from the front a wide stance shows: the knees out over the toes, the feet apart
+      const so = s * (view === 'back' ? -1 : 1);
+      const lx = side ? 1 : fwd ? 0.13 : 0;   // (coming at us or running away, a stride goes into the picture, not across it)
+      const kn = { x: h.x + Math.sin(th) * Lt * f * lx + so * Math.sin(splay * 1.22) * Lt, y: h.y + Math.cos(th) * Lt * Math.cos(splay * 0.75) };
+      const sa = th - bd;
+      const an = { x: kn.x + Math.sin(sa) * Ls * f * lx + so * Math.sin(splay * 0.1) * Ls, y: kn.y + Math.cos(sa) * Ls };
+      return { h, kn, an, sa };
+    };
+    const LA = leg(1, thA, bdA), LB = leg(-1, thB, bdB);
+    // where the sole of a tilted shoe reaches: the toe when he is up on it, the heel when it strikes first
+    const reach = (ft: number) => side ? (ft > 0 ? 2.8 * Math.cos(ft) + 6.2 * Math.sin(ft) : 2.8 * Math.cos(ft) - 2.2 * Math.sin(ft)) * u - 0.2 * u : (2.6 + 2.4 * Math.max(0, Math.sin(ft))) * u;
+    if (pose !== 'sit' && !air) {
+      const low = Math.max(LA.an.y + reach(ftA), LB.an.y + reach(ftB));
+      const dy = Y - low - up2;
+      for (const L of [LA, LB]) { L.h.y += dy; L.kn.y += dy; L.an.y += dy; }
+    }
+    const hipC = { x: hx, y: (LA.h.y + LB.h.y) / 2 };
+    const leanX = Math.sin(lean) * torso * f * sx;
+    const sh = { x: hipC.x + leanX, y: hipC.y - Math.cos(lean) * torso };
+    const shW = (18.6 + 5.4 * build) * u * (side ? 0.96 : 1.16), hipW = (11.6 + 2 * build) * u * (side ? 1 : 1.15);
+    const lw = 1.0 + 0.28 * build;
+    const shoulder = (s: number) => side ? { x: sh.x + (yawed ? 0 : s * shW * 0.42 * f) - s * tw * 1.7 * u * f, y: sh.y + 1.5 * u + s * tw * 0.5 * u } : { x: sh.x + s * shW * 0.47 * (view === 'back' ? -1 : 1), y: sh.y + 1.5 * u };
+    const arm = (s: number, ua: number, fa: number, spread: number) => {
+      const s0 = shoulder(s);
+      const out = side ? 0 : s * (view === 'back' ? -1 : 1);
+      const ex = side ? Math.sin(ua) * Lu * f : out * (Math.sin(Math.min(1.4, spread + 0.12)) * Lu * 0.9);
+      const el = { x: s0.x + ex, y: s0.y + Math.cos(side ? ua : Math.max(Math.abs(ua), spread)) * Lu };   // (seen from the front an arm raised behind him is raised all the same)
+      // (seen from the front, a raised forearm goes up, not out: elbows wide and hands up, never a scarecrow)
+      const up = Math.abs(fa) > 1.57 ? Math.max(0.12, 1 - (Math.abs(fa) - 1.57) / 1.2) : 1;
+      // (a forearm reaching out of the picture, or into it, comes in toward the middle of the body)
+      const inw = Math.max(0, Math.sin(fa)) * (1 - Math.min(1, Math.max(0, spread) * 1.3)) * (o.has ? 0.62 : 0.4);
+      const fx = side ? Math.sin(fa) * Lf * f : out * (Math.sin(Math.min(1.5, spread * 1.1 + 0.15)) * 0.9 * up - inw) * Lf;
+      const ha = { x: el.x + fx, y: el.y + Math.cos(side ? fa : Math.max(Math.abs(fa), spread)) * Lf };
+      // (an arm over his head takes the shoulder up with it, closer to the neck)
+      const q = sm((s0.y - el.y) / (Lu * 0.9));
+      return { s0: q > 0 ? { x: s0.x + Math.sign(sh.x - s0.x) * (side ? 0.4 : 1.5) * u * q, y: s0.y - 3.6 * u * q } : s0, el, ha };
+    };
+    let AA = arm(1, uA, fA, spreadA), AB = arm(-1, uB, fB, spreadB);
+    // both hands on the ball, seen from the front or the back: it is in front of him, not at one side
+    if (!side && o.has && (pose === 'gather' || pose === 'chin' || pose === 'triple' || pose === 'shoot' || pose === 'shootlow' || pose === 'reb' || pose === 'pass' || pose === 'fade')) {
+      const k = R1 ? e : 1, one = pose === 'shoot' || pose === 'fade' ? 0.55 : 0.78;
+      const inTo = (s: number, A: typeof AA) => { const so = s * (view === 'back' ? -1 : 1), hx3 = sh.x + so * 3.4 * u, d = (hx3 - A.ha.x) * one * k; return { s0: A.s0, el: { x: A.el.x + d * 0.25, y: A.el.y }, ha: { x: A.ha.x + d, y: A.ha.y } }; };
+      AA = inTo(1, AA); AB = inTo(-1, AB);
+    }
+    // hands on the hips, seen from the front: elbows out, the hands back on the hip bones
+    if (!side && pose === 'hips' && !R1) {
+      const hip = (s: number, A: typeof AA) => { const so = s * (view === 'back' ? -1 : 1); return { s0: A.s0, el: { x: A.s0.x + so * 0.62 * Lu, y: A.s0.y + 0.72 * Lu }, ha: { x: hx + so * (hipW / 2 + 0.5 * u), y: Y + hipY - 1 * u } }; };
+      AA = hip(1, AA); AB = hip(-1, AB);
+    }
+    // sitting, seen from the front: forearms resting on the thighs, hands by the knees
+    if (!side && pose === 'sit' && o.sit !== undefined && !R1) {
+      const bk = view === 'back' ? -1 : 1, set = (s: number, A: typeof AA, L: typeof LA): typeof AA => {
+        const so = s * bk, knee = { x: L.kn.x, y: L.kn.y - 1.2 * u };
+        const P = (ex: number, ey: number, hx3: number, hy3: number) => ({ s0: A.s0, el: { x: ex, y: ey }, ha: { x: hx3, y: hy3 } });
+        switch (o.sit) {
+          case 0: return P(knee.x + so * 0.4 * u, knee.y - 2.6 * u, hx + so * 1.3 * u, knee.y + 2.6 * u);          // elbows on the knees, hands together between them
+          case 2: return P(A.s0.x + so * 0.16 * Lu, A.s0.y + 0.86 * Lu, sh.x - so * 4.4 * u, sh.y + (s > 0 ? 10.4 : 11.8) * u);   // arms crossed
+          case 3: return s > 0 ? P(knee.x + so * 0.2 * u, knee.y - 1.6 * u, sh.x + so * 1.4 * u, sh.y - 3.4 * u) : P(knee.x + so * 0.6 * u, knee.y - 3 * u, hx + so * 0.6 * u, knee.y + 0.4 * u);   // chin in hand
+          case 4: return P(A.s0.x + so * 0.3 * Lu, A.s0.y + 0.88 * Lu, knee.x, knee.y);
+          case 5: return P(A.s0.x + so * 0.42 * Lu, A.s0.y + 0.8 * Lu, sh.x + so * 1.5 * u, sh.y + 5.6 * u);
+          case 6: return P(A.s0.x + so * 0.75 * Lu, A.s0.y - 0.55 * Lu, sh.x + so * 2.6 * u, sh.y - 10 * u);
+          default: return P(A.s0.x + so * 0.34 * Lu, A.s0.y + 0.9 * Lu, (A.s0.x + knee.x * 2) / 3 + so * 0.5 * u, knee.y - 1.4 * u);
+        }
+      };
+      AA = set(1, AA, LA); AB = set(-1, AB, LB);
+    } else if (!side && (pose === 'sit' || pose === 'rest') && !R1) {
+      const rest = (s: number, A: typeof AA) => { const so = s * (view === 'back' ? -1 : 1); return { s0: A.s0, el: { x: A.s0.x + so * 0.25 * Lu, y: A.s0.y + 0.92 * Lu }, ha: { x: hx + so * (hipW / 2 + 0.5 * u), y: LA.kn.y - 1.5 * u } }; };
+      AA = rest(1, AA); AB = rest(-1, AB);
+    }
+    // hands on the head, seen from the front: elbows up and out, the hands on top of the head
+    if (!side && pose === 'dismay' && !R1) {
+      const top = (s: number, A: typeof AA) => { const so = s * (view === 'back' ? -1 : 1); return { s0: A.s0, el: { x: A.s0.x + so * 0.75 * Lu, y: A.s0.y - 0.55 * Lu }, ha: { x: sh.x + so * 2.6 * u, y: sh.y - 10.5 * u } }; };
+      AA = top(1, AA); AB = top(-1, AB);
+    }
+    // gestures at the face, seen from the front: the forearm folds in, the hand comes to the face
+    if (!side && !R1 && (pose === 'nightnight' || pose === 'goggles' || pose === 'shh')) {
+      const bk = view === 'back' ? -1 : 1;
+      const toFace = (s: number, A: typeof AA, hx3: number, hy3: number) => { const so = s * bk; return { s0: A.s0, el: { x: A.s0.x + so * 0.55 * Lu, y: A.s0.y + 0.45 * Lu }, ha: { x: hx3, y: hy3 } }; };
+      if (pose === 'nightnight') { AA = toFace(1, AA, sh.x + bk * 5.2 * u, sh.y - 6.5 * u); AB = toFace(-1, AB, sh.x + bk * 4.6 * u, sh.y - 5 * u); }
+      else if (pose === 'goggles') AB = toFace(-1, AB, sh.x - bk * 2.2 * u, sh.y - 9.5 * u);
+      else AA = toFace(1, AA, sh.x + bk * 0.4 * u, sh.y - 6.2 * u);
+    }
+    // heads are about the same size on everybody: a seven-footer is tall in the legs and the body, not the head
+    const head = { x: sh.x + Math.sin(lean) * 4 * u * f * sx, y: sh.y - 3.3 * u - 7 * uh + (side ? 0 : Math.sin(lean) * 2 * u) };
 
+    return { LA, LB, hipC, sh, AA, AB, head, sA: AA.s0, sB: AB.s0 };
+  };
+  const shW = (18.6 + 5.4 * build) * u * (yawed ? 1.16 * Math.sqrt(w * w + 0.47 * (1 - w * w)) : side ? 0.96 : 1.16), hipW = (11.6 + 2 * build) * u * (yawed ? 1.15 * Math.sqrt(w * w + 0.6 * (1 - w * w)) : side ? 1 : 1.15);
+  let K0 = !yawed ? skel(side, view, true) : w <= 0.02 ? skel(true, 'side', true) : skel(false, ends, !part);
+  if (yawed && w > 0.02) {
+    // (the hands are named the other way round when his right one leads)
+    const F = K0, S0 = part ? skel(true, 'side', true) : null, flip = mir;
+    type V = { x: number; y: number };
+    const mix = (a: V | null, c: V): V => { const fxx = flip ? 2 * X - c.x : c.x; return a ? { x: X + aC * (a.x - X) + w * (fxx - X), y: a.y + (c.y - a.y) * w * w } : { x: fxx, y: c.y }; };
+    const mL = (a: typeof F.LA | null, c: typeof F.LA) => ({ h: mix(a && a.h, c.h), kn: mix(a && a.kn, c.kn), an: mix(a && a.an, c.an), sa: c.sa });
+    const mA = (a: typeof F.AA | null, c: typeof F.AA) => { const dx = a ? (flip ? -1 : 1) * (c.s0.x - F.sh.x) * w * 0.42 * (1 - w) : 0, g = (m: V) => ({ x: m.x + dx, y: m.y }); return { s0: g(mix(a && a.s0, c.s0)), el: g(mix(a && a.el, c.el)), ha: g(mix(a && a.ha, c.ha)) }; };   // (the shoulders stand out from the chest at every angle)
+    K0 = { LA: mL(S0 && S0.LA, F.LA), LB: mL(S0 && S0.LB, F.LB), hipC: mix(S0 && S0.hipC, F.hipC), sh: mix(S0 && S0.sh, F.sh), AA: mA(S0 && S0.AA, F.AA), AB: mA(S0 && S0.AB, F.AB), head: mix(S0 && S0.head, F.head), sA: F.sA, sB: F.sB };
+    K0.sA = K0.AA.s0; K0.sB = K0.AB.s0;
+  }
+  const { LA, LB, hipC, sh, AA, AB, head } = K0;
+  const shoulder = (s: number) => (s > 0 ? K0.sA : K0.sB);
+  /** which way his side with this leg or arm points: across the picture, and toward us */
+  const outOf = (isA: boolean) => { const right = isA === mir; return yawed ? { x: right ? -sY : sY, z: right ? cY : -cY } : side ? { x: 0, z: isA ? 1 : -1 } : { x: (isA ? 1 : -1) * (view === 'back' ? -1 : 1), z: 0 }; };
+  const chest = yawed ? cY * 4.6 * Math.min(1, 0.35 + w) * (view === 'back' ? -1 : 1) : side ? 0.8 * f : 0;   // the middle of his chest (or back), as we see it
   // ---- parts
   const drawLeg = (L: typeof LA, back: boolean) => {
     const sk = back ? skinD : skin;
@@ -700,19 +734,20 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     { const scol = sc === '#f2f2f2' || sc === '#f4f4f4' ? '#e6e6e3' : sc; limb(ctx, sxk, syk, L.an.x, L.an.y, 4.1 * u * Math.min(1.12, lw), 3.7 * u, back ? shade(scol, 0.86) : scol); limb(ctx, sxk - 2 * u, syk + 0.3 * u, sxk + 2 * u, syk + 0.3 * u, 0.6 * u, 0.6 * u, shade(scol, 0.82)); }   // the sock, a ribbed cuff on top
     if (sockH > 9 * u) for (const t of [0.12, 0.3]) { const yy = syk + (L.an.y - syk) * t, xx = sxk + (L.an.x - sxk) * t; limb(ctx, xx - 2.3 * u, yy, xx + 2.3 * u, yy, 1.1 * u, 1.1 * u, t < 0.2 ? k.trim : k.trim2 === '#ffffff' ? k.trim : shade(k.trim, 0.7)); }
     // shoe: upper, toe cap, sole, laces, accent stripe – turned about the ankle
-    const ft = L === LA ? ftA : ftB, turned = Math.abs(ft) > 0.03;
-    if (turned) { ctx.save(); ctx.translate(L.an.x, L.an.y); if (side) ctx.rotate(ft * f); else ctx.scale(1, 1 + 0.75 * Math.max(0, Math.sin(ft))); ctx.translate(-L.an.x, -L.an.y); }
+    const ft = L === LA ? ftA : ftB, turned = Math.abs(ft) > 0.03, prof = yawed ? w < 0.86 : side;   // (the shoe is seen from its side until he is nearly face-on)
+    const oS = outOf(L === LA).x;
+    if (turned) { ctx.save(); ctx.translate(L.an.x, L.an.y); if (prof) ctx.rotate(ft * f * (yawed ? Math.max(0.35, aC) : 1)); else ctx.scale(1, 1 + 0.75 * Math.max(0, Math.sin(ft))); ctx.translate(-L.an.x, -L.an.y); }
     const shoe = b.shoe ?? '#f4f4f4';
-    const dir = side ? f : (L === LA ? 0.35 : -0.35) * (view === 'back' ? -1 : 1);
-    const len = side ? 7.3 * u : 3.8 * u;
-    const toe = L.an.x + len * Math.sign(dir || 1) * (side ? 1 : Math.abs(dir) * 2.6), heel = L.an.x - (side ? 2.5 * u * f : 1.6 * u * Math.sign(dir || 1));
+    const dir = prof ? f : 0.35 * (oS || 1);
+    const len = prof ? (yawed ? 4.1 + 3.2 * aC : 7.3) * u : 3.8 * u;
+    const toe = L.an.x + len * Math.sign(dir || 1) * (prof ? 1 : Math.abs(dir) * 2.6), heel = L.an.x - (prof ? 2.5 * u * f : 1.6 * u * Math.sign(dir || 1));
     const fy = L.an.y + 2.8 * u;
     const sh2 = back ? shade(shoe, 0.82) : shoe;
     const hiT = b.shoeHigh ? 2.4 * u : 0;   // a high-top's collar comes up over the ankle
-    const fxc = L.an.x + (side ? 0 : Math.sign(dir || 1) * 0.7 * u);   // (from the front the toes point out a little)
+    const fxc = L.an.x + (prof ? 0 : Math.sign(dir || 1) * 0.7 * u);   // (from the front the toes point out a little)
     // the shoe's upper: a rounded heel counter, the collar, laces sloping down to a rounded toe box
     ctx.fillStyle = sh2; ctx.beginPath();
-    if (side) {
+    if (prof) {
       ctx.moveTo(heel, fy);
       ctx.quadraticCurveTo(heel - 0.6 * u * f, fy - 1.8 * u, heel + 0.2 * u * f, L.an.y - 0.8 * u - hiT);
       ctx.lineTo(L.an.x + 1.6 * u * f, L.an.y - 1.1 * u - hiT * 0.7);
@@ -727,12 +762,12 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
       ctx.lineTo(fxc + 3.3 * u, fy);
     }
     ctx.closePath(); ctx.fill();
-    if (!side && !back) limb(ctx, L.an.x - 1.6 * u, L.an.y - 0.9 * u - hiT, L.an.x + 1.6 * u, L.an.y - 0.9 * u - hiT, 0.5 * u, 0.5 * u, shade(shoe, 0.7));   // the collar, from the front
-    const x0 = side ? Math.min(heel, toe) : fxc - 3.3 * u, w0 = side ? Math.abs(toe - heel) + 0.5 * u : 6.6 * u;
+    if (!prof && !back) limb(ctx, L.an.x - 1.6 * u, L.an.y - 0.9 * u - hiT, L.an.x + 1.6 * u, L.an.y - 0.9 * u - hiT, 0.5 * u, 0.5 * u, shade(shoe, 0.7));   // the collar, from the front
+    const x0 = prof ? Math.min(heel, toe) : fxc - 3.3 * u, w0 = prof ? Math.abs(toe - heel) + 0.5 * u : 6.6 * u;
     rect(ctx, x0, fy - 1.5 * u, w0, 1.5 * u, back ? '#8e8e8e' : b.sole ?? (shoe === '#f4f4f4' ? '#d6d6d6' : '#ececec'));
     if (!back) rect(ctx, x0, fy - 1.5 * u, w0, 0.45 * u, shade(shoe, 0.7));   // the line where the upper meets the sole
-    if (!back && side) limb(ctx, heel, L.an.y - 1 * u - hiT, L.an.x + 2 * u * f, L.an.y - 1.2 * u - hiT * 0.7, 0.6 * u, 0.6 * u, shade(shoe, 0.72));   // the collar
-    if (!back && side) {
+    if (!back && prof) limb(ctx, heel, L.an.y - 1 * u - hiT, L.an.x + 2 * u * f, L.an.y - 1.2 * u - hiT * 0.7, 0.6 * u, 0.6 * u, shade(shoe, 0.72));   // the collar
+    if (!back && prof) {
       limb(ctx, L.an.x + 0.4 * u * f, L.an.y - 0.6 * u, L.an.x + 2.6 * u * f, fy - 2.2 * u, 0.6 * u, 0.6 * u, shade(shoe, 0.6));
       limb(ctx, heel + 1.2 * u * f, fy - 2.2 * u, toe - 1.6 * u * f, fy - 1.6 * u, 0.9 * u, 0.9 * u, b.shoe2 ?? (shoe === '#f4f4f4' ? k.trim : '#f4f4f4'));
     }
@@ -750,7 +785,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     const P = (q: number, side2: number, w: number, dn = 0): [number, number] => [L.h.x + bx * l * q + nx * side2 * w / 2, L.h.y + by * l * q + ny * side2 * w / 2 + dn];
     const wst = hipW / 2 + 0.9 * u, A: [number, number] = [Math.max(L.h.x - w0 / 2, hipC.x - wst), tY], D: [number, number] = [Math.min(L.h.x + w0 / 2, hipC.x + wst), tY];
     const lowR = ny < 0 ? hang : 0, lowL = ny > 0 ? hang : 0;                // the underside of a raised thigh: the cloth falls away from it
-    const lag = side && amp > 0.1 ? -f * amp * 1.5 * u * Math.cos(L === LA ? ps : pb) * t : 0;   // (the hem swings after the leg)
+    const lag = aC > 0.3 && amp > 0.1 ? -cY * amp * 1.5 * u * Math.cos(L === LA ? ps : pb) * t : 0;   // (the hem swings after the leg)
     const lagP = (q: [number, number]): [number, number] => [q[0] + lag, q[1] + Math.abs(lag) * 0.15];
     const B = lagP(P(1, 1, w1, lowL * 0.7)), C = lagP(P(1, -1, w1, lowR * 0.7)), mL = P(0.5, 1, (w0 + w1) / 2 + 1.1 * u, lowL * 0.6), mR = P(0.5, -1, (w0 + w1) / 2 + 1.1 * u, lowR * 0.6), hm = P(1, 0, 0);
     const path = () => { ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.quadraticCurveTo(mL[0], mL[1], B[0], B[1]); ctx.quadraticCurveTo(hm[0] + bx * 1.5 * u, hm[1] + by * 1.5 * u + hang * 0.4, C[0], C[1]); ctx.quadraticCurveTo(mR[0], mR[1], D[0], D[1]); ctx.closePath(); };
@@ -762,8 +797,8 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     ctx.save(); path(); ctx.clip(); ctx.lineCap = 'round';
     const curve = (a: [number, number], c: [number, number], b2: [number, number], w: number, cl: string, al: number) => { ctx.globalAlpha = al; ctx.strokeStyle = cl; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo(c[0], c[1], b2[0], b2[1]); ctx.stroke(); };
     // the side panel, widening toward the hem, with a fine edge
-    const so = side ? (f > 0 ? 0.24 : -0.24) : (L === LA ? -0.72 : 0.72) * (view === 'back' ? -1 : 1);
-    if (!back) {
+    const oD = outOf(L === LA), so = -0.72 * oD.x + 0.24 * (side || yawed ? cY : 0);
+    if (!back && oD.z > -0.55) {
       curve(P(0.04, so, w0), P(0.5, so, (w0 + w1) / 2), P(1.05, so * 1.05, w1), 2.5 * u, k.trim, 1);
       curve(P(0.04, so - 0.24, w0), P(0.5, so - 0.24, (w0 + w1) / 2), P(1.05, (so - 0.24) * 1.05, w1), 0.5 * u, k.trim, 0.9);
     }
@@ -778,7 +813,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     curve(P(1.0, 1.1, w1, lowL * 0.7), P(1.05, 0, 0, hang * 0.4), P(1.0, -1.1, w1, lowR * 0.7), 0.8 * u, dk, 0.5);
     ctx.restore();
   };
-  const out = (A: typeof AA) => (A === AA ? -1 : 1) * (view === 'back' ? -1 : 1);
+  const out = (A: typeof AA) => -Math.sign(outOf(A === AA).x || 1);
   const drawArm = (A: typeof AA, back: boolean) => {
     const sk = back ? skinD : skin;
     const w = 5.3 * u * lw;
@@ -815,7 +850,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     if (b.wrist) { const wx = A.el.x + (A.ha.x - A.el.x) * 0.8, wy = A.el.y + (A.ha.y - A.el.y) * 0.8; limb(ctx, wx, wy, A.ha.x - (A.ha.x - A.el.x) * 0.1, A.ha.y - (A.ha.y - A.el.y) * 0.1, w * 0.86, w * 0.86, k.trim); }
     // hand with fingers toward the end of the forearm
     // the hand: a palm along the forearm, the fingers beyond it, the thumb to the side
-    const fl = Math.hypot(A.ha.x - A.el.x, A.ha.y - A.el.y) || 1, wr = side ? (A === AA ? wA : wB) : 0, dx0 = (A.ha.x - A.el.x) / fl, dy0 = (A.ha.y - A.el.y) / fl, a0 = wr ? Math.atan2(dx0 * f, dy0) + wr : 0, dx = wr ? Math.sin(a0) * f : dx0, dy = wr ? Math.cos(a0) : dy0, ang = Math.atan2(dy, dx);
+    const fl = Math.hypot(A.ha.x - A.el.x, A.ha.y - A.el.y) || 1, wr = aC > 0.5 ? (A === AA ? wA : wB) * aC : 0, dx0 = (A.ha.x - A.el.x) / fl, dy0 = (A.ha.y - A.el.y) / fl, a0 = wr ? Math.atan2(dx0 * f, dy0) + wr : 0, dx = wr ? Math.sin(a0) * f : dx0, dy = wr ? Math.cos(a0) : dy0, ang = Math.atan2(dy, dx);
     const hc0 = back ? skinD : skin, hcS = back ? shade(skinD, 0.9) : shade(skin, 0.86);
     const E = (cx2: number, cy2: number, rx2: number, ry2: number, col: string) => { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(cx2, cy2, rx2, ry2, ang, 0, Math.PI * 2); ctx.fill(); };
     const h = 1.32 * u;   // a basketball player's hands are big: palm and fingers about a tenth of his height
@@ -854,11 +889,11 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   };
   const drawTorso = () => {
     const s1 = shoulder(1), s2 = shoulder(-1);
-    const lit = side ? (f > 0 ? s2 : s1) : (s1.x < s2.x ? s1 : s2);
+    const lit = side && !yawed ? (f > 0 ? s2 : s1) : (s1.x < s2.x ? s1 : s2);
     // the trapezius sloping from the neck to the shoulders, then the deltoids (the jersey straps sit on them)
     if (view !== 'back' || true) for (const S0 of [s1, s2]) {
       const dir = Math.sign(S0.x - sh.x) || 1;
-      poly(ctx, [[sh.x + dir * 2.2 * u, sh.y - 3.4 * u], [S0.x - dir * 0.5 * u, S0.y - 1.3 * u], [S0.x, S0.y + 1.2 * u], [sh.x, sh.y + 1.2 * u]], o.ref ? (S0 === lit ? k.jersey : tone(k.jersey, 0.82)) : S0 === lit ? skin : skinD);
+      poly(ctx, [[sh.x + dir * 2.5 * u, sh.y - 4.6 * u], [S0.x - dir * 0.5 * u, S0.y - 1.3 * u], [S0.x, S0.y + 1.2 * u], [sh.x, sh.y + 1.2 * u]], o.ref ? (S0 === lit ? k.jersey : tone(k.jersey, 0.82)) : S0 === lit ? skin : skinD);
     }
     const so1 = side ? 0.84 : 1, in1 = side ? Math.sign(sh.x - s1.x) * 0.7 * u : 0, in2 = side ? Math.sign(sh.x - s2.x) * 0.7 * u : 0;
     oval(ctx, s1.x + in1, s1.y + 0.9 * u, 3.5 * u * lw * so1, 3.4 * u * so1, o.ref ? (s1 === lit ? k.jersey : tone(k.jersey, 0.82)) : s1 === lit ? skin : skinD);
@@ -896,7 +931,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     // armholes, collar
     limb(ctx, tl.x, tl.y, al.x, al.y, 1.4 * u, 1.4 * u, k.trim);
     limb(ctx, tr.x, tr.y, ar.x, ar.y, 1.4 * u, 1.4 * u, k.trim);
-    const nx = sh.x + (side ? 0.8 * u * f : 0);
+    const nx = sh.x + chest * u;
     if (view !== 'back') {
       oval(ctx, nx, sh.y + 0.5 * u, 2.8 * u, 3.4 * u, skinD, -1e9, sh.y + 3.8 * u);
       limb(ctx, nx - 3.4 * u, sh.y - 0.3 * u, nx, sh.y + 4.8 * u, 1.4 * u, 1.4 * u, k.trim);
@@ -908,17 +943,18 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     if (o.num !== false && pose !== 'sit') {
       const big = view === 'back';
       const ty = sh.y + (big ? 15 : 13) * u + Math.sin(lean) * 2 * u;
-      const tx = sh.x + (side ? 1.5 * u * f : 0);
+      const tx = sh.x + (yawed ? chest * (big ? 0.6 : 0.9) * u : side ? 1.5 * u * f : 0);
       const fs = Math.max(8, (big ? 13.5 : 11.5) * u) * (o.crisp ? 1 : 1.24);
       ctx.font = o.crisp ? `800 ${fs}px "IBM Plex Sans", "Arial Narrow", system-ui, sans-serif` : `700 ${fs}px "Barlow Condensed", "Arial Narrow", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.save(); ctx.translate(tx, ty); ctx.rotate(Math.sin(lean) * f * sx * 0.55); ctx.scale(side ? 0.88 : 1, 1); ctx.lineJoin = 'round';
+      ctx.save(); ctx.translate(tx, ty); ctx.rotate(Math.sin(lean) * f * sx * 0.55); ctx.scale(yawed ? 1 - (big ? 0.34 : 0.24) * aC : side ? 0.88 : 1, 1); ctx.lineJoin = 'round';
       if (u > 1.1 && Math.abs(lumHex(k.trim) - lumHex(k.trim2)) > 0.16) { ctx.strokeStyle = k.trim2; ctx.lineWidth = Math.max(1, 1.2 * u); ctx.strokeText(String(b.num), 0, 0); }
       ctx.fillStyle = k.trim; ctx.fillText(String(b.num), 0, 0); ctx.restore();
-      if (big && o.name) { ctx.font = o.crisp ? `${Math.max(6, R(3.6 * u))}px ${o.font}` : `700 ${Math.max(7, 5.6 * u)}px "Barlow Condensed", "Arial Narrow", system-ui, sans-serif`; ctx.fillStyle = k.trim; ctx.fillText(o.name, tx, sh.y + 5.9 * u, 17 * u); }
+      if (big && o.name) { ctx.font = o.crisp ? `${Math.max(6, R(3.6 * u))}px ${o.font}` : `700 ${Math.max(7, 5.6 * u)}px "Barlow Condensed", "Arial Narrow", system-ui, sans-serif`; ctx.fillStyle = k.trim; ctx.fillText(o.name, tx, sh.y + 5.9 * u, 17 * u * (yawed ? 1 - 0.34 * aC : 1)); }
     }
   };
 
   // ---- draw back to front
+  let lastArms: (() => void) | null = null;
   if (side) {
     drawArm(AB, true);
     drawLeg(LB, true);
@@ -927,6 +963,12 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     drawTorso();
     drawShorts(LA, false);
     waist();
+  } else if (yawed && w < 0.9) {
+    // half turned: the far side first. An arm he holds out in front of him is before his chest when he comes toward us, beyond him when he goes away
+    const nearA = outOf(true).z >= 0, N = nearA ? { L: LA, A: AA, r: fA } : { L: LB, A: AB, r: fB }, D = nearA ? { L: LB, A: AB, r: fB } : { L: LA, A: AA, r: fA };
+    const late = sY > 0 && Math.sin(D.r) > 0.5; if (!late) drawArm(D.A, true);
+    drawLeg(D.L, true); drawShorts(D.L, w < 0.7); drawLeg(N.L, false); drawShorts(N.L, false); drawTorso();
+    lastArms = () => { if (late) drawArm(D.A, false); drawArm(N.A, false); };
   } else {
     // seen from behind, hands held out in front of him are beyond his body
     if (view === 'back') { if (Math.sin(fB) > 0.4) drawArm(AB, false); if (Math.sin(fA) > 0.4) drawArm(AA, false); }
@@ -936,23 +978,27 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   }
   if (o.towel && view !== 'back') for (const so of [-1, 1]) { smoothLimb(ctx, [[sh.x + so * 3.2 * u, sh.y - 1.6 * u, 3.2 * u], [sh.x + so * 5 * u, sh.y + 5 * u, 3.9 * u], [sh.x + so * 5.2 * u, sh.y + 13 * u, 3.9 * u]], so > 0 ? shade(o.towel, 0.88) : o.towel, 0); }
   // neck and head
-  smoothLimb(ctx, [[sh.x + (side ? 0.5 * u * f : 0), sh.y + 1 * u, 6.4 * u], [head.x + (side ? -0.3 * u * f : 0), head.y + 5 * u, 4.9 * u]], skinD, 0);
-  if (view !== 'back') limb(ctx, sh.x + (side ? 1.4 * u * f : 0), sh.y, head.x + (side ? 1.4 * u * f : 0), head.y + 5 * u, 1.1 * u, 1.1 * u, skinDD);
+  smoothLimb(ctx, [[sh.x + 0.5 * u * cY, sh.y + 1 * u, 6.4 * u], [head.x - 0.3 * u * cY, head.y + 5 * u, 4.9 * u]], skinD, 0);
+  if (view !== 'back') limb(ctx, sh.x + 1.4 * u * cY, sh.y, head.x + 1.4 * u * cY, head.y + 5 * u, 1.1 * u, 1.1 * u, skinDD);
   if (b.tee && view !== 'back') limb(ctx, sh.x - 2.6 * u, sh.y + 0.4 * u, sh.x + 2.6 * u, sh.y + 0.4 * u, 1.2 * u, 1.2 * u, b.tee);
   if (b.neckTat && view !== 'back') { const ink = shade(skin, 0.55); oval(ctx, sh.x + (side ? 1.2 * u * f : 1.2 * u), sh.y - 1.6 * u, 1.1 * u, 0.9 * u, ink); oval(ctx, sh.x + (side ? 0.2 * u * f : -1.4 * u), sh.y - 2.6 * u, 0.7 * u, 0.6 * u, ink); }
   if (side && Math.abs(hd) > 0.03) { ctx.save(); ctx.translate(head.x - 1.2 * u * f, head.y + 4.5 * uh); ctx.rotate(hd * f); drawHead(ctx, 1.2 * u * f, -4.5 * uh, uh, f, b, skin, skinD, skinL, k, view); ctx.restore(); }
-  else drawHead(ctx, head.x, head.y, uh, o.headTo || f, b, skin, skinD, skinL, k, o.headTo ? 'side' : view);
-  if (side) drawArm(AA, false); else { if (view !== 'back' || Math.sin(fB) <= 0.4) drawArm(AB, false); if (view !== 'back' || Math.sin(fA) <= 0.4) drawArm(AA, false); }
-  return { front: AA.ha, back: AB.ha, head: { x: head.x, y: head.y - 8 * uh }, feet: [{ x: LA.an.x + (side ? 2 * u * f : 0), y: LA.an.y + 2.8 * u }, { x: LB.an.x + (side ? 2 * u * f : 0), y: LB.an.y + 2.8 * u }] };
+  else drawHead(ctx, head.x, head.y, uh, o.headTo || f, b, skin, skinD, skinL, k, o.headTo ? 'side' : view, yawed && !side ? cY : 0);
+  if (lastArms) (lastArms as () => void)(); else if (side) drawArm(AA, false); else { if (view !== 'back' || Math.sin(fB) <= 0.4) drawArm(AB, false); if (view !== 'back' || Math.sin(fA) <= 0.4) drawArm(AA, false); }
+  return { front: AA.ha, back: AB.ha, head: { x: head.x, y: head.y - 8 * uh }, feet: [{ x: LA.an.x + 2 * u * cY, y: LA.an.y + 2.8 * u }, { x: LB.an.x + 2 * u * cY, y: LB.an.y + 2.8 * u }] };
 }
 
-function drawHead(ctx: Ctx, cx: number, cy: number, u: number, f: number, b: Body, skin: string, skinD: string, skinL: string, k: Kit, view: 'side' | 'front' | 'back') {
+function drawHead(ctx: Ctx, cx: number, cy: number, u: number, f: number, b: Body, skin: string, skinD: string, skinL: string, k: Kit, view: 'side' | 'front' | 'back', q = 0) {
+  // (q: seen from the front or the back but turned – how far, and to which side)
   // a human head: a skull a little taller than wide, a jaw that narrows to the chin, the face lit from the upper left
   const rx = 5.5 * u, ry = 6.6 * u;
   const hc = b.hairColor, hcL = shade(hc, 1.35), hcD = shade(hc, 0.72);
   const style = b.hair;
   const side = view === 'side', back = view === 'back';
-  const fx = side ? f : 0;                                   // which way the face points
+  const fx = side ? f : q;                                   // which way the face points
+  const phi = Math.asin(Math.max(-0.95, Math.min(0.95, q))) * 0.86, sg = Math.sign(q) || 1, turned = Math.abs(q) > 0.12;
+  /** a place on the face, from its middle: where it is on the turned head, and how much it is foreshortened */
+  const on = (lat: number) => 5.5 * Math.sin(Math.asin(Math.max(-1, Math.min(1, lat / 5.5))) + phi) * u, thin = (lat: number) => Math.max(0.35, Math.cos(Math.asin(Math.max(-1, Math.min(1, lat / 5.5))) + phi) / Math.cos(Math.asin(lat / 5.5)));
   const jw = 0.82 + 0.12 * (b.build ?? 0.5);                 // a heavier man has a heavier jaw
   const shadow = shade(skin, 0.84), deep = shade(skin, 0.7), hi = shade(skin, 1.09);
   // hair mass behind the head
@@ -979,9 +1025,10 @@ function drawHead(ctx: Ctx, cx: number, cy: number, u: number, f: number, b: Bod
     } else {
       ctx.moveTo(cx - rx, cy - 0.4 * u);
       ctx.bezierCurveTo(cx - rx * 1.02, cy - ry * 1.22, cx + rx * 1.02, cy - ry * 1.22, cx + rx, cy - 0.4 * u);
-      ctx.bezierCurveTo(cx + rx * 0.98, cy + 2.4 * u, cx + rx * 0.8 * jw, cy + 4.6 * u, cx + 1.6 * u, cy + 6.3 * u);
-      ctx.quadraticCurveTo(cx, cy + 6.8 * u, cx - 1.6 * u, cy + 6.3 * u);
-      ctx.bezierCurveTo(cx - rx * 0.8 * jw, cy + 4.6 * u, cx - rx * 0.98, cy + 2.4 * u, cx - rx, cy - 0.4 * u);
+      const ch = back ? 0 : q * 2 * u;   // the chin goes with the face
+      ctx.bezierCurveTo(cx + rx * 0.98, cy + 2.4 * u, cx + rx * 0.8 * jw + ch * (q > 0 ? 0.35 : 1), cy + 4.6 * u, cx + 1.6 * u + ch, cy + 6.3 * u);
+      ctx.quadraticCurveTo(cx + ch, cy + 6.8 * u, cx - 1.6 * u + ch, cy + 6.3 * u);
+      ctx.bezierCurveTo(cx - rx * 0.8 * jw + ch * (q < 0 ? 0.35 : 1), cy + 4.6 * u, cx - rx * 0.98, cy + 2.4 * u, cx - rx, cy - 0.4 * u);
       ctx.closePath();
     }
   };
@@ -1004,13 +1051,22 @@ function drawHead(ctx: Ctx, cx: number, cy: number, u: number, f: number, b: Bod
   ctx.restore();
   // ears
   if (side) { oval(ctx, cx - f * 1.4 * u, cy + 0.9 * u, 1.15 * u, 1.85 * u, shadow); oval(ctx, cx - f * 1.3 * u, cy + 1.0 * u, 0.5 * u, 0.95 * u, deep); }
+  else if (turned) { const ex = cx + (back ? sg : -sg) * rx * Math.cos(phi) * (back ? 0.9 : 0.86); oval(ctx, ex, cy + 0.9 * u, 1.1 * u, 1.8 * u, back || ex > cx ? shadow : skinD); oval(ctx, ex + 0.1 * u, cy + 1 * u, 0.5 * u, 0.95 * u, deep); }
   else if (!back) { oval(ctx, cx - rx - 0.2 * u, cy + 0.8 * u, 1.0 * u, 1.75 * u, skin); oval(ctx, cx + rx + 0.2 * u, cy + 0.8 * u, 1.0 * u, 1.75 * u, shadow); }
   else { oval(ctx, cx - rx - 0.2 * u, cy + 0.8 * u, 1.0 * u, 1.75 * u, shadow); oval(ctx, cx + rx + 0.2 * u, cy + 0.8 * u, 1.0 * u, 1.75 * u, shadow); }
   // hair: a cap following the skull down to the hairline (over the ears at the back and the sides)
   const cap = (lift: number, line: number, temple = 1) => {
-    if (back) { oval(ctx, cx, cy - lift - 0.6 * u, rx + 0.35 * u, ry + 0.3 * u, hc, -1e9, cy + 2.4 * u); return; }
+    if (back) {
+      // (the hairline curves down to the nape, it is not cut straight across)
+      if (!turned) { oval(ctx, cx, cy - lift - 0.6 * u, rx + 0.35 * u, ry + 0.3 * u, hc, -1e9, cy + 0.7 * u); oval(ctx, cx, cy + 0.6 * u, rx * 0.9, 2.7 * u, hc, cy + 0.5 * u); return; }
+      const ex = cx + sg * rx * (Math.cos(phi) * 0.9 - 0.02);   // (behind the ear hair, before it the cheek)
+      const bx = cx - sg * rx * 0.2;
+      oval(ctx, cx, cy - lift - 0.6 * u, rx + 0.35 * u, ry + 0.3 * u, hc, -1e9, cy - line * 0.7); oval(ctx, cx, cy - lift - 0.6 * u, rx + 0.35 * u, ry + 0.3 * u, hc, -1e9, cy + 0.7 * u, sg > 0 ? -1e9 : ex + 0.5 * u, sg > 0 ? ex - 0.5 * u : 1e9);
+      oval(ctx, ex, cy - line * 0.7, 1.5 * u, 1.9 * u, hc, cy - line * 0.7 - 0.1 * u); oval(ctx, bx, cy + 0.6 * u, rx * 0.82, 2.7 * u, hc, cy + 0.5 * u); return;
+    }
     oval(ctx, cx - fx * 0.3 * u, cy - lift - 0.6 * u, rx + 0.35 * u, ry + 0.3 * u, hc, -1e9, cy - line);
     if (side) oval(ctx, cx, cy - lift - 0.6 * u, rx + 0.35 * u, ry + 0.3 * u, hc, -1e9, cy - 0.2 * u, f > 0 ? -1e9 : cx + 1.4 * u, f > 0 ? cx - 1.4 * u : 1e9);
+    else if (turned) { const ex = cx - sg * rx * Math.cos(phi) * 0.86; oval(ctx, cx, cy - lift - 0.6 * u, rx + 0.35 * u, ry + 0.3 * u, hc, -1e9, cy + 0.9 * u, sg > 0 ? -1e9 : ex + 0.7 * u, sg > 0 ? ex - 0.7 * u : 1e9); if (temple) oval(ctx, ex + sg * 1.1 * u, cy - 1.5 * u, 0.8 * u, 1.7 * u, hc); }
     else if (temple) { oval(ctx, cx - rx + 0.5 * u, cy - 1.3 * u, 0.9 * u, 2.0 * u, hc); oval(ctx, cx + rx - 0.5 * u, cy - 1.3 * u, 0.9 * u, 2.0 * u, hc); }
     // a sheen where the light hits the hair
     oval(ctx, cx - (side ? -f * 0.6 : 1.6) * u, cy - ry * 0.95, rx * 0.4, 0.7 * u, hcL, -1e9, 1e9);
@@ -1032,7 +1088,8 @@ function drawHead(ctx: Ctx, cx: number, cy: number, u: number, f: number, b: Bod
       if (!back) {
         // the faded sides: a shadow of hair over the temples and above the ears, never across the face
         ctx.save(); ctx.globalAlpha = 0.45;
-        if (side) oval(ctx, cx - f * rx * 0.3, cy - 0.9 * u, rx * 0.75, ry * 0.5, hc, cy - 2.6 * u, cy + 0.4 * u, f > 0 ? -1e9 : cx + 0.6 * u, f > 0 ? cx - 0.6 * u : 1e9);
+        if (turned) { const ex = cx - sg * rx * Math.cos(phi) * 0.86; oval(ctx, ex + sg * 0.4 * u, cy - 1.2 * u, 1.3 * u, 1.9 * u, hc); }
+        else if (side) oval(ctx, cx - f * rx * 0.3, cy - 0.9 * u, rx * 0.75, ry * 0.5, hc, cy - 2.6 * u, cy + 0.4 * u, f > 0 ? -1e9 : cx + 0.6 * u, f > 0 ? cx - 0.6 * u : 1e9);
         else { oval(ctx, cx - rx * 0.9, cy - 1 * u, 0.9 * u, 1.8 * u, hc); oval(ctx, cx + rx * 0.9, cy - 1 * u, 0.9 * u, 1.8 * u, hc); }
         ctx.restore();
       }
@@ -1058,17 +1115,23 @@ function drawHead(ctx: Ctx, cx: number, cy: number, u: number, f: number, b: Bod
     rect(ctx, ix - 0.28 * u, cy - 0.42 * u, 0.26 * u, 0.26 * u, '#ffffff');                     // a catch-light
     limb(ctx, ex - (side ? f * 1.1 : 1.3) * u * w, cy - 1.55 * u, ex + (side ? f * 1.2 : 1.3) * u * w, cy - (side ? 1.9 : 1.75) * u, 0.75 * u, 0.5 * u, brow);
   };
-  if (side) eye(cx + f * 3.4 * u, 0.8); else { eye(cx - 2.2 * u); eye(cx + 2.2 * u, 1, true); }
-  if (b.goggles) { limb(ctx, cx - rx, cy - 0.3 * u, cx + rx, cy - 0.3 * u, 2.6 * u, 2.6 * u, '#1d1d22'); if (side) oval(ctx, cx + f * 3.3 * u, cy - 0.3 * u, 1.6 * u, 1.3 * u, '#7fb6d9'); else { oval(ctx, cx - 2.2 * u, cy - 0.3 * u, 1.55 * u, 1.25 * u, '#7fb6d9'); oval(ctx, cx + 2.2 * u, cy - 0.3 * u, 1.55 * u, 1.25 * u, '#7fb6d9'); } }
+  if (side) eye(cx + f * 3.4 * u, 0.8); else if (turned) { for (const l of [-2.2, 2.2]) if (Math.abs(on(l)) < 4.75 * u) eye(cx + on(l), Math.min(thin(l), Math.max(0.3, (5.3 - Math.abs(on(l)) / u) / 1.35)), l * q > 0); } else { eye(cx - 2.2 * u); eye(cx + 2.2 * u, 1, true); }
+  if (b.goggles) { limb(ctx, cx - rx, cy - 0.3 * u, cx + rx, cy - 0.3 * u, 2.6 * u, 2.6 * u, '#1d1d22'); if (side) oval(ctx, cx + f * 3.3 * u, cy - 0.3 * u, 1.6 * u, 1.3 * u, '#7fb6d9'); else for (const l of [-2.2, 2.2]) oval(ctx, cx + on(l), cy - 0.3 * u, 1.55 * u * thin(l), 1.25 * u, '#7fb6d9'); }
   // nose: a lit bridge, a shadow down its far side, nostrils
   if (side) { oval(ctx, cx + f * (rx + 0.5 * u), cy + 2.3 * u, 0.6 * u, 0.4 * u, deep); limb(ctx, cx + f * (rx - 0.2 * u), cy - 0.2 * u, cx + f * (rx + 0.9 * u), cy + 1.7 * u, 0.4 * u, 0.4 * u, hi); }
-  else {
+  else if (turned) {
+    // half turned: the nose stands out to the side he looks
+    const n0 = cx + on(0), n1 = cx + 6.9 * Math.sin(phi) * u;
+    limb(ctx, n0 - sg * 0.1 * u, cy - 0.3 * u, n1, cy + 1.8 * u, 0.7 * u, 1.1 * u, hi);
+    limb(ctx, n0 + sg * 0.75 * u, cy + 0.2 * u, n1 + sg * 0.55 * u, cy + 1.9 * u, 0.35 * u, 0.5 * u, shadow);
+    oval(ctx, n1 - sg * 0.35 * u, cy + 2.4 * u, 0.5 * u, 0.28 * u, deep);
+  } else {
     limb(ctx, cx - 0.2 * u, cy - 0.2 * u, cx - 0.3 * u, cy + 1.9 * u, 0.45 * u, 0.55 * u, hi);
     limb(ctx, cx + 0.6 * u, cy + 0.2 * u, cx + 0.9 * u, cy + 2.1 * u, 0.6 * u, 0.8 * u, shadow);
     oval(ctx, cx - 0.7 * u, cy + 2.45 * u, 0.42 * u, 0.26 * u, deep); oval(ctx, cx + 0.7 * u, cy + 2.45 * u, 0.42 * u, 0.26 * u, deep);
   }
   const fac = b.facial;
-  const mx = side ? cx + f * (rx - 0.75 * u) : cx, mw = side ? 1.05 * u : 2.0 * u, my = cy + 3.9 * u;
+  const mx = side ? cx + f * (rx - 0.75 * u) : cx + 5.9 * Math.sin(phi) * u, mw = side ? 1.05 * u : 2.0 * u * Math.cos(phi), my = cy + 3.9 * u;
   // facial hair follows the jaw (clipped to the head's outline)
   ctx.save(); head(); ctx.clip();
   if (fac === 'beard' || fac === 'longbeard') {
@@ -1079,8 +1142,8 @@ function drawHead(ctx: Ctx, cx: number, cy: number, u: number, f: number, b: Bod
     oval(ctx, mx, my + 0.3 * u, mw * 0.9, 0.9 * u, shade(skin, 0.75));   // the mouth shows through
   } else if (fac === 'stubble') { ctx.save(); ctx.globalAlpha = 0.35; ctx.fillStyle = hc; ctx.fillRect(cx - rx * 1.2, cy + 2.4 * u, rx * 2.4, 6 * u); ctx.restore(); }
   ctx.restore();
-  if (fac === 'longbeard') { ctx.fillStyle = hc; ctx.beginPath(); ctx.ellipse(cx + fx * 1.4 * u, cy + 6.4 * u, (side ? 2.6 : 3.4) * u, 2.2 * u, 0, 0, Math.PI * 2); ctx.fill(); }
-  if (fac === 'goatee' || fac === 'chin') oval(ctx, cx + fx * (rx * 0.75), cy + 5.5 * u, 1.5 * u, 1.2 * u, hc);
+  if (fac === 'longbeard') { ctx.fillStyle = hc; ctx.beginPath(); ctx.ellipse(cx + fx * 1.9 * u, cy + 6.4 * u, (side ? 2.6 : 3.4) * u, 2.2 * u, 0, 0, Math.PI * 2); ctx.fill(); }
+  if (fac === 'goatee' || fac === 'chin') oval(ctx, side ? cx + fx * (rx * 0.75) : cx + 4.6 * Math.sin(phi) * u, cy + 5.5 * u, 1.5 * u, 1.2 * u, hc);
   if (fac === 'mustache' || fac === 'goatee' || fac === 'beard' || fac === 'longbeard') limb(ctx, mx - mw * 0.7, my - 0.5 * u, mx + mw * 0.7, my - 0.5 * u, 0.7 * u, 0.7 * u, hc);
   // lips: a dark line between them, a fuller lower lip in light
   const lipD = shade(skin, 0.55), lipL = mixHex(shade(skin, 0.86), '#b8605a', 0.22);
