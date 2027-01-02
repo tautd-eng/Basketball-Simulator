@@ -64,6 +64,12 @@ export interface AthOpts {
   xk?: string;        // … how: 'cross' in front, 'btl' between the legs, 'btb' behind the back
   va?: number;        // 0..1, his own way of doing things
   sit?: number;       // how he sits: 0 leaning in, 1 back in the chair, 2 arms crossed, 3 chin in hand, 4 hands on the knees, 5 clapping, 6 hands on the head
+  v?: number;         // how fast he goes, feet a second (the stride is built from it)
+  mx?: number; my?: number;   // the way he moves in the picture (a unit step: to the right, toward us) – for a man who slides
+  across?: number;    // how much of his way goes across the picture (0 … 1): his steps cover just that much of it
+  roll?: number;      // the whole body leaning over his feet, to the right of the picture (radians): into a start, a stop or a bend
+  tm?: number;        // a running clock: what goes on by itself (breathing, shifting his weight)
+  look?: number;      // where his eyes are: the heading of the head (degrees, like yaw)
   headTo?: number;    // the head alone turned to the left (-1) or the right (1)
   towel?: string;     // a towel round the neck
   tilt?: number;      // extra lean from speeding up (+, into it) or putting on the brakes (−, sitting back)
@@ -217,10 +223,38 @@ function oval(ctx: Ctx, cx: number, cy: number, rx: number, ry: number, c: strin
   if (clip) ctx.restore();
 }
 
-/** The foot through a running stride (0 = the leg passing under him, a quarter on = out in front, a half = standing on it,
- *  three quarters = pushing off the toes). */
-const FOOTK = [1.15, 0.5, -0.2, 0, 0, 0.28, 0.95, 1.3];
-const FOOT = (ph: number) => { const x = ((ph / (Math.PI * 2)) % 1 + 1) % 1 * 8, i = Math.floor(x), f = x - i, e = f * f * (3 - 2 * f); return FOOTK[i % 8] + (FOOTK[(i + 1) % 8] - FOOTK[i % 8]) * e; };
+// ------------------------------------------------------------------ how a man runs
+const tab = (T: [number, number][], v: number) => { if (v <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (v <= T[i][0]) return T[i - 1][1] + (T[i][1] - T[i - 1][1]) * (v - T[i - 1][0]) / (T[i][0] - T[i - 1][0]); return T[T.length - 1][1]; };
+/** feet of floor covered in a full stride (two steps) at so many feet a second: short quick steps at a walk, long ones at a sprint */
+const STRIDE: [number, number][] = [[0, 2.2], [3, 3.5], [5, 4.8], [8, 6.4], [11, 8], [15, 10], [19, 11.6], [24, 13.2], [30, 14.8]];
+/** … and how much of it each foot spends on the floor: a walker always has one down, a sprinter mostly neither */
+const DUTY: [number, number][] = [[0, 0.64], [3, 0.62], [5, 0.56], [8, 0.43], [11, 0.365], [15, 0.3], [19, 0.258], [24, 0.226], [30, 0.2]];
+export const strideOf = (v: number, k = 1) => tab(STRIDE, v) * k;
+/** sliding on defence: small quick steps, feet never together */
+export const slideOf = (v: number, k = 1) => (1.5 + 0.2 * Math.min(14, v)) * k;
+/** a foot in a defensive slide: on its spot while he goes over it, then a quick low step ahead */
+export const SLIDES = new Set(['stance', 'protect', 'shield', 'backdown']);
+const slideAt = (c0: number, v: number) => { const c = ((c0 % 1) + 1) % 1, du = 0.52, S = Math.min(32, du * slideOf(v) * FTU); if (c < du) return { x: S * (0.5 - c / du), h: 0 }; const s = (c - du) / (1 - du), e = s * s * (3 - 2 * s); return { x: S * (e - 0.5), h: 3.4 * Math.sin(Math.PI * s) }; };
+const FTU = 18.2;   // a foot of floor along the court, in the figure's units (for a man of average height)
+/** Where a foot is in its stride (c = 0 … 1, a half = the body right over it): how far in front of the hip (x), how high the
+ *  sole is off the floor (h), the tilt of the shoe (ft). On the floor it stays where it was put down – the body goes over it –
+ *  then it comes off the toes, folds up under him and reaches forward for the next step. */
+const footAt = (c0: number, v: number, sh: number, g = 1) => {
+  const c = ((c0 % 1) + 1) % 1, LF = tab(STRIDE, v) * FTU * g, du = Math.min(tab(DUTY, v), 58 / LF), S = du * LF, run = Math.max(0, Math.min(1, (v - 5) / 9));
+  const fr = 0.47 - 0.09 * run, c1 = 0.5 - du * fr, c2 = c1 + du, off = 0.62 + 0.2 * run, strike = -0.3 + 0.34 * run;   // (touching down on the heel at a walk, flat or on the ball of the foot at a run)
+  const toe = (q: number) => off * Math.pow(Math.max(0, (q - 0.5) / 0.5), 1.7), slip = (f: number) => (f > 0 ? 6.2 * (1 - Math.cos(f)) + 2.8 * Math.sin(f) : 0);
+  let t = c - c1; if (t < 0) t += 1;
+  if (t <= du) { const q = t / du, ft = q < 0.16 ? strike * (1 - q / 0.16) : toe(q); return { x: S * (fr - q) + sh + slip(ft), h: 0, ft }; }
+  const s = (t - du) / (1 - du), s2 = s * s, s3 = s2 * s, V = -S / du * (1 - du);
+  const x0 = -S * (1 - fr) + sh + slip(off), x1 = S * fr + sh, m0 = V * (0.42 - 0.2 * run), m1 = V * (0.5 - 0.28 * run);
+  const x = (2 * s3 - 3 * s2 + 1) * x0 + (s3 - 2 * s2 + s) * m0 + (-2 * s3 + 3 * s2) * x1 + (s3 - s2) * m1;
+  const H = 4.5 + 21 * run + 6 * Math.max(0, Math.min(1, (v - 14) / 10)), h = H * Math.pow(Math.sin(Math.PI * Math.pow(s, 0.7)), 1.15);
+  const ft = s < 0.22 ? off + (0.35 + 0.25 * run) * Math.sin(Math.PI * s / 0.44) : (() => { const q = Math.min(1, (s - 0.22) / 0.55), e = q * q * (3 - 2 * q), top = off + 0.35 + 0.25 * run, up = -0.12; return q < 1 ? top + (up - top) * e : up + (strike - up) * ((s - 0.77) / 0.23); })();
+  void c2; return { x, h: Math.max(0, h), ft };
+};
+/** two bones from the hip to the ankle: how the thigh and the knee have to be for the foot to be there (x forward, y down) */
+const ikLeg = (x: number, y: number, bone: number): [number, number] => { const D = Math.max(bone * 0.35, Math.min(bone * 1.995, Math.hypot(x, y))), half = Math.acos(D / (2 * bone)); return [Math.atan2(x, y) + half, half * 2]; };
+const soleOf = (f: number) => (f > 0 ? 2.8 * Math.cos(f) + 6.2 * Math.sin(f) : 2.8 * Math.cos(f) - 2.2 * Math.sin(f));
 /** how far the fingers are spread: a hand in a passing lane, up in a shooter's face or waiting for the ball is open */
 const OPEN: Record<string, number> = { stance: 0.9, contest: 1, block: 1, jump: 0.9, reb: 1, boxout: 0.7, ready: 0.75, deny: 0.9, dribble: 0.75, triple: 0.5, gather: 0.5, chin: 0.5, pass: 0.45, bpass: 0.4, swipe: 0.8, shoot: 0.6, follow: 0.35, layup: 0.6, dunk: 0.5, tip: 0.8, hang: 0, contestlow: 0.8, shrug: 0.9, protest: 0.9 };
 const handOpen = (p: string) => OPEN[p] ?? 0.12;
@@ -242,7 +276,7 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   const pose = o.pose;
   // ---- skeleton
   const Lt = 24 * u, Ls = 24 * u, Lu = 16.5 * u, Lf = 15.5 * u, torso = 31 * u;
-  const amp = Math.min(1, o.amp);
+  const amp = Math.min(1, o.amp), spd = o.v ?? amp * 15;
   const ps = o.ph + (yawed && !mir ? Math.PI : 0), pb = ps + Math.PI;
   const air = o.air;
   const sm = (x: number) => { const c = x < 0 ? 0 : x > 1 ? 1 : x; return c * c * (3 - 2 * c); };
@@ -258,20 +292,20 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     let ftA = 0, ftB = 0;                                       // the feet: 0 = flat, + = toes down
     let wA = 0, wB = 0;                                         // the wrists: + = bent back, − = snapped forward
     let up2 = 0;                                                // both feet off the floor for a moment (running)
+    let lev = pose !== 'sit' && pose !== 'fall' ? 1 : 0;   // both feet on the floor (a runner's are where his stride has them)
+    let slA = 0, slB = 0;                                       // a slide: how far each foot is ahead along the way he goes
     let hd = 0, tw = 0;                                         // the head's nod (− = looking up) and the shoulders' turn against the hips
-    const runLegs = () => {
-      // a runner's stride: the knee drives up in front (more than the leg pushes back behind), the heel folds up
-      // under the hip as the leg comes through, the support leg nearly straight under him
-      // (a walk is a real step too, only shorter and with the knee lower: nobody glides along on straight legs)
-      const A = sm(amp / 0.1) * (0.38 + 0.62 * amp), kl = 0.45 + 0.55 * Math.min(1, amp * 1.4);
-      const bend = (q: number) => A * (0.16 + 1.45 * kl * Math.pow(Math.max(0, Math.cos(q - 0.15)), 1.3) + 0.16 * Math.max(0, -Math.cos(q))) + 0.06;
-      const mid = 0.06 + 0.1 * amp;
-      thA = A * (mid + 0.74 * Math.sin(ps)); bdA = bend(ps);
-      thB = A * (mid + 0.74 * Math.sin(pb)); bdB = bend(pb);
-      up2 = amp * amp * 8.5 * u * sm((Math.abs(Math.sin(ps)) - 0.4) / 0.55);   // a runner leaves the floor between one foot and the other
-      hipY -= 2 * u * amp * Math.abs(Math.sin(ps));
-      lean = 0.06 * amp + 0.12 * amp * amp;
-      ftA = FOOT(ps) * A; ftB = FOOT(pb) * A;
+    /** the legs of a man on the move: each foot stays on its spot of floor while he goes over it; `cr` = how low he runs */
+    const runLegs = (cr = 0) => {
+      lev = 0;
+      const A = sm(spd / 1.6), run = Math.max(0, Math.min(1, (spd - 5) / 9)), sh = Math.max(-7, Math.min(9, -(o.tilt ?? 0) * 34));   // (pushing off his feet are behind him, braking out in front)
+      const c = ps / (Math.PI * 2), g = Math.max(0.8, Math.min(1.5, (o.across ?? aC) / Math.max(0.3, aC))), a = footAt(c, spd, sh, g), b = footAt(c + 0.5, spd, sh, g), bob = Math.cos(4 * Math.PI * (c - 0.5));
+      const hip = 49.6 - 4.6 * run - cr + (run < 0.25 ? 0.9 : -0.9 - 1.5 * run) * bob;   // at a walk he rises over the standing leg, at a run he sinks on it and is highest in flight
+      const la = ikLeg(a.x, hip - a.h - soleOf(a.ft), 24), lb = ikLeg(b.x, hip - b.h - soleOf(b.ft), 24);
+      thA = la[0] * A + 0.04 * (1 - A); bdA = la[1] * A + 0.06 * (1 - A); thB = lb[0] * A - 0.04 * (1 - A); bdB = lb[1] * A + 0.06 * (1 - A);
+      ftA = a.ft * A; ftB = b.ft * A;
+      up2 = Math.min(a.h, b.h) * A * u;
+      lean = 0.05 * amp + 0.13 * amp * amp;
       tw = 0.9 * amp * Math.sin(ps); hd = -lean * 0.45;
     };
     /** in the air: the push off the toes, the legs trailing loose, then reaching for the floor */
@@ -290,19 +324,33 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
       uA = mx2(uA, o.xk === 'btb' ? -0.55 : 0.35, k); fA = mx2(fA, lowA, k); uB = mx2(uB, o.xk === 'btb' ? -0.6 : 0.25, k); fB = mx2(fB, lowB, k); spreadB *= 1 - 0.6 * k; wA = mx2(wA, 0.1, k);
     };
     /** low and guarded, on the move: short steps, the feet never cross */
-    const shuffle = () => { if (amp < 0.1) return; const m = Math.min(1, amp * 2.4), q = Math.sin(ps); thA += 0.2 * m * q; thB -= 0.2 * m * q; bdA += 0.34 * m * Math.max(0, Math.cos(ps)); bdB += 0.34 * m * Math.max(0, -Math.cos(ps)); ftB += 0.3 * m * Math.max(0, q); };
+    /** both soles on the boards: the shorter leg reaches down for it, and comes up on its toes when it is too far back */
+    const plant = () => {
+      const X2 = [Math.sin(thA) * 24 + Math.sin(thA - bdA) * 24, Math.sin(thB) * 24 + Math.sin(thB - bdB) * 24], Y2 = [Math.cos(thA) * 24 + Math.cos(thA - bdA) * 24, Math.cos(thB) * 24 + Math.cos(thB - bdB) * 24], F2 = [ftA, ftB];
+      const most = (i: number) => Math.sqrt(Math.max(0, 47.7 * 47.7 - X2[i] * X2[i])), y = Math.min(Math.max(Y2[0] + soleOf(ftA), Y2[1] + soleOf(ftB)), most(0) + soleOf(Math.max(ftA, 0.7)), most(1) + soleOf(Math.max(ftB, 0.7)));
+      for (const i of [0, 1]) { let ft = F2[i]; for (let n = 0; n < 7 && y - soleOf(ft) > most(i); n++) ft = Math.max(ft, 0) + 0.12; const [th, bd] = ikLeg(X2[i], y - soleOf(ft), 24); if (i) { thB = th; bdB = bd; ftB = ft; } else { thA = th; bdA = bd; ftA = ft; } }
+    };
+    const shuffle = () => {
+      if (spd < 1) return;
+      const k = sm((spd - 1) / 1.5), mx = o.mx ?? f, my = o.my ?? 0, mf = mx * cY + my * sY, c = ps / (Math.PI * 2), a = slideAt(c, spd), b = slideAt(c + 0.42, spd);
+      plant(); lev = 0;
+      const go = (th: number, bd: number, q: { x: number; h: number }): [number, number] => { const x = Math.sin(th) * 24 + Math.sin(th - bd) * 24, y = Math.cos(th) * 24 + Math.cos(th - bd) * 24; return ikLeg(x + mf * q.x * k, y - q.h * k, 24); };
+      [thA, bdA] = go(thA, bdA, a); [thB, bdB] = go(thB, bdB, b);
+      slA = a.x * k; slB = b.x * k; up2 = Math.min(a.h, b.h) * k * u;
+    };
     switch (pose) {
       case 'run': {
         runLegs();
         // arms bent near ninety degrees, swinging from the shoulder against the legs: the hand comes up to the chest
         // in front (the elbow closes) and back past the hip behind (it opens)
         const as = 0.3 + 0.7 * amp;
-        uA = -0.62 * as * Math.sin(ps) - 0.05; fA = uA + 0.3 + 1.1 * Math.sqrt(amp) + 0.6 * Math.sqrt(amp) * Math.max(0, -Math.sin(ps));
-        uB = -0.62 * as * Math.sin(pb) - 0.05; fB = uB + 0.3 + 1.1 * Math.sqrt(amp) + 0.6 * Math.sqrt(amp) * Math.max(0, -Math.sin(pb));
+        const eb = 0.28 + 1.15 * sm((spd - 3.5) / 8), fw = 0.55 * sm((spd - 4) / 9);   // (at a walk they hang nearly straight)
+        uA = -0.62 * as * Math.sin(ps) - 0.05; fA = uA + eb + fw * Math.max(0, -Math.sin(ps));
+        uB = -0.62 * as * Math.sin(pb) - 0.05; fB = uB + eb + fw * Math.max(0, -Math.sin(pb));
         break;
       }
       case 'dribble': {
-        if (amp > 0.15) { runLegs(); hipY += 3.5 * u * amp; lean = 0.2 + 0.1 * amp; hd = -0.16; }   // on the move: lower, chest over the ball
+        if (amp > 0.1) { runLegs(2.5 + 2.5 * amp); lean = 0.16 + 0.12 * amp; hd = -0.14; }   // on the move: lower, chest over the ball
         else { thA = 0.24; bdA = 0.55; thB = -0.15; bdB = 0.4; hipY += 3 * u; lean = 0.14; hd = -0.08; }
         // the hand meets the ball at the top of the bounce, gives with it, and pushes it down from the elbow and the wrist;
         // the off arm is bent up as a bar
@@ -317,18 +365,17 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         splay = 0.07; spreadA = 0.1; spreadB = 0.1; thA = 0.05; bdA = 0.1; thB = -0.03; bdB = 0.08;   // feet under the shoulders, knees unlocked
         break;
       case 'stance':
-        hipY += 0.6 * u * Math.sin(ps * 1.6); // bouncing on his toes
-        hipY += 11 * u; lean = 0.34;
+        hipY += 11 * u; lean = 0.34 + 0.015 * Math.sin(age * 5);
         // a defensive slide: low, both knees bent over the toes, the feet push apart and come back together
-        { const sl = amp > 0.12 ? 0.27 * Math.sin(ps) * Math.min(1, amp * 2) : 0; thA = 0.72 + sl; bdA = 1.05; thB = 0.42 - sl; bdB = 0.86; if (sl) { bdA += 0.3 * Math.max(0, Math.cos(ps)) * Math.min(1, amp * 2); bdB += 0.3 * Math.max(0, -Math.cos(ps)) * Math.min(1, amp * 2); } }   // sitting down in it: both knees out over the toes, shins slanted back
+        thA = 0.72; bdA = 1.05; thB = 0.42; bdB = 0.86; shuffle();   // sitting down in it: both knees out over the toes, shins slanted back
         hd = -0.2;
         // active hands, elbows bent: the front one up at shoulder height in the passing lane, the other low by the
         // hip to swipe at the dribble – and they never stop moving
-        { const hw = Math.sin(ps * 1.4), hw2 = Math.sin(ps * 1.1 + 1.3);
+        { const hw = Math.sin(age * 6.1), hw2 = Math.sin(age * 4.7 + 1.3);
           uA = 0.62 + 0.1 * hw; fA = 2.25 + 0.18 * hw2; uB = 0.38 + 0.06 * hw2; fB = 1.25 + 0.12 * hw; spreadA = 0.6; spreadB = 0.75; splay = 0.42; }
         break;
       case 'shoot': {
-        if (air) airLegs(0.14, 0.46, -0.02, 0.62); else { thA = 0.1; bdA = 0.2; thB = -0.05; bdB = 0.16; ftA = ftB = 0.35; }
+        if (air) airLegs(0.12, 0.3, 0.02, 0.4); else { thA = 0.12; bdA = 0.18; thB = 0.02; bdB = 0.16; ftA = ftB = 0.35; } splay = 0.1;
         // the set point: the elbow under the ball, the wrist cocked, the guide hand on its side; then the arm goes straight up
         // through the ball and the wrist snaps
         const e = rel === undefined ? 0.4 : sm(1 - (rel - 0.01) / 0.15);
@@ -370,16 +417,16 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
       case 'gather': { // the dip before the jump: the knees and hips load, the ball comes up from the hip to the chin
         const a = pose === o.pose && o.t ? Math.min(1, age / Math.max(0.12, age + o.t - 0.12)) : age / 0.42, dip = a < 0.62 ? sm(a / 0.62) : 1 - 0.75 * sm((a - 0.62) / 0.4), up = sm((a - 0.35) / 0.65);
         hipY += 6 * u; lean = 0.08 + 0.12 * dip; hd = -0.12 - 0.1 * up;
-        thA = 0.2 + 0.34 * dip; bdA = 0.4 + 0.72 * dip; thB = -0.08 + 0.12 * dip; bdB = 0.3 + 0.62 * dip; ftB = 0.12 * dip;
+        thA = 0.24 + 0.36 * dip; bdA = 0.42 + 0.72 * dip; thB = 0.1 + 0.3 * dip; bdB = 0.36 + 0.68 * dip; splay = 0.12;
         if (amp > 0.3 && !air) { runLegs(); hipY += 3 * u; lean = 0.16; }   // the two steps into it
         uA = 0.3 + 0.55 * up; fA = 1.35 + 1.0 * up; uB = 0.25 + 0.45 * up; fB = 1.25 + 0.95 * up; wA = 0.5 * up; wB = 0.25;
         break;
       }
       case 'follow': { // the follow-through: the arm stays up, the wrist hangs over the rim, and only then comes down
-        if (air) airLegs(0.14, 0.42, -0.02, 0.58); else { thA = 0.12; bdA = 0.24; thB = -0.06; bdB = 0.2; }
+        if (air) airLegs(0.14, 0.26, 0.03, 0.34); else { thA = 0.14; bdA = 0.24; thB = 0.02; bdB = 0.2; } splay = 0.1;
         const dn = sm((age - 0.55) / 0.4);
         uA = mx2(Math.PI - 0.5, 0.75, dn); fA = mx2(Math.PI - 0.42, 1.65, dn); wA = mx2(-1.35, -0.4, dn);
-        uB = mx2(Math.PI - 1.15, 0.9, sm(age / 0.4)); fB = mx2(Math.PI - 0.7, 1.7, sm(age / 0.4)); spreadA = -0.3; spreadB = 0.3; hd = -0.24 * (1 - dn);
+        uB = mx2(Math.PI - 1.15, 0.62, sm(age / 0.5)); fB = mx2(Math.PI - 0.7, 1.55, sm(age / 0.5)); spreadA = -0.3; spreadB = 0.3; hd = -0.24 * (1 - dn);
         break;
       }
       case 'fade': { // fadeaway: leaning back, arms high
@@ -587,8 +634,10 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
         if (o.sit !== undefined) { lean = [0.62, -0.05, 0, 0.5, 0.12, 0.2, 0.3][o.sit] ?? 0; splay = [0.5, 0.42, 0.3, 0.46, 0.36, 0.4, 0.44][o.sit] ?? 0.3; }
         break;
     }
+    if (lev && !air) plant();
+    if (!splay && !air) splay = pose === 'protect' || pose === 'swipe' ? 0.28 : pose === 'rest' || pose === 'flex' ? 0.2 : pose === 'contest' || pose === 'pass' || pose === 'bpass' ? 0.14 : 0;   // (feet under the shoulders, or wider)
     if (air && !ftA && !ftB) { ftA = 0.55; ftB = 0.75; }   // nobody flies with flat feet
-    return { hipY, lean, thA, bdA, thB, bdB, uA, fA, uB, fB, spreadA, spreadB, splay, ftA, ftB, wA, wB, hd, tw, up2 };
+    return { hipY, lean, thA, bdA, thB, bdB, uA, fA, uB, fB, spreadA, spreadB, splay, ftA, ftB, wA, wB, hd, tw, up2, slA, slB, lev };
   };
   const age = o.age ?? 9;
   const R0 = rigOf(pose, age);
@@ -713,6 +762,27 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
     const mA = (a: typeof F.AA | null, c: typeof F.AA) => { const dx = a ? (flip ? -1 : 1) * (c.s0.x - F.sh.x) * w * 0.42 * (1 - w) : 0, g = (m: V) => ({ x: m.x + dx, y: m.y }); return { s0: g(mix(a && a.s0, c.s0)), el: g(mix(a && a.el, c.el)), ha: g(mix(a && a.ha, c.ha)) }; };   // (the shoulders stand out from the chest at every angle)
     K0 = { LA: mL(S0 && S0.LA, F.LA), LB: mL(S0 && S0.LB, F.LB), hipC: mix(S0 && S0.hipC, F.hipC), sh: mix(S0 && S0.sh, F.sh), AA: mA(S0 && S0.AA, F.AA), AB: mA(S0 && S0.AB, F.AB), head: mix(S0 && S0.head, F.head), sA: F.sA, sB: F.sB };
     K0.sA = K0.AA.s0; K0.sB = K0.AB.s0;
+  }
+  if (yawed && pose !== 'sit') {
+    // the floor seen from above: a foot out toward us is lower in the picture, one behind him higher; and in a slide each foot on its way
+    const slA = mixR('slA'), slB = mixR('slB'), mf = (o.mx ?? f) * cY + (o.my ?? 0) * sY, rx = (o.mx ?? f) - cY * mf, DEP = 0.3, pl = mixR('lev');
+    for (const [L, th, bd, sl, isA] of [[K0.LA, thA, bdA, slA, true], [K0.LB, thB, bdB, slB, false]] as [typeof K0.LA, number, number, number, boolean][]) {
+      const kx = Math.sin(th) * Lt, ax = kx + Math.sin(th - bd) * Ls, latY = (isA === mir ? cY : -cY) * 3.4 * u, q = air ? 0.4 : 1 - 0.62 * pl;   // (a man on his spot has his feet side by side more than one behind the other)
+      const dy = (sY * ax + latY) * DEP * q + ((o.my ?? 0) - sY * mf) * sl * u * DEP, dx = rx * sl * u;
+      L.an = { x: L.an.x + dx, y: L.an.y + dy }; L.kn = { x: L.kn.x + dx * 0.55, y: L.kn.y + sY * kx * DEP * q * 0.6 + latY * DEP * 0.5 * q };
+    }
+  }
+  if (o.tm !== undefined && !air && spd < 5 && pose !== 'sit' && pose !== 'fall') {
+    // nobody is a statue: the weight goes from one foot to the other, he breathes, a defender bounces on his toes – the feet stay where they are
+    const q = (1 - spd / 5) * u, sd = va * 40, low = pose === 'stance' || pose === 'protect' || pose === 'shield' || pose === 'boxout', t = o.tm + sd;
+    const sx2 = (low ? 0.9 * Math.sin(t * 2.3) : 1.5 * Math.sin(t * 0.83) + 0.5 * Math.sin(t * 2.1 + sd)) * q, dy = (low ? 0.75 * Math.sin(t * 6.3) : 0.3 * Math.sin(t * 1.7)) * q, br = (low ? 0.2 * Math.sin(t * 3.1) : 0.45 * Math.sin(t * 1.9)) * q;
+    const mv = (m: { x: number; y: number }, kx: number, ky: number, b2 = 0) => ({ x: m.x + sx2 * kx, y: m.y + dy * ky - br * b2 }), gL = (L: typeof K0.LA) => ({ h: mv(L.h, 1, 1), kn: mv(L.kn, 0.5, 0.5), an: L.an, sa: L.sa }), gA = (A: typeof K0.AA) => ({ s0: mv(A.s0, 1.15, 1, 1), el: mv(A.el, 1.2, 1, 0.8), ha: mv(A.ha, 1.25, 1, 0.6) });
+    K0 = { LA: gL(K0.LA), LB: gL(K0.LB), hipC: mv(K0.hipC, 1, 1), sh: mv(K0.sh, 1.15, 1, 1), AA: gA(K0.AA), AB: gA(K0.AB), head: mv(K0.head, 1.25, 1, 1), sA: mv(K0.sA, 1.15, 1, 1), sB: mv(K0.sB, 1.15, 1, 1) };
+  }
+  if (o.roll) {
+    // leaning over his feet: everything above the floor goes over with him
+    const t = Math.tan(o.roll), go = (m: { x: number; y: number }) => ({ x: m.x + (Y - m.y) * t, y: m.y + (Y - m.y) * (1 - Math.cos(o.roll!)) }), gL = (L: typeof K0.LA) => ({ h: go(L.h), kn: go(L.kn), an: go(L.an), sa: L.sa }), gA = (A: typeof K0.AA) => ({ s0: go(A.s0), el: go(A.el), ha: go(A.ha) });
+    K0 = { LA: gL(K0.LA), LB: gL(K0.LB), hipC: go(K0.hipC), sh: go(K0.sh), AA: gA(K0.AA), AB: gA(K0.AB), head: go(K0.head), sA: go(K0.sA), sB: go(K0.sB) };
   }
   const { LA, LB, hipC, sh, AA, AB, head } = K0;
   const shoulder = (s: number) => (s > 0 ? K0.sA : K0.sB);
@@ -1042,8 +1112,11 @@ export function drawAthlete(ctx: Ctx, X: number, Y: number, o: AthOpts): Hands {
   }
   if (b.tee && view !== 'back') limb(ctx, sh.x - 2.6 * u, sh.y + 0.4 * u, sh.x + 2.6 * u, sh.y + 0.4 * u, 1.2 * u, 1.2 * u, b.tee);
   if (b.neckTat && view !== 'back') { const ink = shade(skin, 0.55); oval(ctx, sh.x + (side ? 1.2 * u * f : 1.2 * u), sh.y - 1.6 * u, 1.1 * u, 0.9 * u, ink); oval(ctx, sh.x + (side ? 0.2 * u * f : -1.4 * u), sh.y - 2.6 * u, 0.7 * u, 0.6 * u, ink); }
-  if (side && Math.abs(hd) > 0.03) { ctx.save(); ctx.translate(head.x - 1.2 * u * f, head.y + 4.5 * uh); ctx.rotate(hd * f); drawHead(ctx, 1.2 * u * f, -4.5 * uh, uh, f, b, skin, skinD, skinL, k, view); ctx.restore(); }
-  else drawHead(ctx, head.x, head.y, uh, o.headTo || f, b, skin, skinD, skinL, k, o.headTo ? 'side' : view, yawed && !side ? cY : 0);
+  if (side && Math.abs(hd) > 0.03 && !(o.look !== undefined && Math.cos(o.look * Math.PI / 180) * f < 0.85)) { ctx.save(); ctx.translate(head.x - 1.2 * u * f, head.y + 4.5 * uh); ctx.rotate(hd * f); drawHead(ctx, 1.2 * u * f, -4.5 * uh, uh, f, b, skin, skinD, skinL, k, view); ctx.restore(); }
+  else if (o.look !== undefined && yawed) {   // his head is turned to what he looks at, whichever way the body goes
+    const lr = o.look * Math.PI / 180, cL = Math.cos(lr), sL = Math.sin(lr), lv = Math.abs(sL) < 0.42 ? 'side' as const : sL > 0 ? 'front' as const : 'back' as const;
+    drawHead(ctx, head.x + (cL - cY) * 0.9 * u, head.y, uh, Math.sign(cL) || f, b, skin, skinD, skinL, k, lv, lv === 'side' ? 0 : cL);
+  } else drawHead(ctx, head.x, head.y, uh, o.headTo || f, b, skin, skinD, skinL, k, o.headTo ? 'side' : view, yawed && !side ? cY : 0);
   if (lastArms) (lastArms as () => void)(); else if (side) drawArm(AA, false); else { if (view !== 'back' || Math.sin(fB) <= 0.4) drawArm(AB, false); if (view !== 'back' || Math.sin(fA) <= 0.4) drawArm(AA, false); }
   return { front: AA.ha, back: AB.ha, head: { x: head.x, y: head.y - 8 * uh }, feet: [{ x: LA.an.x + 2 * u * cY, y: LA.an.y + 2.8 * u }, { x: LB.an.x + 2 * u * cY, y: LB.an.y + 2.8 * u }] };
 }
@@ -1125,12 +1198,12 @@ function drawHead(ctx: Ctx, cx: number, cy: number, u: number, f: number, b: Bod
     return nape;
   };
   const cap = (lift: number, lineU: number, temple = 1, nape = 2.7) => {
-    const line = lineU / u, X2 = rx + 0.35 * u, l = lift + 0.6 * u, N = u > 0.8 ? 18 : 11;
+    const line = lineU / u, X2 = rx + 0.35 * u, l = lift + 0.6 * u, N = u > 0.8 ? 18 : 11, XL = side && f < 0 ? rx * 0.9 : X2, XR = side && f > 0 ? rx * 0.9 : X2;   // (over the forehead it lies close)
     const yL = cy + LN(-Math.PI / 2 - Phi, line, temple, nape) * u, yR = cy + LN(Math.PI / 2 - Phi, line, temple, nape) * u;
     ctx.fillStyle = hc; ctx.beginPath();
-    ctx.moveTo(cx - X2 * (yL > cy + u ? 0.95 : 1), yL); ctx.lineTo(cx - X2, Math.min(yL, cy - 0.5 * u));
-    ctx.bezierCurveTo(cx - X2 * 1.03, cy - ry * 1.18 - l, cx + X2 * 1.03, cy - ry * 1.18 - l, cx + X2, Math.min(yR, cy - 0.5 * u)); ctx.lineTo(cx + X2 * (yR > cy + u ? 0.95 : 1), yR);
-    for (let i = 1; i < N; i++) { const t = Math.PI / 2 - Math.PI * i / N; ctx.lineTo(cx + X2 * Math.sin(t), cy + LN(t - Phi, line, temple, nape) * u); }
+    ctx.moveTo(cx - XL * (yL > cy + u ? 0.95 : 1), yL); ctx.lineTo(cx - XL, Math.min(yL, cy - 0.5 * u));
+    ctx.bezierCurveTo(cx - X2 * 1.03, cy - ry * 1.18 - l, cx + X2 * 1.03, cy - ry * 1.18 - l, cx + XR, Math.min(yR, cy - 0.5 * u)); ctx.lineTo(cx + XR * (yR > cy + u ? 0.95 : 1), yR);
+    for (let i = 1; i < N; i++) { const t = Math.PI / 2 - Math.PI * i / N; ctx.lineTo(cx + (t > 0 ? XR : XL) * Math.sin(t), cy + LN(t - Phi, line, temple, nape) * u); }
     ctx.closePath(); ctx.fill();
     // the side away from the light, and a sheen where it hits
     if (!FLAT) { ctx.save(); ctx.clip(); ctx.globalAlpha = 0.55; ctx.fillStyle = hcD; ctx.beginPath(); ctx.ellipse(cx + rx * 1.05, cy - 0.5 * u, rx * 0.62, ry * 1.25, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 0.5; ctx.fillStyle = hcL; ctx.beginPath(); ctx.ellipse(cx - rx * 0.34, cy - ry * 0.86 - lift, rx * 0.42, 0.95 * u, -0.28, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }

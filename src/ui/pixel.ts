@@ -15,7 +15,7 @@ import { emblemURL, eraColors, splitName } from './emblem';
 import { makeKit } from './kits';
 import { Crew, RefMan, RefScene } from './refs';
 import { SOUND } from './sound';
-import { drawAthleteOutlined as drawAthlete, LOD, shrinkAthleteBuffers, shade, lumHex, Body, Hands, AthPose, Kit } from './athlete';
+import { drawAthleteOutlined as drawAthlete, strideOf, slideOf, SLIDES, LOD, shrinkAthleteBuffers, shade, lumHex, Body, Hands, AthPose, Kit } from './athlete';
 import { AZ, AXC, AFX, AFY, AYF, VZ, AFONT, aproj, depthScale, renderCourt, floorTexture, renderStands, renderEnd, renderGloss, ballPic, softShadow, VX0, VX1, Layer, Stands, End } from './arena';
 
 export const VW = 320, VH = 180;
@@ -127,6 +127,8 @@ const SP: Record<string, [number, number]> = {
 };
 
 /** the officials' shirts: light grey, black at the collar and the sleeves */
+/** poses whose own head movement counts (a shot, a dunk, a fall …) */
+const HEADS = new Set<string>(['shoot', 'shootlow', 'follow', 'fade', 'fadekick', 'hook', 'layup', 'dunk', 'hang', 'fall', 'stumble', 'flex', 'celebrate', 'nightnight', 'goggles', 'shimmy', 'sit', 'rest']);
 const REFKIT: Kit = { jersey: '#a9adb5', trim: '#1b1c21', trim2: '#1b1c21', shorts: '#1b1c21', num: '#1b1c21', edge: '#a9adb5', pat: 'side' };
 const surname = (n: string) => lastOf(n).toUpperCase();
 function posNumOf(pos: string) {
@@ -266,11 +268,16 @@ export class PixelCourt {
   /** A device that cannot keep up gets a lighter picture instead of a jerky one: the figures are repainted less often (they
    *  still move on every frame), with less light on their edges and a simpler reflection. Measured over two seconds; a
    *  phone that merely saves power (30 even frames a second, little work in each) keeps the full picture. */
-  lod = 0; private gN = 0; private gT = 0; private gC = 0;
+  lod = 0;
+  /** every man on the move is painted on every frame, so his standing foot is nailed to the floor; where that costs too much, on every other one */
+  private fluid = true; private fluidOff = 0;
+  private gN = 0; private gT = 0; private gC = 0;
   private gauge(ms: number, cpu: number) {
     this.gT += ms; this.gC += cpu;
     if (++this.gN < 100) return;
     const t = this.gT / this.gN, c = this.gC / this.gN; this.gN = this.gT = this.gC = 0;
+    if (this.fluid && (t > 21 ? c > 6 : c > 10)) { this.fluid = false; this.fluidOff++; }
+    else if (!this.fluid && this.fluidOff < 3 && this.lod === 0 && t < 18 && c < 4.5) this.fluid = true;
     if (this.lod < 2 && t > 25 && (c > 10 || t > 42)) this.lod++;
     else if (this.lod > 0 && t < 17.5 && c < 5) this.lod--;
   }
@@ -1555,9 +1562,9 @@ export class PixelCourt {
       if (wl > amax) { wx *= amax / wl; wd *= amax / wl; }
       p.vx += wx; p.vd += wd;
       p.x += p.vx * dt; p.d += p.vd * dt;
-      // one stride cycle every nine feet at a run, five at a walk; moving backwards (backpedalling) the legs run the other way
+      // the legs turn over with the floor that goes by (a stride is as long as his speed and his legs make it); moving backwards they run the other way; a slide has steps of its own
       const back = Math.abs(p.vx) > 1 && Math.sign(p.vx) !== p.face && Math.abs(p.vx) > Math.abs(p.vd) * 0.6;
-      p.ph = (p.ph + (back ? -1 : 1) * hyp(p.vx, p.vd) * dt * (Math.PI * 2 / (back ? 5.6 : 5 + 3.9 * Math.min(1, hyp(p.vx, p.vd) / 15))) + Math.PI * 2) % (Math.PI * 2);
+      { const sp = hyp(p.vx, p.vd); const sl = SLIDES.has(p.curPose ?? ''); p.ph = (p.ph + (back && !sl ? -1 : 1) * sp * dt * (Math.PI * 2 / (sl ? slideOf : strideOf)(sp, this.tallOf(p.pid))) + Math.PI * 2) % (Math.PI * 2); }
       // turning: no flicker – he only turns when he clearly runs the other way or has watched the ball a moment
       p.ft = (p.ft ?? 1) + dt;
       if (p.spin && p.spin > 0) p.spin -= dt;
@@ -4439,7 +4446,8 @@ export class PixelCourt {
     if (!s) { const c = document.createElement('canvas'); s = { c, x: c.getContext('2d')!, ox: 0, oy: 0, X: 0, Y: 0, at: -9 }; this.spr.set(p.pid, s); }
     // a man off the ball with both feet on the floor is redrawn every other frame (he still moves on every one)
     s.X = Math.round(P.X); s.Y = Math.round(P.Y);
-    if (this.frameN - s.at < 2 + this.lod && this.frameN > s.at && s.c.width >= W && s.c.height >= Hh && p.z < 0.05 && this.ball.holder !== p.pid && !(p.spin && p.spin > 0)) return s;
+    const each = this.fluid && this.lod === 0 && Math.abs(p.vx) + Math.abs(p.vd) > 2;
+    if (!each && this.frameN - s.at < 2 + this.lod && this.frameN > s.at && s.c.width >= W && s.c.height >= Hh && p.z < 0.05 && this.ball.holder !== p.pid && !(p.spin && p.spin > 0)) return s;
     s.at = this.frameN + (s.at === -9 ? -(this.spr.size % (2 + this.lod)) : 0);
     if (s.c.width < W || s.c.height < Hh) { s.c.width = Math.ceil(W * 1.08); s.c.height = Math.ceil(Hh * 1.08); }
     const foot = Math.ceil(H * 0.1);
@@ -5047,6 +5055,8 @@ export class PixelCourt {
     this.xfs.push({ pid, i: s.i, name: s.n.toUpperCase(), gold: s.g, at: this.v });
   }
   starOf(pid: string) { const o = this.o.looks?.[pid]?.ovr ?? 0; return o >= 91 ? 2 : o >= 85 ? 1 : 0; }
+  /** how long his legs are against the average man's (as the figures are drawn) */
+  private tallOf(pid: string) { const ht = this.o.looks?.[pid]?.ht || 79; return 1 + (ht - 79) * 2.1 / 79; }
   /** player height on the buffer (pixels) at depth d */
   private heightPx(lk: Look, d = 25) {
     // differences in height clearly exaggerated, so a point guard next to a centre reads at a glance
@@ -5112,14 +5122,14 @@ export class PixelCourt {
 
   /** One afterimage: the player drawn where (and how) he was a few frames ago, faint and tinted in his team's colour. */
   private drawGhost(p: PSprite, snap: NonNullable<PSprite['hist']>[number], alpha: number, time: number) {
-    const keep = { x: p.x, d: p.d, z: p.z, face: p.face, pose: p.pose, pt: p.pt, ph: p.ph, hand: p.hand, vx: p.vx, vd: p.vd, spin: p.spin, cur: p.curPose, from: p.fromPose, at: p.poseAt, fa: p.fromAge, pv: p.poseV, xo: p.xover, ...Object.fromEntries(['hd', 'th', 'thT', 'mir', 'hw', 'hwT', 'hdT', 'tilt', 'lastSp', 'tiltT', 'feet'].map(k => ['_' + k, (p as any)[k]])) } as any;
+    const keep = { x: p.x, d: p.d, z: p.z, face: p.face, pose: p.pose, pt: p.pt, ph: p.ph, hand: p.hand, vx: p.vx, vd: p.vd, spin: p.spin, cur: p.curPose, from: p.fromPose, at: p.poseAt, fa: p.fromAge, pv: p.poseV, xo: p.xover, ...Object.fromEntries(['hd', 'th', 'thT', 'mir', 'hw', 'hwT', 'hdT', 'tilt', 'roll', 'ax', 'ad', 'lvx', 'lvd', 'tiltT', 'lk', 'lkT', 'feet'].map(k => ['_' + k, (p as any)[k]])) } as any;
     const holder = this.ball.holder;
     Object.assign(p, { x: snap.x, d: snap.d, z: snap.z, face: snap.face, pose: snap.pose, pt: snap.pt, ph: snap.ph, hand: snap.hand, vx: snap.vx, vd: snap.vd, spin: snap.spin });
     const g = this.ctx;
     g.save(); g.globalAlpha = alpha;
     try { this.drawArenaPlayer(p, time); } finally {
       g.restore();
-      Object.assign(p, { x: keep.x, d: keep.d, z: keep.z, face: keep.face, pose: keep.pose, pt: keep.pt, ph: keep.ph, hand: keep.hand, vx: keep.vx, vd: keep.vd, spin: keep.spin, curPose: keep.cur, fromPose: keep.from, poseAt: keep.at, fromAge: keep.fa, poseV: keep.pv, xover: keep.xo, ...Object.fromEntries(['hd', 'th', 'thT', 'mir', 'hw', 'hwT', 'hdT', 'tilt', 'lastSp', 'tiltT', 'feet'].map(k => [k, keep['_' + k]])) });
+      Object.assign(p, { x: keep.x, d: keep.d, z: keep.z, face: keep.face, pose: keep.pose, pt: keep.pt, ph: keep.ph, hand: keep.hand, vx: keep.vx, vd: keep.vd, spin: keep.spin, curPose: keep.cur, fromPose: keep.from, poseAt: keep.at, fromAge: keep.fa, poseV: keep.pv, xover: keep.xo, ...Object.fromEntries(['hd', 'th', 'thT', 'mir', 'hw', 'hwT', 'hdT', 'tilt', 'roll', 'ax', 'ad', 'lvx', 'lvd', 'tiltT', 'lk', 'lkT', 'feet'].map(k => [k, keep['_' + k]])) });
       this.ball.holder = holder;
     }
   }
@@ -5129,10 +5139,11 @@ export class PixelCourt {
   drawState(p: PSprite, time: number, pose: Pose, sp: number) {
     const moving = sp > (p.curPose === 'run' ? 2.6 : 4), ground = p.z < 0.15;
     const dm = pose === 'protect' ? this.defOf(p.pid) : null;
-    let ap: AthPose = dm && (dm.x - p.x) * p.face > 0.5 ? 'shield' : pose === 'run' && sp < (p.curPose === 'run' ? 0.9 : 1.5) ? (this.tl?.items[this.cur]?.live && !this.comingOut() ? 'loose' : 'stand')
+    let ap: AthPose = (pose === 'protect' || pose === 'backdown') && sp > (p.curPose === 'dribble' ? 7 : 9) ? 'dribble' : dm && (dm.x - p.x) * p.face > 0.5 ? 'shield' : pose === 'run' && sp < (p.curPose === 'run' ? 0.9 : 1.5) ? (this.tl?.items[this.cur]?.live && !this.comingOut() ? 'loose' : 'stand')
       : sp > 5 && (pose === 'stand' || pose === 'ready' || pose === 'loose' || (pose === 'pass' && p.pt <= 0)) ? 'run'
         : moving && ground && ['screen', 'hips', 'rest', 'boxout', 'chin'].includes(pose) ? 'run'
           : ground && (((pose === 'land' || pose === 'block' || pose === 'reb' || pose === 'follow' || pose === 'flex') && sp > 5.5) || (pose === 'stance' && sp > 9)) ? 'run' : (pose as AthPose);
+    if (p.z > 0.25 && (ap === 'run' || ap === 'stand' || ap === 'ready' || ap === 'loose' || ap === 'dribble' || ap === 'stance' || ap === 'hips')) ap = 'land';   // nobody runs in the air: he comes down first, arms out, feet reaching for the floor
     // an ordinary pose is held a moment before it gives way to another ordinary one: no flicker (a shot, a pass or a jump comes at once)
     const calm = (x?: AthPose) => x === 'stand' || x === 'run' || x === 'stance' || x === 'ready' || x === 'loose' || x === 'hips' || x === 'boxout';
     const hands = (x?: AthPose) => x === 'dribble' || x === 'protect' || x === 'shield' || x === 'backdown', q = p as any, now = this.animT, old = now - (p.poseV ?? -9), oldT = time - (p.poseAt ?? -9);
@@ -5199,6 +5210,20 @@ export class PixelCourt {
     const mine = this.relBy === p.pid && this.v < this.relAt + 1.2 && this.relAt - this.v < 1.6, has = this.ball.holder === p.pid && !this.ball.fly;
     return { age: Math.max(0, this.animT - (p.poseV ?? this.animT)), ageF: p.fromAge ?? 9, ju: p.jd > 0 ? Math.min(1, p.jt / p.jd) : undefined, gr: p.downAt !== undefined ? this.v - p.downAt : 9, hit: p.hit, rel: mine ? this.relAt - this.v : undefined, db: has ? Math.abs(Math.sin(p.dph ?? this.v * 7.5)) : undefined, has, xo: has && p.xover && p.xover > 0 ? 1 - p.xover / 0.28 : undefined, xk: p.xkind, rcv: this.ball.fly?.to === p.pid, va: hash01(p.pid + '|va') };
   }
+  /** The heading of his head: toward the ball (or the rim, when he shoots or drives), no further round than a neck goes. */
+  private lookOf(p: PSprite, ap: AthPose, yaw: number, now: number) {
+    const q = p as any, has = this.ball.holder === p.pid && !this.ball.fly, B = this.basket(p.side), dt = Math.max(0, Math.min(0.2, now - (q.lkT ?? now))); q.lkT = now;
+    let want = yaw;
+    if (!HEADS.has(ap)) {
+      const mate = has && ap !== 'dribble' ? null : null, bp = this.ballPos(), t = has ? { x: B.x, d: B.d } : bp; void mate;
+      const dx = t.x - p.x, dd = (t.d - p.d) * 0.68;
+      if (Math.hypot(dx, dd) > 1.6) { const a = Math.atan2(dd, dx) * 180 / Math.PI; let d = ((a - yaw + 540) % 360) - 180; const mx = ap === 'run' ? 78 : 68; if (Math.abs(d) > 150) d = Math.sign(q.lk !== undefined ? ((q.lk - yaw + 540) % 360) - 180 || d : d) * mx; want = yaw + Math.max(-mx, Math.min(mx, d)); }
+    }
+    if (q.lk === undefined) q.lk = want;
+    const d = ((want - q.lk + 540) % 360) - 180, far = Math.abs(((yaw - q.lk + 540) % 360) - 180) > 85;
+    q.lk = (q.lk + d * Math.min(1, dt * (far ? 22 : 9)) + 360) % 360;
+    return q.lk as number;
+  }
   private drawArenaPlayer(p: PSprite, time: number) {
     const q = this.proj(p.x, p.d);
     const { X, Y } = this.toCanvas(q.x, q.y);
@@ -5210,11 +5235,18 @@ export class PixelCourt {
     const g = this.ctx;
     const { ap, view, face, blend, yaw, mir } = this.drawState(p, time, pose, sp);
     const nm = (this.o.names[p.pid] ?? '').split(' ').slice(1).join(' ').toUpperCase();
-    // weight shift: he leans into a burst and sits back when he puts on the brakes
-    { const dt = Math.max(1e-3, time - ((p as any).tiltT ?? time - 0.016)), acc = (sp - ((p as any).lastSp ?? sp)) / dt;
-      const tgt = ap === 'run' || ap === 'dribble' || ap === 'stand' || ap === 'ready' || ap === 'loose' ? Math.max(-0.26, Math.min(0.2, acc * 0.012)) : 0;
-      (p as any).tilt = ((p as any).tilt ?? 0) + (tgt - ((p as any).tilt ?? 0)) * Math.min(1, dt * 9); (p as any).lastSp = sp; (p as any).tiltT = time; }
-    const hands = drawAthlete(g, Math.round(X), Math.round(Y - lift), { H, crisp: this.toon, light: !this.toon, headU: this.headU(p.d), face, pose: ap, ph: ap === 'shimmy' ? time * 7 : ap === 'protect' || ap === 'backdown' || ap === 'shield' ? (sp > 1.5 ? p.ph * 1.5 : time * 3.2) : ap === 'stand' || ap === 'ready' || ap === 'loose' || ap === 'hips' || (ap === 'stance' && sp < 2) ? time * 2.6 + hash01(p.pid) * 6 : p.ph, amp: Math.min(1, sp / 15), air: lift > 2, kit: this.kitOf(p.side), body: lk, shorts: this.shortsLen(), font: this.font, view, yaw, mir, name: nm, hand: p.hand ?? 1, t: p.pt > 0 ? p.pt : 0, ...this.motion(p), from: blend < 1 ? p.fromPose : undefined, blend, tilt: (p as any).tilt });
+    // weight: he leans the way he is pushing – into a burst, back when he puts on the brakes, inside on a bend
+    const w = p as any, now = this.animT, dtA = Math.max(0, Math.min(0.1, now - (w.tiltT ?? now))); w.tiltT = now;
+    if (dtA > 0) {
+      const ax = (p.vx - (w.lvx ?? p.vx)) / dtA, ad = (p.vd - (w.lvd ?? p.vd)) / dtA, kA = Math.min(1, dtA * 11); w.lvx = p.vx; w.lvd = p.vd;
+      w.ax = (w.ax ?? 0) + (Math.max(-45, Math.min(45, ax)) - (w.ax ?? 0)) * kA; w.ad = (w.ad ?? 0) + (Math.max(-45, Math.min(45, ad)) - (w.ad ?? 0)) * kA;
+    }
+    const upright = ap === 'run' || ap === 'dribble' || ap === 'stand' || ap === 'ready' || ap === 'loose' || ap === 'stance' || ap === 'gather', go = Math.min(1, sp / 7), acc = sp > 0.5 ? go * ((w.ax ?? 0) * p.vx + (w.ad ?? 0) * p.vd) / sp : 0;   // (he is upright again by the time he has stopped)
+    const tilt = upright ? Math.max(-0.2, Math.min(0.17, acc * 0.008)) : 0, roll = lift > 2 || !upright ? 0 : Math.max(-0.12, Math.min(0.12, (w.ax ?? 0) * 0.0054 * (acc < 0 ? go : 1)));
+    w.tilt = (w.tilt ?? 0) + (tilt - (w.tilt ?? 0)) * Math.min(1, dtA * 12); w.roll = (w.roll ?? 0) + (roll - (w.roll ?? 0)) * Math.min(1, dtA * 12);
+    // the way he goes in the picture, and where he looks: at the ball, as far as his neck turns
+    const pvx = p.vx, pvd = p.vd * 0.68, pm = Math.hypot(pvx, pvd) || 1, look = this.toon ? undefined : this.lookOf(p, ap, yaw!, now);
+    const hands = drawAthlete(g, Math.round(X), Math.round(Y - lift), { H, crisp: this.toon, light: !this.toon, headU: this.headU(p.d), face, pose: ap, ph: ap === 'shimmy' ? time * 7 : ap === 'stand' || ap === 'ready' || ap === 'loose' || ap === 'hips' ? time * 2.6 + hash01(p.pid) * 6 : p.ph, amp: Math.min(1, sp / 15), v: sp, air: lift > 2, kit: this.kitOf(p.side), body: lk, shorts: this.shortsLen(), font: this.font, view, yaw, mir, name: nm, hand: p.hand ?? 1, t: p.pt > 0 ? p.pt : 0, ...this.motion(p), from: blend < 1 ? p.fromPose : undefined, blend, tilt: w.tilt, roll: w.roll, mx: pvx / pm, my: pvd / pm, across: sp > 0.5 ? Math.abs(p.vx) / sp : undefined, look, tm: now });
     (p as any).feet = hands.feet;
     if (this.ball.holder === p.pid && !this.ball.fly) this.drawHeldBall(p, hands, Y, pose, H);
     // on fire: embers rising off a hot shooter
@@ -5448,7 +5480,7 @@ export class PixelCourt {
     }
     if (this.label) { const p = this.players.get(this.label.pid); if (p) { const t = topOf(p); this.tagAt(surname(this.o.names[p.pid] ?? ''), t.x, t.y - 5, '#ffffff', this.tc(p.side)[0], 1.15); } }
     if (this.label2 && this.label2.pid !== this.label?.pid) { const p = this.players.get(this.label2.pid); if (p) { const q = this.proj(p.x, p.d); this.tagAt(surname(this.o.names[p.pid] ?? ''), q.x, q.y + 4.4, '#e9edf5', this.tc(p.side)[0], 0.9); } }
-    for (const o of this.placeFloaters((x, d, z) => this.proj(x, d, Math.min(z, 9)), 6, 6, this.camX + 22, this.camX + VW / this.z - 30, this.camY + 22, 8, p => { const t = topOf(p); return { x: t.x, y: t.y - 4 }; })) this.text(o.f.text, o.x, o.y, o.f.color, o.f.big ? 11 : 7, true, o.alpha);
+    for (const o of this.placeFloaters((x, d, z) => this.proj(x, d, Math.min(z, 9)), 6, 6, this.camX + 22, this.camX + VW / this.z - 30, this.camY + 6.5, 8, p => { const t = topOf(p); return { x: t.x, y: t.y - 4 }; })) this.text(o.f.text, o.x, o.y, o.f.color, o.f.big ? 11 : 7, true, o.alpha);
     // the big calls in the middle of the picture, one under the other
     { let y = 0; for (const f of this.floaters) if (!f.at) { const u = f.t / f.dur, h = f.big ? 16 : 8; this.text(f.text, VW / 2, Math.max(y, (f.big ? 70 : 20) - u * (f.big ? 10 : 4)), f.color, h, true, 1 - Math.max(0, u - 0.7) / 0.3, true); y = Math.max(y, (f.big ? 70 : 20) - u * (f.big ? 10 : 4)) + h * 1.25; } }
   }
