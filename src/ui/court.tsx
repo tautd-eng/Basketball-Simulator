@@ -170,7 +170,8 @@ export function BoxPair({ teams, openPlayer }: any) {
 }
 
 export const fmtTxt = (txt: string, home: string, away: string) => txt.replace('{h}', home).replace('{a}', away).replace('Home', home).replace('Away', away);
-export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** the game clock: tenths in the last minute, as on the scoreboard */
+export const mmss = (s: number) => s > 0 && s < 60 && Math.abs(s - Math.round(s)) > 1e-6 ? (Math.floor(s * 10 + 1e-6) / 10).toFixed(1) : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const periodName = (p: number) => (p <= 4 ? `Q${p}` : p === 5 ? 'OT' : `${p - 4}OT`);
 
 /** The ten on the floor, listed in the court's corners (away left, home right): number, name, points, rebounds, assists, fouls. */

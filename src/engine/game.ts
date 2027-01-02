@@ -37,9 +37,9 @@ export const C = {
   foulTrip: 0.976, andOne: 0.055, silentPf: 0.075,
   home: 0.045, chem: 0.018, def: 0.22, stlDef: 0.22, usgEff: 0.35, insAmp: 0.9, tovAmp: 1.0, tpAmp: 0.6, drwAmp: 1.12, orbAmp: 1, drbAmp: 1.13, blkAmp: 1.07, tprAmp: 1.12, stlAmp: 0.95, // amps: how far a player's own finishing / ball security spreads from the era norm
   fatigue: 0.55, fatBase: 0.8, tpa: 0.104, drain: 0.00062, recover: 0.0011,
-  possSec: 1.09, putback3: 0.45, zoneGap: 1.0, charge: 0.11,
-  fbStl: 0.55, fbDrb: 0.15, fbMake: 0.45, fbThree: 0.6, lateClock: 0.2, // transition and shot-clock pressure
-  star: 1.35, stay: 1.2, depth: 10, minAlpha: 1.3, maxMin: 38,
+  possSec: 1.09, putback3: 0.9, putback: 0.3, zoneGap: 1.0, charge: 0.11,
+  fbStl: 0.55, fbDrb: 0.15, fbMake: 0.85, fbThree: 0.6, lateClock: 0.2, // transition and shot-clock pressure
+  star: 1.35, stay: 1.2, ftFive: 40, depth: 10, minAlpha: 1.3, maxMin: 38,
   poDepth: 8, poAlpha: 1.5, poMax: 44, // playoffs: coaches shorten the bench and ride their best players
   mmDef: 0.31, mmHt: 0.01, mmUsg: 0.093, mmSize: 0.019, // matchups: own defender's weight, size edge inside, shot selection toward mismatches
   pass: 0.15, pass0: 0.11, hb: 0.022, hbOn: 1, split: 1, rimHelp: 0.65, rim0: 1.3, rimK: 0.7, postK: 0.5, // defence split into perimeter / rim protection (0 = the single rating)
@@ -340,6 +340,7 @@ export interface PbpEv {
   v?: string;                               // turnover type: strip, pick (intercepted pass), bad (pass out of bounds), travel, oob, clock (shot clock), charge (offensive foul)
   fb?: 1;                                   // fast break
   bk?: 1;                                   // the miss was a blocked shot
+  adv?: 1;                                  // a timeout that moves the ball up to the front court
   q?: 1;                                    // a foul with nothing to show for it (nobody stops play for it on the broadcast)
   call?: string;                            // the offence's situational call (milk, quick, hold, two4one, three)
   d?: [string, string, number][];          // stat deltas [pid, stat, n]
@@ -538,7 +539,10 @@ function spread(w: number[], total: number, maxMin: number | number[] = C.maxMin
   return target;
 }
 
-function chooseLineup(side: Side, period: number, rem: number, margin: number, start: boolean, elapsed: number) {
+/** Ahead late, the other side has to foul: whoever gets the ball goes to the line. */
+const foulTime = (period: number, rem: number, lead: number) => period >= 4 && ((lead >= 3 && lead <= 12 && rem <= 62) || (lead >= 1 && lead <= 12 && rem <= 26));
+/** ftFive: the next trip will end at the line – the coach wants his free-throw shooters out there (and takes the poor ones off) */
+function chooseLineup(side: Side, period: number, rem: number, margin: number, start: boolean, elapsed: number, ftFive = false) {
   const avail = side.gps.filter(g => g.fouls < 6 && !g.hurt);
   const gb = side.tac?.garb ?? 0, fs = side.tac?.fsit ?? 0;
   const garbage = gb < 0 ? period >= 4 && rem < 120 && Math.abs(margin) >= 30
@@ -550,7 +554,7 @@ function chooseLineup(side: Side, period: number, rem: number, margin: number, s
   const look = elapsed + 150;
   const score = (g: GP) => {
     let s: number;
-    if (crunch) s = 100 + g.q * (0.6 + 0.4 * g.e) + (g.on && !start ? 2.5 : 0); // the closers stay together
+    if (crunch) s = 100 + g.q * (0.6 + 0.4 * g.e) + (g.on && !start ? 2.5 : 0) + (ftFive ? C.ftFive * (Math.min(0.85, g.pft) - 0.75) : 0); // the closers stay together
     else if (garbage) s = -g.q + (g.target > 26 ? -1000 : 0);
     else {
       s = (g.target * look) / 2880 - g.st.min;           // minutes "owed" by the plan
@@ -694,7 +698,8 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   let fastBreak = false, lateClock = false, earlyOff = false;
   let userFive: string[] | null = null;
   let timeoutsLeft = ctl?.timeouts ?? 0;
-  let orbBy: GP | null = null, lastBlocked = false, scLeft = 24;
+  let orbBy: GP | null = null, lastBlocked = false, scLeft = 24, goUp = false, deadBall = false, hurry = false;
+  const lateTO = new Map<Side, number>();   // timeouts taken to move the ball up in the last seconds
   const orbClock = season >= 2019 ? 14 : 24;
 
   let offense = rng.chance(0.5) ? H : A;
@@ -736,7 +741,8 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   const sideOf = (s: Side): 'h' | 'a' => (s === H ? 'h' : 'a');
   const ev = (k: string, s: Side | null, txt: string, extra: Partial<PbpEv> = {}) => {
     if (!log) return;
-    log.push({ t: Math.round(elapsed), p: curPeriod, c: Math.max(0, Math.round(curRem)), s: s ? sideOf(s) : '', k, txt, hs: H.pts, as: A.pts, d: pending.length ? pending : undefined, ...extra });
+    const fine = curRem < 60 ? 10 : 1;   // (the last minute of a period is kept in tenths)
+    log.push({ t: Math.round(elapsed * fine) / fine, p: curPeriod, c: Math.max(0, Math.round(curRem * fine) / fine), s: s ? sideOf(s) : '', k, txt, hs: H.pts, as: A.pts, d: pending.length ? pending : undefined, ...extra });
     pending = [];
   };
   const lineupKey = () => H.on.map(g => g.p.id).sort().join() + '|' + A.on.map(g => g.p.id).sort().join();
@@ -776,7 +782,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       const u = cr.next();
       return u < cP ? { k: 'corner', mix, adj: 0.12 } : u < cP + dP ? { k: 'deep', mix, adj: -0.4 } : { k: 'arc', mix, adj: 0 };
     }
-    if (afterOrb) return { k: 'putback', mix: [[1, 0]], adj: 0 };
+    if (afterOrb) return { k: 'putback', mix: [[1, 0]], adj: C.putback };
     // shares of two-point tries at the rim (0–3 ft, putbacks apart): basketball-reference's distance splits put
     // ~27 % of all shots there, the rest of the twos in the floater / hook / mid-range bands
     // (before the analytics era more of them were long twos: a smaller rim share for the same twos)
@@ -830,7 +836,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       const ang = side() * (0.7 + cr.next() * 0.6);
       return { ...at(ang, 5 + cr.next() * 5), rim: false, sk: cr.chance(0.6) ? 'hook' : 'turnaround' };
     }
-    if (cr.chance(season >= 2015 ? 0.48 : season >= 2008 ? 0.2 : 0.15)) return { ...at(side() * cr.next() * 0.9, 4 + cr.next() * 6), rim: false, sk: cr.chance(0.3) ? 'layup' : 'floater' };   // the 3–10 ft band: floaters, runners, contested drives
+    if (cr.chance(season >= 2015 ? 0.48 : season >= 2008 ? 0.2 : 0.15)) { const r = 4 + cr.next() * 6; return { ...at(side() * cr.next() * 0.9, r), rim: false, sk: r < 5.6 && cr.chance(made ? 0.85 : 0.4) ? 'layup' : 'floater' }; }   // the 3–10 ft band: floaters, runners, contested drives
     // mid-range: elbows, wings, baseline
     const spot = cr.next();
     const ang = side() * (spot < 0.45 ? 0.45 + cr.next() * 0.35 : spot < 0.8 ? 0.9 + cr.next() * 0.4 : 1.35 + cr.next() * 0.2);
@@ -842,7 +848,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
    * Roles decide: a centre who does not handle the ball scores from the post, rolls or cuts – he does not
    * drive from the three-point line; ball-dominant stars isolate; shooters come off screens or spot up.
    */
-  const playOf = (actor: GP, mates: GP[], three: boolean, spot: { rim: boolean; sk: string }, fb: boolean, afterOrb: boolean, passer: GP | null): { pl: string; cr?: string } => {
+  const playOf = (actor: GP, mates: GP[], three: boolean, spot: { rim: boolean; sk: string }, fb: boolean, afterOrb: boolean, passer: GP | null, putback = false): { pl: string; cr?: string } => {
     const big = actor.posNum >= 4, handler = actor.ast >= 0.2 && actor.usg >= 0.22;
     // isolations (NBA ~7–8% of plays): the stars most, but any lead scorer clears out now and then
     const star = actor.usg >= 0.27 || (actor.usg >= 0.21 && !big && cr.chance(0.45));
@@ -858,7 +864,8 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     // a handoff: the big (or a team-mate) hands it to a guard or wing coming at him, who shoots or attacks off it
     const dho = passed && !big && actor.usg >= 0.17 && !postBig && cr.chance(passer!.posNum >= 4 ? 0.55 : 0.14);
     // after an offensive rebound: a putback only when he goes straight back up – otherwise it is a reset and a new play
-    if (afterOrb && (!spot.rim || cr.chance(0.6))) return { pl: spot.rim ? 'putback' : 'kick', cr: spot.rim ? undefined : by };
+    if (putback) return { pl: 'putback' };
+    if (afterOrb && three && by && cr.chance(0.5)) return { pl: 'kick', cr: by };
     if (fb) return P('fb');
     if (spot.sk === 'turnaround') return { pl: 'post' };
     // a hook is the post-up big's shot – but bigs also hook on the roll or off a cut
@@ -930,6 +937,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     let rem = plen;
     curPeriod = period; curRem = rem;
     const startPts = [H.pts, A.pts];
+    ended = 'dead'; deadBall = true;
     if (period > 1) {
       restAll(period === 3 ? 0.22 : 0.07);
       const ph = H.on, pa = A.on;
@@ -943,13 +951,14 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       // --- interactive: pause before the possession and take the coach's call
       offCall = 'auto'; defCall = 'normal'; isoPid = null;
       defAuto = false;
+      const from = ended; let adv = false, userOff = false;
       if (ctl && (ctl.all || period > 4 || (period === 4 && rem <= ctl.fromRem))) {
         if (!clutch && ctl && !ctl.all) userFive = (ctl.side === 'h' ? H : A).on.map(g => g.p.id);
         clutch = true;
         const dec: Decision = (yield snapshot(period, rem, off)) ?? {};
-        const user = ctl.side === 'h' ? H : A;
+        const user = ctl.side === 'h' ? H : A; userOff = off === user;
         if (dec.timeout && timeoutsLeft > 0) {
-          timeoutsLeft--; stopped = true;
+          timeoutsLeft--; stopped = true; if (off === user && period >= 4 && rem <= 120) adv = true;   // (the ball moves up to the front court)
           for (const s2 of [H, A]) for (const g of s2.gps) g.e = Math.min(1, g.e + (s2 === user ? 0.14 : 0.08));
           ev('timeout', user, 'Timeout');
         }
@@ -964,7 +973,18 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       // transition: a steal or a long rebound starts a break before the defence is set
       const pushes = offCall === 'quick' || offCall === 'two4one' ? 1.5 : offCall === 'milk' || offCall === 'hold' ? 0 : 1;
       // a team that crashes the offensive glass gives up more breaks after its misses
-      fastBreak = defCall !== 'foul' && rem > 4 && rng.chance((ended === 'stl' ? C.fbStl : ended === 'drb' ? C.fbDrb * (1 + 1.1 * def.tac.crash) * (1 - ((off.tac.dreb ?? 0) < 0 ? 0.9 : 0.6) * (off.tac.dreb ?? 0)) : 0) * pushes * (1 + 0.15 * off.paceZ + 0.15 * off.tac.pace) * Math.exp(ATHX.fbFreq * (avgAth(off.on) - avgAth(def.on))));
+      fastBreak = defCall !== 'foul' && rem > 5 && rng.chance((ended === 'stl' ? C.fbStl : ended === 'drb' ? C.fbDrb * (1 + 1.1 * def.tac.crash) * (1 - ((off.tac.dreb ?? 0) < 0 ? 0.9 : 0.6) * (off.tac.dreb ?? 0)) : 0) * pushes * (1 + 0.15 * off.paceZ + 0.15 * off.tac.pace) * Math.exp(ATHX.fbFreq * (avgAth(off.on) - avgAth(def.on))));
+      // the last seconds: a team that has to score and has the length of the floor in front of it stops the clock and gets the ball at half court
+      if (!adv && !userOff && period >= 4 && !fastBreak && from !== 'stl' && defCall !== 'foul' && rem <= 24 && rem > 0.3 && off.pts <= def.pts && def.pts - off.pts <= 8 && (lateTO.get(off) ?? 0) < 2
+        && rng.chance(from === 'drb' ? (rem < 8 ? 0.85 : 0.3) : rem < 7 ? 0.95 : rem < 13 ? 0.75 : 0.4)) {
+        adv = true; lateTO.set(off, (lateTO.get(off) ?? 0) + 1);
+        if (from === 'drb') { const w = Math.min(rem - 0.2, 0.3 + 0.5 * rng.next()); tick(w); rem -= w; elapsed += w; curRem = rem; }   // the whistle is never quite at once
+        ev('timeout', off, 'Timeout', { adv: 1 });
+        const ph = H.on, pa = A.on; chooseLineup(H, period, rem, H.pts - A.pts, false, elapsed); chooseLineup(A, period, rem, A.pts - H.pts, false, elapsed); if (clutch) applyUserFive(); logSubs(ph, pa);
+      }
+      // what it takes, on the game clock, to get a shot off from where they get the ball: out of the net it is taken out and brought up
+      // (the clock stands for the throw-in only late in a period), off the glass (a second for the rebound itself) or after a steal they are already running
+      const need = adv ? 1.3 : from === 'stl' ? 3 : from === 'drb' ? 5 : from === 'make' && !deadBall && rem > (period >= 4 ? 120 : 60) ? 6 : 4.3;
       ended = 'dead';
       const logFrom = log ? log.length : 0, possT = elapsed, possRem = rem;   // where this trip starts in the play-by-play
       // --- one possession (may contain several plays through offensive rebounds)
@@ -980,23 +1000,30 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
         // nearly gone; the average length is kept, so the pace stays as calibrated
         let dur: number;
         if (first) {
-          const early = SHOTCLK.early, eMean = 5.75, mMean = Math.max(0.5 * T0, (0.9 * T0 - early * eMean) / (1 - early) - SHOTCLK.fbComp);
+          const early = SHOTCLK.early, lo = Math.max(3.5, need), eMean = (lo * (lo - 3.5) + (64 - lo * lo) / 2) / 4.5, mMean = Math.max(0.5 * T0, (0.9 * T0 - early * eMean) / (1 - early) - SHOTCLK.fbComp);
           const isEarly = rng.chance(early);
           dur = isEarly ? 3.5 + 4.5 * rng.next() : (mMean / 0.9) * (0.9 - SHOTCLK.spread + SHOTCLK.spread * (rng.next() + rng.next()));
           earlyOff = isEarly && !fastBreak;
-        } else dur = T0 * (0.25 + 0.5 * rng.next());
+        } else {
+          // an offensive board: he goes straight back up with it, or it is taken out and they start again
+          goUp = !!orbBy && off.on.includes(orbBy) && (rem < 1.2 || (offCall !== 'three' && defCall !== 'foul' && rng.chance(orbBy.posNum >= 3.5 ? 0.55 : 0.4)));
+          dur = goUp ? 1.5 + 1.1 * rng.next() : T0 * (0.38 + 0.6 * rng.next());
+        }
         // after an offensive rebound the shot clock resets – unless the shot was blocked and never hit the rim
         if (first) scLeft = 24; else if (!lastBlocked) scLeft = orbClock;
-        if (first && fastBreak) dur = 3.5 + 3.5 * rng.next();   // the length of the court takes a few seconds even at full speed (a coast-to-coast layup ≈ 4 s)
+        if (first && fastBreak) dur = (from === 'drb' ? 4.6 : 3.5) + 3.2 * rng.next();   // the length of the court takes a few seconds even at full speed (a coast-to-coast layup ≈ 4 s)
         else if (first) dur = callDuration(dur, rem, def.pts - off.pts);
-        else if (offCall === 'three' || (period >= 4 && rem < 30 && def.pts > off.pts)) dur = Math.min(dur, 1.5 + 2 * rng.next()); // chasing late: kick it out and fire at once
-        else if (defCall === 'foul') dur = Math.min(dur, 1 + 2 * rng.next());   // they grabbed the offensive board: the trailing side fouls again
-        dur = Math.max(first ? 2 : 1, Math.min(dur, first ? 23.7 : Math.min(orbClock - 0.3, scLeft - 0.3))); // within the shot clock
+        else if (offCall === 'three' || (period >= 4 && rem < 30 && def.pts > off.pts)) dur = Math.min(dur, goUp ? 9 : 2.6 + 2 * rng.next()); // chasing late: kick it out and fire at once
+        else if (defCall === 'foul') dur = Math.min(dur, 2 + 2 * rng.next());   // they grabbed the offensive board: the trailing side fouls again
+        dur = Math.max(first ? (defCall === 'foul' ? (from === 'drb' ? 2.6 : 1.7) : fastBreak ? 3.2 : need + (adv ? 0.5 : 1.3) * rng.next()) : goUp ? 0.5 : 2.5, Math.min(dur, first ? 23.7 : Math.min(orbClock - 0.3, scLeft - 0.3))); // within the shot clock
         lateClock = first && !fastBreak && dur >= 19;
         if (!first) earlyOff = false;
         const runOut = offCall === 'milk' && off.pts > def.pts && rem <= (first ? 24 : scLeft) && defCall !== 'foul' && period >= 4;   // ahead, and the shot clock cannot run out first (an offensive board too)
         if (runOut) dur = rem; // run it all out
+        const rush = first && !runOut && defCall !== 'foul' && rem < (adv ? 0.4 : fastBreak ? 3.2 : need);   // the floor is longer than the time left: whatever they can throw up
+        if (defCall === 'foul' && dur > rem - 0.2) dur = Math.min(rem * 0.6, 0.5 + 0.7 * rng.next());   // next to no time: they grab him the moment he has it
         if (dur > rem) dur = rem;
+        hurry = first && adv && rem < 2.6;   // thrown in with next to nothing left: a catch and a shot, whatever is there
         const remStart = rem;
         tick(dur); rem -= dur; elapsed += dur; curRem = rem; scLeft -= dur;
         // ahead with the shot clock turned off and nobody fouling: dribble out the clock, no shot
@@ -1005,8 +1032,8 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
           possEnded = true; break;
         }
         if (first) orbBy = null;
-        // a second or less from the other end: no time to run anything, a catch and a heave
-        const res = defCall === 'foul' ? intentionalFoul(off, def) : first && !fastBreak && remStart <= 1.2 ? heave(off) : play(off, def, !first);
+        // not enough time to get down the floor: a heave from wherever they have got to
+        const res = defCall === 'foul' ? intentionalFoul(off, def) : rush ? heave(off, remStart, adv ? 'adv' : from, period >= 4 && off.pts <= def.pts && def.pts - off.pts <= 3) : play(off, def, !first);
         first = false;
         fastBreak = false;
         if (res !== 'orb') possEnded = true;
@@ -1025,11 +1052,11 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
         if (used < 4 && (ended === 'make' || stopped)) { toUsed.set(vic, used + 1); ev('timeout', vic, `Timeout – ${runPts}–0 run`); runPts = 0; }
       }
       const dead = stopped || ended === 'dead' || (ended === 'make' && period >= 4 && rem < 120) || forced;
-      stopped = false;
+      deadBall = stopped; stopped = false;
       const ph = H.on, pa = A.on;
       if (dead) {
-        chooseLineup(H, period, rem, H.pts - A.pts, false, elapsed);
-        chooseLineup(A, period, rem, A.pts - H.pts, false, elapsed);
+        chooseLineup(H, period, rem, H.pts - A.pts, false, elapsed, offense === H && foulTime(period, rem, H.pts - A.pts));
+        chooseLineup(A, period, rem, A.pts - H.pts, false, elapsed, offense === A && foulTime(period, rem, A.pts - H.pts));
       }
       if (clutch) applyUserFive();
       if (rem > 0) logSubs(ph, pa);
@@ -1129,21 +1156,29 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     if (defCall === 'pressure') return dur * 0.85;
     return dur;
   }
-  function heave(off: Side): 'end' | 'orb' {
+  function heave(off: Side, t: number, from: string, must: boolean): 'end' | 'orb' {
+    // from the far baseline he covers about seventeen feet a second once he has it (a steal or a rebound: he is already on his way)
+    const D = Math.max(24.2, (from === 'adv' ? 45 : from === 'stl' ? 64 : from === 'drb' ? 82 : 86) - 17 * Math.max(0, t - (from === 'drb' ? 1.1 : 0.3)));
+    // hardly any time and nothing at stake: they let it run out (nobody spoils his percentages with an eighty-foot throw)
+    if (t < 0.35 || (!must && rng.chance(D > 60 ? 0.6 : D > 42 ? 0.3 : 0.05))) { ev('hold', off, `Time runs out on ${off === H ? '{h}' : '{a}'}`); return 'end'; }
     const g = off.on[rng.weighted(off.on.map(q => (0.1 + q.usg) * Math.max(0.05, q.tpr)))];
-    const made = rng.chance(0.04), an = log ? short(g.p.name) : '';
-    const sp = { x: 25 + (cr.next() - 0.5) * 14, y: 30 + cr.next() * 14 };
+    const made = rng.chance(0.27 * Math.exp(-(D - 24) / 11)), an = log ? short(g.p.name) : '', far = D > 33;
+    const an2 = (cr.next() - 0.5) * 0.9, sp = { x: Math.max(3, Math.min(47, 25 + Math.sin(an2) * D * 0.6)), y: Math.min(88, 5.25 + Math.cos(an2) * D) };
     inc(g, 'fga'); inc(g, 'tpa');
     { const a = g.st.sz ??= new Array(2 * SZ_NAMES.length).fill(0); a[2 * 8 + 1]++; if (made) a[2 * 8]++; }
-    if (made) { inc(g, 'fgm'); inc(g, 'tpm'); inc(g, 'pts', 3); score(off, 3); ended = 'make'; ev('make3', off, `${an} banks in a heave at the buzzer!`, { x: sp.x, y: sp.y, sk: 'three' }); }
-    else ev('miss3', off, `${an}'s heave at the buzzer is no good`, { x: sp.x, y: sp.y, sk: 'three' });
+    if (made) { inc(g, 'fgm'); inc(g, 'tpm'); inc(g, 'pts', 3); score(off, 3); ended = 'make'; ev('make3', off, far ? `${an} banks in a heave at the buzzer!` : `${an} hits a three at the buzzer!`, { x: sp.x, y: sp.y, sk: 'three' }); }
+    else ev('miss3', off, far ? `${an}'s heave at the buzzer is no good` : `${an} misses a rushed three at the buzzer`, { x: sp.x, y: sp.y, sk: 'three' });
     return 'end';
   }
   function intentionalFoul(off: Side, def: Side): 'end' | 'orb' {
     // in the last two minutes a foul away from the ball is a free throw and the ball: they foul whoever catches it,
     // and the offence gets it to its best free-throw shooters; earlier they can hack the worst one off the ball
-    const target = off.on[rng.weighted(off.on.map(g => curRem < 120 && curPeriod >= 4 ? Math.pow(g.pft, 4) * (0.15 + g.usg) : Math.pow(1.05 - g.pft, 3)))];
-    const fw = def.on.map(pfW), f = def.on[rng.weighted(fw.some(x => x > 0) ? fw : def.on.map(() => 1))];
+    // (everybody knows the foul is coming: the play is drawn up for the best of them, somebody else only gets caught with it now and then)
+    const late = curRem < 120 && curPeriod >= 4;
+    const target = off.on[rng.weighted(off.on.map(g => late ? Math.exp(18 * Math.min(0.92, g.pft)) * (0.35 + g.usg) * (g.posNum >= 4.5 ? 0.6 : 1) : Math.pow(1.05 - g.pft, 3)))];
+    // whoever guards him does it, unless he cannot afford one
+    const near = (g: GP) => 1 / (0.5 + Math.abs(g.posNum - target.posNum));
+    const fw = def.on.map(g => pfW(g) * (late ? near(g) : 1)), f = def.on[rng.weighted(fw.some(x => x > 0) ? fw : def.on.map(() => 1))];
     f.fouls++; inc(f, 'pf');
     ev('foul', def, `Intentional foul: ${short(f.p.name)} (${f.fouls}) on ${short(target.p.name)}`);
     return ftTrip(off, def, target, 2);
@@ -1203,7 +1238,8 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     }
     const single = (DT.dbl ?? 0) < 0 && actor === star ? 0.04 * -DT.dbl! : 0;
     // the man who just grabbed the offensive rebound is under the basket: he goes right back up about half the time
-    if (afterOrb && orbBy && on.includes(orbBy) && offCall !== 'three' && rng.chance(orbBy.posNum >= 3.5 ? 0.55 : 0.4)) actor = orbBy;
+    const putback = afterOrb && goUp && !!orbBy && on.includes(orbBy);
+    if (putback) actor = orbBy!;
     if (offCall === 'iso' && isoPid && !afterOrb) {
       const iso = on.find(g => g.p.id === isoPid);
       if (iso && cr.chance(0.85)) actor = iso;
@@ -1288,15 +1324,15 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     if (offCall === 'inside') tprAdj *= 0.15;
     if (dsc === 'zone' && !fb) tprAdj = sigm(logit(Math.min(0.97, Math.max(0.01, tprAdj))) + 0.25); // a zone dares you to shoot
     if (fb) tprAdj *= C.fbThree;
-    const three = rng.chance(offCall === 'three' ? tprAdj : afterOrb ? (actor === orbBy ? 0.05 : tprAdj * C.putback3) : tprAdj);
+    const three = rng.chance(offCall === 'three' ? tprAdj : putback ? 0 : afterOrb ? tprAdj * C.putback3 : tprAdj);
     // defence on the shot: his own defender matters most, help defence (team) the rest; size inside.
     // Jumpers meet perimeter defence; shots at the rim meet the best rim protector on the floor.
-    const zone = zoneOf(three, actor, fb, afterOrb, OT.mid ?? 0);
+    const zone = zoneOf(three, actor, fb, putback, OT.mid ?? 0);
     const look = openOf(three, zone, fb, kick);
     let defOn = C.mmDef * md.def + (1 - C.mmDef) * defZ;
     if (C.split) {
       // a post-up: a big working inside, or anyone with 3+ inches on his man – his defender's size counts
-      const postUp = !three && !fb && !afterOrb && (actor.posNum >= 3.5 || actor.p.ht - md.p.ht >= 3);
+      const postUp = !three && !fb && !putback && (actor.posNum >= 3.5 || actor.p.ht - md.p.ht >= 3);
       const mdPost = (own: number) => postUp ? (1 - C.postK) * own + C.postK * (md.post - postSlot(actor.posNum)) : own;
       if (three || zone.k === 'mid') {
         let pz = 0; for (const g of dOn) pz += g.per;
@@ -1310,7 +1346,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
     // a defender on heavy legs is a step slow
     defOn -= STAX.def * legs(md);
     const size = three ? 0 : C.mmHt * Math.max(-8, Math.min(8, actor.p.ht - md.p.ht));
-    const shift = passQ + homeAdv - fat + usgShift + FIT.k * (fitO - fitD - (fitN?._off?.[0] ?? 0)) - C.def * defOn * (three ? 0.7 : 1) + size + fitAll + (three ? e3 : fit2 + e2) + callShift + (defCall === 'pressure' ? 0.08 : 0) + (fb && !three ? C.fbMake : 0) - (lc ? C.lateClock : 0);
+    const shift = passQ + homeAdv - fat + usgShift + FIT.k * (fitO - fitD - (fitN?._off?.[0] ?? 0)) - C.def * defOn * (three ? 0.7 : 1) + size + fitAll + (three ? e3 : fit2 + e2) + callShift + (defCall === 'pressure' ? 0.08 : 0) + (fb && !three ? C.fbMake : 0) - (lc ? C.lateClock : 0) - (hurry ? 0.4 : 0);
     // what decided the shot, for the viewer (read only: nothing here draws a random number or changes the game)
     const meta: Partial<PbpEv> = log ? (() => {
       const od = Math.round((-C.def * defOn * (three ? 0.7 : 1) + size + (three ? e3 : e2) + (kick ? 0.3 : 0)) * 100) / 100;
@@ -1342,10 +1378,10 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       } else made = rng.chance(Math.min(0.97, pMake / (1 - pBlk)));
     }
     // where exactly (now in every game – each player's season shot chart is tallied from it)
-    const spot = shotSpot(three, actor, fb, afterOrb, made, !!blocker, zone);
+    const spot = shotSpot(three, actor, fb, putback, made, !!blocker, zone);
     { const zi = szOf(spot.x, spot.y, three), a = actor.st.sz ??= new Array(2 * SZ_NAMES.length).fill(0); a[2 * zi + 1]++; if (made) a[2 * zi]++; }
-    const what = three ? 'a three' : afterOrb ? 'a putback' : spot.rim ? 'at the rim' : 'a mid-range jumper';
-    const MADE: Record<string, string> = { dunk: fb ? 'throws it down on the break' : afterOrb ? 'slams home the putback' : 'throws it down', layup: fb ? 'scores on the break' : 'scores at the rim', putback: 'scores on the putback', hook: 'hits a hook shot', turnaround: 'hits a turnaround jumper', floater: 'drops in a floater', fadeaway: 'hits a fadeaway', jumper: 'hits a mid-range jumper' };
+    const what = three ? 'a three' : putback ? 'a putback' : spot.rim ? 'at the rim' : 'a mid-range jumper';
+    const MADE: Record<string, string> = { dunk: fb ? 'throws it down on the break' : putback ? 'slams home the putback' : 'throws it down', layup: fb ? 'scores on the break' : 'scores at the rim', putback: 'scores on the putback', hook: 'hits a hook shot', turnaround: 'hits a turnaround jumper', floater: 'drops in a floater', fadeaway: 'hits a fadeaway', jumper: 'hits a mid-range jumper' };
     const MISS: Record<string, string> = { dunk: 'misses at the rim', layup: 'misses at the rim', putback: 'misses the putback', hook: 'misses a hook shot', turnaround: 'misses a turnaround', floater: 'misses a floater', fadeaway: 'misses a fadeaway', jumper: 'misses a mid-range jumper' };
     if (made) {
       const pts = three ? 3 : 2;
@@ -1362,8 +1398,9 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       const pAst = Math.min(0.97, C.ast * E.ast * mates.reduce((a, g) => a + g.ast, 0) * (three ? 1.18 : 0.94) * selfMake);
       let astTxt = '';
       let asG: GP | null = null;
-      if (rng.chance(pAst)) { const as = mates[rng.weighted(mates.map(g => g.ast))]; inc(as, 'ast'); astTxt = ` (assist ${short(as.p.name)})`; asG = as; }
-      const play = log ? playOf(actor, mates, three, spot, fbLab, afterOrb, asG) : undefined;
+      // (his own rebound straight back up: nobody passed it to him)
+      if (!putback && rng.chance(pAst)) { const as = mates[rng.weighted(mates.map(g => g.ast))]; inc(as, 'ast'); astTxt = ` (assist ${short(as.p.name)})`; asG = as; }
+      const play = log ? playOf(actor, mates, three, spot, fbLab, afterOrb, asG, putback) : undefined;
       const pl = play?.pl;
       ended = 'make';
       ev(three ? 'make3' : 'make2', off, three ? `${an} hits a ${spot.sk === 'stepback' && !astTxt ? 'step-back ' : ''}three${astTxt}` : `${an} ${MADE[spot.sk] ?? `scores ${fb ? 'on the break' : what}`}${astTxt}`, { x: spot.x, y: spot.y, sk: spot.sk || undefined, pl, cr: play?.cr, m: md.p.id, ...meta, ...tag });
@@ -1374,7 +1411,7 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
       }
       return 'end';
     }
-    ev(three ? 'miss3' : 'miss2', off, blocker ? `${short(blocker.p.name)} blocks ${an}${spot.sk ? `'s ${({ dunk: 'dunk attempt', stepback: 'step-back' } as Record<string, string>)[spot.sk] ?? spot.sk}` : ''}` : three ? `${an} misses a three` : `${an} ${MISS[spot.sk] ?? `misses ${what === 'at the rim' ? 'at the rim' : what === 'a putback' ? 'the putback' : 'a mid-range jumper'}`}`, { x: spot.x, y: spot.y, sk: spot.sk || undefined, ...(blocker ? { bk: 1 as const } : {}), ...(log ? (() => { const ms = on.filter(g => g !== actor); const pp = playOf(actor, ms, three, spot, fbLab, afterOrb, cr.chance(three ? 0.55 : spot.rim ? 0.4 : 0.35) ? passerOf(ms) : null); return { pl: pp.pl, cr: pp.cr }; })() : {}), m: md.p.id, ...meta, ...tag });
+    ev(three ? 'miss3' : 'miss2', off, blocker ? `${short(blocker.p.name)} blocks ${an}${spot.sk ? `'s ${({ dunk: 'dunk attempt', stepback: 'step-back' } as Record<string, string>)[spot.sk] ?? spot.sk}` : ''}` : three ? `${an} misses a three` : `${an} ${MISS[spot.sk] ?? `misses ${what === 'at the rim' ? 'at the rim' : what === 'a putback' ? 'the putback' : 'a mid-range jumper'}`}`, { x: spot.x, y: spot.y, sk: spot.sk || undefined, ...(blocker ? { bk: 1 as const } : {}), ...(log ? (() => { const ms = on.filter(g => g !== actor); const pp = playOf(actor, ms, three, spot, fbLab, afterOrb, cr.chance(three ? 0.55 : spot.rim ? 0.4 : 0.35) ? passerOf(ms) : null, putback); return { pl: pp.pl, cr: pp.cr }; })() : {}), m: md.p.id, ...meta, ...tag });
     return rebound(off, def, false, { three, rim: spot.rim, fb, shooter: actor });
   }
 
@@ -1395,8 +1432,9 @@ export function* gameGen(home: TeamIn, away: TeamIn, o: GameOpts): Generator<Gam
   /** substitutions on a dead ball in the middle of a trip to the line */
   function midSubs(keep: GP) {
     const ph = H.on, pa = A.on;
-    chooseLineup(H, curPeriod, curRem, H.pts - A.pts, false, elapsed);
-    chooseLineup(A, curPeriod, curRem, A.pts - H.pts, false, elapsed);
+    const at = H.gps.includes(keep) ? H : A;   // (he shoots the last one, then the others have the ball)
+    chooseLineup(H, curPeriod, curRem, H.pts - A.pts, false, elapsed, at === A && foulTime(curPeriod, curRem, H.pts - A.pts));
+    chooseLineup(A, curPeriod, curRem, A.pts - H.pts, false, elapsed, at === H && foulTime(curPeriod, curRem, A.pts - H.pts));
     for (const side of [H, A]) if (side.gps.includes(keep) && !side.on.includes(keep)) {
       const out = side.on.filter(g => !ph.concat(pa).includes(g))[0] ?? side.on[side.on.length - 1];
       for (const g of side.gps) g.on = false;

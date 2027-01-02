@@ -445,7 +445,7 @@ export class PixelCourt {
       this.enter(this.cur);
     }
     if (this.cur < items.length) this.fire(this.v - items[this.cur].a);
-    this.behave(); this.openLook(); this.lanes();
+    this.behave(); this.openLook(); this.lanes(); this.stopBall();
     this.liveBall(h);
     this.referee(h);
     this.contact();
@@ -745,6 +745,8 @@ export class PixelCourt {
     this.match.clear();
     o.forEach((p, i) => { if (d[i]) this.match.set(p.pid, d[i].pid); });
     if (force) this.assign(force[0], force[1]);
+    // a foul on purpose is coming: the man who will do it is on the one who gets the ball from the start
+    const it = this.tl?.items[this.cur]; if (it && /^Intentional/.test(it.e.txt)) { const a = this.tl!.items[this.cur + 1]?.e, sh = a && (a.k === 'ft' || a.k === 'ftm') ? this.pidOf(a, 'fta') : null, f = this.pidOf(it.e, 'pf'); if (sh && f && this.P(sh)?.side === off) this.assign(sh, f); }
     // a defender already guarding somebody switches to his new man right away (getting back, zones and traps keep theirs)
     for (const [om, dm] of this.match) { const dp = this.P(dm); if (dp && dp.beh.k === 'guard' && dp.beh.man !== om) dp.beh = { k: 'guard', man: om, tight: 0 }; }
   }
@@ -938,7 +940,7 @@ export class PixelCourt {
     if (!it || it.e.k === 'timeout' || it.e.k === 'period' || it.e.k === 'end' || this.comingOut()) { this.looseT = 0; return; }
     const b = this.ball;
     // a big who doesn't handle it never dribbles up the floor: once he is on the move with it, he gives it to a guard
-    if (b.holder && !b.fly && it.live && this.giveAt && b.holder !== this.inbPid && !(this.relBy === b.holder && this.relAt > this.v && this.relAt - this.v < 4)) {   // (not when the shot is his)
+    if (b.holder && !b.fly && it.live && this.giveAt && !/^Intentional/.test(it.e.txt) && b.holder !== this.inbPid && !(this.relBy === b.holder && this.relAt > this.v && this.relAt - this.v < 4)) {   // (not when the shot is his)
       const hp = this.P(b.holder), ga = this.giveAt;
       if (hp && hp.beh.k === 'spot' && this.posN(hp.pid) >= 4 && !(this.sk(hp.pid, 'handle') >= 0.7 && this.zOf(hp.pid, 'ast') >= 0.9) && hyp(hp.x - ga.x, hp.d - ga.d) > 9) {
         const mates = this.on(hp.side).filter(q => q !== hp && (this.posN(q.pid) <= 3 || (this.sk(q.pid, 'handle') >= 0.7 && this.zOf(q.pid, 'ast') >= 0.9)));
@@ -1427,6 +1429,34 @@ export class PixelCourt {
       const ux = now > 0.3 ? (q.x - a.x) / now : (this.basket(a.side).x > a.x ? 1 : -1), ud = now > 0.3 ? (q.d - a.d) / now : 0;
       q.tx = Math.max(1, Math.min(LEN - 1, a.x + ux * R)); q.td = Math.max(1, Math.min(WID - 1, a.d + ud * R)); if (now < R - 1) q.spd = Math.max(q.spd, RUN);
     }
+  }
+  /** Somebody always stops the ball: when the way to the basket opens up for the man who has it and the shot is not his, the
+   *  nearest helper steps into it (he reads that and gives it up) – nobody walks in all alone and then passes. And a lay-up
+   *  that is going to miss has somebody at his shoulder. */
+  private stopper: { pid: string; of: string; t: number } | null = null;
+  private stopBall() {
+    const it = this.tl?.items?.[this.cur], h = this.ball.fly ? null : this.P(this.ball.holder);
+    if (!it?.live || !h || h.pid === this.inbPid || this.inbPid || h.leaving || h.z > 0.25 || this.v < it.a || it.e.k === 'hold') { this.stopper = null; return; }
+    const B = this.basket(h.side), dx = B.x - h.x, dd = B.d - h.d, r = hyp(dx, dd); if (r > 23 || r < 1.2) { this.stopper = null; return; }
+    const mine = this.relBy === h.pid && this.relAt > this.v && this.relAt - this.v < 1.6, e = it.e;
+    const rim = ['layup', 'dunk', 'putback'].includes(e.sk ?? ''), miss = mine && e.k === 'miss2' && !e.op && !(e as any).bk && rim;
+    if (mine && !miss && rim) { this.stopper = null; return; }   // his own way to the rim: let him go
+    // (a floater or a pull-up of his own: somebody stands between him and the rim, that is why he takes it from there)
+    if (miss && this.relAt - this.v > 0.9) { this.stopper = null; return; }
+    const ux = dx / r, ud = dd / r, D = this.on(other(h.side)).filter(q => !q.leaving && !(q.stun && q.stun > 0) && !(q.pose === 'fall' && q.pt > 0));
+    // is anybody in the way already?
+    const inWay = (q: PSprite) => { const ax = q.x - h.x, ad = q.d - h.d, t = ax * ux + ad * ud, w = Math.abs(ax * ud - ad * ux); return t > 0.4 && t < Math.min(r, 13) && w < 2.3; };
+    const cur = this.stopper && this.stopper.of === h.pid ? this.P(this.stopper.pid) : null;
+    if (D.some(q => q !== cur && inWay(q)) && !(miss && cur)) { if (this.stopper && this.v - this.stopper.t > 0.25) this.stopper = null; if (!miss) return; }
+    else if (this.stopper) this.stopper.t = this.v;
+    const ahead = miss ? Math.min(1.7, r * 0.5) : mine ? Math.max(2.4, Math.min(7, r * 0.55)) : Math.max(1.8, Math.min(6, r * 0.36)), gx = h.x + h.vx * 0.15 + ux * ahead, gd = h.d + h.vd * 0.15 + ud * ahead;
+    const own = this.defOf(h.pid), next = this.relBy && this.relBy !== h.pid ? this.defOf(this.relBy) : null;
+    const q = cur && D.includes(cur) ? cur : D.slice().sort((a, b) => { const c = (p: PSprite) => hyp(p.x - gx, p.d - gd) + (p === own ? -2.5 : 0) + (p === next && !this.inside(this.relBy!) ? 5 : 0) + (p.pid === this.blkPid ? 3 : 0); return c(a) - c(b); })[0];
+    if (!q) return;
+    if (!cur) this.stopper = { pid: q.pid, of: h.pid, t: this.v };
+    if (!mine && r < 17 && e.k !== 'foul' && h.beh.k === 'spot' && h.pt <= 0) h.spd = Math.min(h.spd, 8.5);   // he sees him coming over and picks up his dribble's pace, he does not run into the paint for nothing
+    (q as any).st = { x: gx, d: gd }; if (hyp(q.x - gx, q.d - gd) > 1.5) q.spd = Math.max(q.spd, SPRINT);
+    if (miss && this.relAt - this.v < 0.2 && q.pt <= 0 && q.z < 0.1 && hyp(q.x - h.x, q.d - h.d) < 5) { this.jump(q, 2.1, 0.62, 'contest'); this.setPose(q, 'contest', 0.5); }
   }
   /** Running the floor: team-mates of the man bringing it up fill their own lanes instead of running along in his. */
   /** who is part of the action right now (a screen, a hand-off, a cut): they may come close to the ball, the others make room */
@@ -2141,7 +2171,7 @@ export class PixelCourt {
       if (trail() && !this.ff) {
         const b = this.ballPos(), hand = () => { const m = trail(); return m ? { x: m.x + m.face * 1.1, d: m.d + 0.1 } : { x: this.ball.x, d: this.ball.d }; }, z0 = this.ball.holder ? 3 : Math.max(1, this.ball.z);
         this.ball.holder = null;
-        this.ball.fly = { x0: b.x, d0: b.d, z0, x1: 47, d1: 20, z1: 4, peak: 6.5, t: 0, dur: 0.7, at: hand, done: () => { const q = hand(); this.ball.fly = { x0: q.x, d0: q.d, z0: 3.8, x1: q.x, d1: q.d, z1: 3.8, peak: 3.8, t: 0, dur: pre + 1, at: hand, stay: true }; } };
+        this.ball.fly = { x0: b.x, d0: b.d, z0, x1: 47, d1: 20, z1: 4, peak: 6.5, t: 0, dur: Math.max(0.7, Math.min(pre - 1.35, 0.35 + hyp(b.x - iq.x, b.d - iq.d) / 42)), at: hand, done: () => { const q = hand(); this.ball.fly = { x0: q.x, d0: q.d, z0: 3.8, x1: q.x, d1: q.d, z1: 3.8, peak: 3.8, t: 0, dur: pre + 1, at: hand, stay: true }; } };
       }
     });
     this.early(1.25, () => {
@@ -3735,7 +3765,7 @@ export class PixelCourt {
     const off = this.possSide(k), def = other(off), B = this.basket(off), s = this.dir(off);
     if (e.txt.startsWith('Intentional')) {
       // hack-a-Shaq: a big who cannot handle it is not given the ball to be fouled – the guards bring it in and he is grabbed away from it
-      const offBall = !!shooter && this.posN(shooter) >= 4 && this.sk(shooter, 'handle') < 0.62;
+      const offBall = !!shooter && !(e.p >= 4 && e.c < 120) && this.posN(shooter) >= 4 && this.sk(shooter, 'handle') < 0.62;
       const P = offBall ? this.possession(k, L, 0.9, null, add, r, { quick: true }) : this.possession(k, L, 0.9, shooter, add, r, { receiver: shooter, quick: true });
       add(0, () => this.call(def, `${this.abbr(def)} foul to stop the clock`));
       const chase = () => { const f = this.P(fouler); if (f && shooter) { f.beh = { k: 'mark', pid: shooter, dist: 0.6 }; f.stun = 0; } };
@@ -3743,6 +3773,8 @@ export class PixelCourt {
       // the man they want: once the ball is in, he slows up and protects it – they foul him right away (off the ball: he just jogs up)
       const hold = () => { const a = this.P(shooter), f = this.P(fouler); if (!a || !f) return; if (hyp(f.x - a.x, f.d - a.d) < 9 || this.ball.holder === a.pid) { a.beh = { k: 'spot' }; this.go(a, a.x + (a.vx * 0.15), a.d + (a.vd * 0.15), WALK); if (this.ball.holder === a.pid) this.setPose(a, 'protect', 0.8); } };
       for (const t of [P.tD + 0.1, P.tD + 0.5, L - 0.6, L - 0.3]) if (t < L) add(Math.max(0, t), hold);
+      // he knows it is coming: once he has the ball he does not run away from it
+      if (!offBall) for (let t = 0.5; t < L - 0.7; t += 0.2) add(t, () => { const a = this.P(shooter); if (a && this.ball.holder === a.pid) { a.beh = { k: 'spot' }; this.go(a, a.x + s * 3, a.d, WALK * 1.4); } chase(); });
       add(L, () => {
         const f = this.P(fouler), a = this.P(shooter);
         if (f && a) this.flag('ifoul', f, `${hyp(f.x - a.x, f.d - a.d).toFixed(1)} ft from ${this.o.names[a.pid]}`);
